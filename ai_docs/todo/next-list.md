@@ -53,18 +53,6 @@ plus the LSP work done in the seeding session itself
   npm-only machine already runs basedpyright first. Decide whether to
   swap the order.
 
-- **N-146** · raised `2026-1116-1247-struct-tag-spellcheck` · value low
-  **`internal/spell` is duplicated between cats-todo and ced.** ced's
-  copy (spell.go, suggest.go, userdict.go + the SCOWL list, extra.txt)
-  was adapted from cats-todo's, which is `internal/` and can't be
-  imported. They already differ: ced's `Load` degrades on an unreadable
-  user file where cats-todo's refuses, `Add` trusts the word, and the
-  scan is split out as `candidates`. A fix to the ranking or the word
-  lists now lands twice. Options: a shared module
-  (`github.com/rohanthewiz/spell`) holding Dictionary / Suggest /
-  userdict + data, each editor keeping its own tokenizer (prose vs
-  ident.go/structtag.go). Raise if the two drift on a real bug.
-
 - **N-149** · raised `2026-1117-2313-n129-n128-syntax-classes-async-lex` · value low
   **A big file paints its previous grid after an unpatched edit.** Since
   N-128 a buffer over `InlineLexBytes` (32KB) is lexed off the loop.
@@ -695,6 +683,22 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-11-29, `2026-1129-0818-n146-shared-spell-module` —
+  **N-146** the dictionary half of both spell checkers moved to a new
+  public module, `github.com/rohanthewiz/spell` v0.1.0: SCOWL + extra.txt,
+  `Load`/`LoadWith` (caller `List`s, user files; an unreadable file comes
+  back as dictionary AND error, so ced degrades and cats-todo refuses in
+  their own `Load`), `Known`/`Has`/`Trusted`, `Suggest`/`Candidates`/
+  `SuggestMax`, `Add`, `AppendWord(path, header, word)`. Each editor's
+  `internal/spell` embeds `*wordlist.Dictionary` and keeps its tokenizer
+  (cats-todo `Check`; ced ident.txt as a trusted list, ident.go,
+  structtag.go) and its file header. Done at the user's call although the
+  "raise if they drift on a real bug" trigger had not fired. The move
+  found one anyway: the bounded edit walk gave up a row early when a
+  transposition reached back two rows (`"abacd"` → `"'aabdc"` answered
+  21 at limit 20), and fixing it once in the module fixed both editors.
+  Also corrected `Has`'s comment ("aARON" DOES match "Aaron").
 
 - closed 2026-11-29, `2026-1129-0106-n142-sql-line-wrap` —
   **N-142** the in-process SQL formatter wraps lines over a FIXED 80

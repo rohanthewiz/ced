@@ -1052,19 +1052,20 @@ func TestFileBlameAt_UnansweredLineIsUnknown(t *testing.T) {
 	}
 }
 
-// TestBlameWindow_LongFilesAroundTheViewport pins the window pass's
-// range: none at or under blameWindowAbove lines; otherwise a screen
-// above the viewport through a screen below, 1-based for `-L`, clamped
-// at the top and at git's last line — which is not the buffer's trailing
-// "" when the file ends in a newline.
-func TestBlameWindow_LongFilesAroundTheViewport(t *testing.T) {
+// TestBlameWindow_AroundTheViewport pins the window pass's range: a
+// screen above the viewport through a screen below, 1-based for `-L`,
+// clamped at the top and at git's last line — which is not the buffer's
+// trailing "" when the file ends in a newline — and NO window when that
+// range is the whole file (it would be the full pass again). Length is
+// no longer a gate (N-143): a short file gets a window too.
+func TestBlameWindow_AroundTheViewport(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
 	_, _, _, viewH := a.editorRect()
 	tab, _ := editor.NewTab("")
 
-	tab.Buffer = editor.NewBuffer(strings.Repeat("x\n", blameWindowAbove-1) + "x") // exactly the threshold
-	if _, _, ok := a.blameWindow(tab); ok {
-		t.Fatalf("%d lines got a window pass, want only past the threshold", tab.Buffer.LineCount())
+	tab.Buffer = editor.NewBuffer(strings.Repeat("x\n", 2*viewH)) // fits the window whole
+	if lo, hi, ok := a.blameWindow(tab); ok {
+		t.Fatalf("a %d-line file got window %d..%d, want none: it is the whole file", 2*viewH, lo, hi)
 	}
 
 	tab.Buffer = editor.NewBuffer(strings.Repeat("x\n", 6000)) // 6000 lines + the trailing ""
@@ -1078,6 +1079,260 @@ func TestBlameWindow_LongFilesAroundTheViewport(t *testing.T) {
 	tab.ScrollY = 5990
 	if _, hi, _ := a.blameWindow(tab); hi != 6000 {
 		t.Errorf("end of file: hi = %d, want git's last line 6000 (not the trailing \"\")", hi)
+	}
+
+	tab.Buffer = editor.NewBuffer(strings.Repeat("x\n", 200)) // short, but longer than a window
+	tab.ScrollY = 0
+	if _, _, ok := a.blameWindow(tab); !ok {
+		t.Error("a 200-line file should get a window: a short file can have deep history")
+	}
+}
+
+// windowFixture is a fresh-blame setup for the window job tests: a
+// 400-line tab (past one window, under blameWindowAbove) in a directory
+// that is NOT a repository, so the passes a test launches fail fast and
+// harmlessly; the tests drive handleGitBlame by hand.
+func windowFixture(t *testing.T) (*App, *editor.Tab) {
+	t.Helper()
+	root := t.TempDir()
+	a := newTestApp(t, root)
+	a.gitIsRepo = true
+	path := filepath.Join(root, "deep.txt")
+	writeFileT(t, path, strings.Repeat("line\n", 400))
+	tab := openTabAtPath(t, a, path)
+	a.blameOn = true
+	a.fileBlames = nil
+	return a, tab
+}
+
+// TestRequestFileBlame_ShortFileWindowWaitsForTheDelay pins the time
+// gate (N-143): a fresh blame of a file under blameWindowAbove opens a
+// window job but asks NO window until blameWindowDelay has passed with
+// the full pass still out — a quick blame never pays a second fork —
+// and then asks the viewport's window.
+func TestRequestFileBlame_ShortFileWindowWaitsForTheDelay(t *testing.T) {
+	a, tab := windowFixture(t)
+	a.requestFileBlame(tab)
+	job := a.blameWins[tab.Path]
+	if job == nil || job.seq != a.blameSeq[tab.Path] {
+		t.Fatalf("job = %+v, want one for seq %d", job, a.blameSeq[tab.Path])
+	}
+	if job.started || job.inFlight || len(job.asked) != 0 {
+		t.Fatalf("job started at once (%+v): a short file waits to see whether the full pass is quick", job)
+	}
+	a.blameWindowFollow()
+	if job.inFlight {
+		t.Fatal("a window was asked before the delay passed")
+	}
+
+	job.born = time.Now().Add(-blameWindowDelay) // the full pass has been slow
+	a.blameWindowFollow()
+	_, _, _, viewH := a.editorRect()
+	if !job.started || !job.inFlight || len(job.asked) != 1 || job.asked[0] != [2]int{1, 2 * viewH} {
+		t.Fatalf("after the delay: %+v, want one window 1..%d in flight", job, 2*viewH)
+	}
+}
+
+// TestRequestFileBlame_LongFileWindowStartsAtOnce: past blameWindowAbove
+// lines the delay is skipped — the window goes out beside the full pass.
+func TestRequestFileBlame_LongFileWindowStartsAtOnce(t *testing.T) {
+	a, tab := windowFixture(t)
+	tab.Buffer = editor.NewBuffer(strings.Repeat("x\n", blameWindowAbove+10))
+	a.requestFileBlame(tab)
+	if job := a.blameWins[tab.Path]; job == nil || !job.started || !job.inFlight {
+		t.Fatalf("job = %+v, want a window in flight at once", job)
+	}
+}
+
+// TestRequestFileBlame_NoJobForATinyFile: a file one window covers whole
+// gets no job and no timer — its window would be the full pass again.
+func TestRequestFileBlame_NoJobForATinyFile(t *testing.T) {
+	a, tab := windowFixture(t)
+	tab.Buffer = editor.NewBuffer("a\nb\nc\n")
+	a.requestFileBlame(tab)
+	if job := a.blameWins[tab.Path]; job != nil {
+		t.Fatalf("job = %+v for a 3-line file, want none", job)
+	}
+}
+
+// TestRequestFileBlame_NoWindowOverAFullAnswer: a re-blame of a file
+// whose column is complete opens no job — the old answer stays on
+// screen, there is nothing for a window to fill.
+func TestRequestFileBlame_NoWindowOverAFullAnswer(t *testing.T) {
+	a, tab := windowFixture(t)
+	a.fileBlames = map[string]*fileBlame{tab.Path: newFileBlame(make([]blameLine, 400))}
+	a.requestFileBlame(tab)
+	if job := a.blameWins[tab.Path]; job != nil {
+		t.Fatalf("job = %+v over a full answer, want none", job)
+	}
+}
+
+// TestBlameWindowFollow_ReasksForAMovedViewport pins the second half of
+// N-143: while the full pass runs, a viewport moved onto lines no window
+// asked about gets a window of its own — one in flight at a time, never
+// twice for the same lines, never past a failure — and the windows of
+// one seq MERGE in the column.
+func TestBlameWindowFollow_ReasksForAMovedViewport(t *testing.T) {
+	a, tab := windowFixture(t)
+	path := tab.Path
+	a.requestFileBlame(tab)
+	job := a.blameWins[path]
+	job.born = time.Now().Add(-blameWindowDelay)
+	a.blameWindowFollow() // window 1 out, around the top
+
+	tab.ScrollY = 300
+	a.blameWindowFollow()
+	if len(job.asked) != 1 {
+		t.Fatalf("asked %v while a window was in flight, want still one", job.asked)
+	}
+
+	// Window 1 lands: lines 0..1 answered.
+	w1 := newFileBlame([]blameLine{{Hash: "aa", Full: "Ada Ng", Author: "Ada"}, {Hash: "aa", Full: "Ada Ng", Author: "Ada"}})
+	w1.partial = true
+	a.handleGitBlame(&gitBlameEvent{path: path, seq: job.seq, blame: w1, partial: true})
+	if job.inFlight {
+		t.Fatal("the landed window should free the slot")
+	}
+	a.blameWindowFollow()
+	if len(job.asked) != 2 || job.asked[1][0] > 301 || job.asked[1][1] < 301 {
+		t.Fatalf("asked %v, want a second window covering line 301", job.asked)
+	}
+
+	// Window 2 lands: line 300 answered, merged with window 1.
+	w2lines := make([]blameLine, 301)
+	w2lines[300] = blameLine{Hash: "bb", Full: "Ada Nguyen", Author: "Ada"}
+	w2 := newFileBlame(w2lines)
+	w2.partial = true
+	a.handleGitBlame(&gitBlameEvent{path: path, seq: job.seq, blame: w2, partial: true})
+	fb := a.fileBlames[path]
+	if _, ok := fb.at(0); !ok || !fb.partial {
+		t.Fatal("window 2 must merge with window 1, not replace it")
+	}
+	if b, _ := fb.at(300); b.Author != "Ada Ngu." {
+		t.Errorf("merged label = %q, want the union's disambiguation \"Ada Ngu.\"", b.Author)
+	}
+
+	// Back over an asked range: nothing new.
+	tab.ScrollY = 0
+	a.blameWindowFollow()
+	if len(job.asked) != 2 || job.inFlight {
+		t.Fatalf("asked %v, want no re-ask for lines already asked", job.asked)
+	}
+
+	// A failed window ends the job's windows.
+	tab.ScrollY = 150
+	a.blameWindowFollow()
+	a.handleGitBlame(&gitBlameEvent{path: path, seq: job.seq, blame: nil, partial: true})
+	tab.ScrollY = 240 // lines 241+ are in no asked range
+	a.blameWindowFollow()
+	if !job.dead || len(job.asked) != 3 {
+		t.Fatalf("job = dead %v asked %v, want dead after a failure and no fourth ask", job.dead, job.asked)
+	}
+
+	// The full answer drops the job.
+	a.handleGitBlame(&gitBlameEvent{path: path, seq: job.seq, blame: newFileBlame(make([]blameLine, 400))})
+	if a.blameWins[path] != nil {
+		t.Fatal("the full answer should end the window job")
+	}
+}
+
+// TestBlameWindowFollow_DropsASupersededJob: a newer request for the
+// path replaces the job (its snapshot is not the new one's), and
+// switching blame off ends every job and its timer.
+func TestBlameWindowFollow_DropsASupersededJob(t *testing.T) {
+	a, tab := windowFixture(t)
+	a.requestFileBlame(tab)
+	first := a.blameWins[tab.Path]
+	a.requestFileBlame(tab)
+	if got := a.blameWins[tab.Path]; got == first || got.seq != a.blameSeq[tab.Path] {
+		t.Fatalf("job after a second request = %+v, want a fresh one for seq %d", got, a.blameSeq[tab.Path])
+	}
+	a.blameOn = false
+	a.blameAfterEvent()
+	if len(a.blameWins) != 0 {
+		t.Fatalf("blameWins = %v after switching off, want empty", a.blameWins)
+	}
+}
+
+// TestHandleGitBlame_WindowOfANewerSeqReplacesAnOlderPartial: windows
+// merge only within one seq — a window of a newer snapshot replaces a
+// half-loaded column of an older one rather than mixing two revisions'
+// line numbers.
+func TestHandleGitBlame_WindowOfANewerSeqReplacesAnOlderPartial(t *testing.T) {
+	a, tab := blameFixture(t)
+	old := windowOf(0, 0)
+	old.seq = 1
+	a.fileBlames[tab.Path] = old
+	a.blameSeq = map[string]int{tab.Path: 2}
+	win := windowOf(2, 3)
+	a.handleGitBlame(&gitBlameEvent{path: tab.Path, seq: 2, blame: win, partial: true})
+	if a.fileBlames[tab.Path] != win {
+		t.Fatal("a newer seq's window must replace the older partial, not merge with it")
+	}
+}
+
+// TestMergeBlameWindows_UnionOfAnswers pins the splice: every line either
+// window answered, the newer on overlap, the result partial and as long
+// as the longer window.
+func TestMergeBlameWindows_UnionOfAnswers(t *testing.T) {
+	merged := mergeBlameWindows(windowOf(0, 1), windowOf(3, 3))
+	for _, line := range []int{0, 1, 3} {
+		if _, ok := merged.at(line); !ok {
+			t.Errorf("line %d unanswered after the merge", line)
+		}
+	}
+	if _, ok := merged.at(2); ok {
+		t.Error("line 2 was in neither window, want still unanswered")
+	}
+	if !merged.partial || len(merged.lines) != 4 {
+		t.Errorf("partial=%v len=%d, want a partial over 4 lines", merged.partial, len(merged.lines))
+	}
+}
+
+// TestRequestFileBlame_ShortFileWindowEndToEnd runs the time-gated window
+// against a real repository with the delay collapsed: a short file (no
+// length gate) still posts a WINDOW answer beside the full one once the
+// follow check runs.
+func TestRequestFileBlame_ShortFileWindowEndToEnd(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git not on PATH")
+	}
+	saved := blameWindowDelay
+	blameWindowDelay = 0
+	t.Cleanup(func() { blameWindowDelay = saved })
+
+	repo := initRepo(t)
+	path := filepath.Join(repo, "short.txt")
+	writeFileT(t, path, strings.Repeat("line\n", 400))
+	gitRun(t, repo, "add", ".")
+	gitRun(t, repo, "commit", "-q", "-m", "short")
+
+	a := newTestApp(t, repo)
+	a.gitIsRepo = true
+	tab := openTabAtPath(t, a, path)
+	a.blameOn = true
+	a.requestFileBlame(tab)
+	a.blameWindowFollow()
+
+	var win *gitBlameEvent
+	deadline := time.Now().Add(10 * time.Second)
+	for win == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("no window answer within 10s")
+		}
+		if !a.screen.HasPendingEvent() {
+			time.Sleep(time.Millisecond)
+			continue
+		}
+		if e, ok := a.screen.PollEvent().(*gitBlameEvent); ok && e.partial {
+			win = e
+		}
+	}
+	if win.blame == nil || !win.blame.partial {
+		t.Fatalf("window answer = %+v, want a partial blame", win.blame)
+	}
+	if b, ok := win.blame.at(0); !ok || b.Summary != "short" {
+		t.Errorf("window line 0 = %+v ok=%v, want the commit", b, ok)
 	}
 }
 

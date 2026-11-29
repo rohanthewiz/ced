@@ -45,13 +45,24 @@
 //     on screen meanwhile — blanking the column between keystrokes
 //     would be a flicker the user cannot switch off.
 //
-//  5. **A very long file is blamed what-you-see first.** Past
-//     blameWindowAbove lines, a first blame runs `-L` over the screens
-//     around the viewport beside the whole-file pass; the window lands
-//     in a fraction of the time and the rest of the file fills in when
-//     the full pass does (seconds, on a file with deep history). Lines
-//     still waiting show "…" rather than nothing, so the half-loaded
-//     column never reads as lines without an author.
+//  5. **A slow blame is blamed what-you-see first.** A first blame (no
+//     column yet, or only a half-loaded one) always starts the
+//     whole-file pass; if that has not answered within blameWindowDelay
+//     — or at once, past blameWindowAbove lines — a second pass runs
+//     `-L` over the screens around the viewport. The window lands in a
+//     fraction of the time and the rest of the file fills in when the
+//     full pass does (seconds, on a file with deep history). While the
+//     full pass runs, scrolling to lines no window has asked for asks
+//     ANOTHER window there (one in flight at a time), merged into the
+//     column. Lines still waiting show "…" rather than nothing, so the
+//     half-loaded column never reads as lines without an author.
+//
+//     request (seq n) ─► full pass ──────────────────────────► full wins
+//     │
+//     └─ 300ms, full still out ─► window @ viewport ─► partial
+//     ▲                  │
+//     viewport on un-asked lines ───┘◄── lands ────────┘
+//     (merged, same seq)
 //
 // Two looks (userconfig "blamestyle", ≡ Git "Blame style" row), and
 // decision 3 only binds the compact one:
@@ -98,19 +109,28 @@ import (
 const blameSettle = 900 * time.Millisecond
 
 // blameWindowAbove is the buffer length (lines) past which a FRESH blame
-// — nothing for the file on screen yet — is asked in two passes: the
-// lines around the viewport first (`git blame -L`), then the whole file,
-// the two running side by side. The window answers in a fraction of the
+// — nothing for the file on screen yet — asks its window pass at ONCE,
+// beside the whole-file pass, instead of waiting blameWindowDelay to see
+// whether the full pass is quick. The window answers in a fraction of the
 // time, so the column appears at once and fills in for the pages the user
 // cannot see yet when the full pass lands.
 //
-// Gated on length because below it the window saves nothing and costs a
-// second fork. Measured 2026-11-13: ced's 6,274-line app.go blames whole
-// in 0.17s (a 45-line window: 0.12s); duckdb's 32,182-line gram.cpp
-// takes 3.4s whole and 0.14s for a mid-file window (1.85s for lines
-// 1–45, whose history is longest). History depth drives the cost more
-// than length does, but length is the one signal known before forking.
+// Length is only the fast path; the delay is the real gate. Measured
+// 2026-11-13: ced's 6,274-line app.go blames whole in 0.17s (a 45-line
+// window: 0.12s); duckdb's 32,182-line gram.cpp takes 3.4s whole and
+// 0.14s for a mid-file window (1.85s for lines 1–45, whose history is
+// longest). History depth drives the cost more than length does, so a
+// short file with deep history is caught by the delay — but a file this
+// long is slow often enough that waiting first only costs the wait.
 const blameWindowAbove = 5000
+
+// blameWindowDelay is how long a fresh blame's full pass gets to answer
+// alone before a window pass is asked beside it (N-143). Cost follows
+// history, which nothing knows before forking; the full pass's own
+// silence is the measurement. Short enough that the column still feels
+// prompt on a slow file, long enough that the common quick blame (0.1–
+// 0.2s) never pays a second fork. A var so tests can collapse it.
+var blameWindowDelay = 300 * time.Millisecond
 
 // blamePendingText marks a line a two-pass blame has not answered yet:
 // shown on the first row of each unanswered run, so a half-loaded column
@@ -160,14 +180,22 @@ type fileBlame struct {
 	bandDateW int
 	bands     []int
 
-	// partial marks the WINDOW pass of a two-pass blame (blameWindowAbove):
-	// only the lines around the viewport are answered, the rest are
-	// zero-value entries that at() reports as unknown. Every width above
-	// is measured over the window alone, so the column may change width
-	// once, when the full pass replaces this — the one exception to "the
-	// width is a property of the file", traded for a column that appears
-	// in a tenth of a second instead of several.
+	// partial marks the WINDOW pass of a two-pass blame (decision 5):
+	// only the lines around the viewport(s) asked so far are answered,
+	// the rest are zero-value entries that at() reports as unknown. Every
+	// width above is measured over the answered lines alone, so the
+	// column may widen as later windows merge in and once more when the
+	// full pass replaces this — the one exception to "the width is a
+	// property of the file", traded for a column that appears in a tenth
+	// of a second instead of several.
 	partial bool
+
+	// seq is the request generation this answer was born under, stamped
+	// by handleGitBlame on install. Only windows of the SAME seq merge:
+	// each describes one exact snapshot of the buffer, and splicing lines
+	// from two snapshots would put one revision's authors on another's
+	// line numbers.
+	seq int
 }
 
 // newFileBlame wraps parsed lines with everything both styles measure
@@ -837,19 +865,23 @@ func (e *gitBlameEvent) When() time.Time { return e.when }
 // a save); the one deliberate caller — "Blame this line…" on a file
 // nobody has blamed — does not, which is why the check is not in here.
 //
-// A long file with nothing on screen yet gets TWO passes under one seq
-// (blameWindow): the viewport's neighbourhood and the whole file, on two
-// goroutines so the full pass is not queued behind the window.
+// A request with no full answer on screen (nothing yet, or a half-loaded
+// window) also opens a WINDOW job under the same seq (decision 5): the
+// whole-file pass runs at once, and windows around the viewport join it
+// when it turns out to be slow — after blameWindowDelay, or immediately
+// for a file past blameWindowAbove lines. Each window runs on its own
+// goroutine so the full pass is never queued behind one.
 //
-//	request ──seq n──┬─► git blame -L lo,hi ──► partial ─┐  usually first
-//	                 └─► git blame (whole)  ──► full ────┤
+//	request ──seq n──┬─► git blame (whole)  ──► full ────┐
+//	                 └─► job ─(delay)─► git blame -L ──► partial ─┤
 //	                                                     ▼
 //	                                   handleGitBlame: full always wins;
-//	                                   a partial after its full is dropped
+//	                                   windows of seq n merge; a window
+//	                                   after its full is dropped
 //
-// A re-blame (typing settled, a save) asks the whole file only: the
-// previous answer stays on screen meanwhile, so there is no empty column
-// for a window to fill.
+// A re-blame over a FULL answer (typing settled, a save) asks the whole
+// file only: the previous answer stays on screen meanwhile, so there is
+// no empty column for a window to fill.
 func (a *App) requestFileBlame(t *editor.Tab) {
 	if t == nil || t.Path == "" || t.IsImage() || a.screen == nil {
 		return
@@ -859,51 +891,225 @@ func (a *App) requestFileBlame(t *editor.Tab) {
 	}
 	a.blameSeq[t.Path]++
 	seq := a.blameSeq[t.Path]
-	rev := t.EditRev
 	contents := blameContents(t)
-	scr, root, path := a.screen, a.rootDir, t.Path
-	// Always run as a goroutine (both go statements below), so it
-	// carries the guard itself. A name of its own, not `run`: the
-	// goroutine pin (crash.TestEveryGoroutineRecovers) resolves a `go`
-	// call by name within the package, and another `run` closure exists.
-	blamePass := func(lo, hi int) {
-		defer crash.Recover()
-		fb := loadFileBlameRange(root, path, contents, time.Now(), lo, hi)
-		if fb != nil {
-			fb.rev = rev
+	path := t.Path
+	// Whatever window job the previous seq had is over: its snapshot is
+	// not this one, so nothing it asks could merge with what this seq
+	// answers.
+	a.dropBlameWindow(path)
+	// A file the window would cover whole gets no job: its window is the
+	// full pass again, and a timer per tiny file would be a wake-up for
+	// nothing.
+	_, _, windowable := a.blameWindow(t)
+	if fb := a.fileBlames[path]; windowable && (fb == nil || fb.partial) {
+		job := &blameWindowJob{
+			path: path, seq: seq, rev: t.EditRev, contents: contents,
+			lines: blameGitLineCount(t), born: time.Now(),
 		}
-		postResult(scr, &gitBlameEvent{when: time.Now(), path: path, seq: seq, blame: fb, partial: lo > 0})
+		if a.blameWins == nil {
+			a.blameWins = map[string]*blameWindowJob{}
+		}
+		a.blameWins[path] = job
+		if t.Buffer.LineCount() > blameWindowAbove {
+			// Long enough that the full pass is slow more often than
+			// not: skip the wait and ask the window beside it now.
+			job.started = true
+			a.launchBlameWindow(t, job)
+		} else {
+			a.armBlameWindowTimer(job)
+		}
 	}
-	if lo, hi, ok := a.blameWindow(t); ok && a.fileBlames[path] == nil {
-		go blamePass(lo, hi)
-	}
-	go blamePass(0, 0)
+	go runBlamePass(a.screen, a.rootDir, path, contents, t.EditRev, seq, 0, 0)
 }
 
-// blameWindow is the range a window pass asks for, 1-based inclusive:
-// one screen above the viewport, the viewport, one screen below — so a
-// page or two of scrolling stays annotated while the full pass runs.
-// ok=false for a buffer at or under blameWindowAbove lines.
-//
-// ScrollY is a LINE index even under soft wrap, and a wrapped screen
-// shows fewer lines than it has rows, so ScrollY + viewH over-covers the
-// viewport rather than missing any of it.
-func (a *App) blameWindow(t *editor.Tab) (lo, hi int, ok bool) {
-	n := t.Buffer.LineCount()
-	if n <= blameWindowAbove {
-		return 0, 0, false
+// runBlamePass is one `git blame` of a snapshot — the whole file (lo 0)
+// or lines lo..hi — posted back as a gitBlameEvent under seq. Always run
+// as a goroutine, so it carries the guard itself; a named function (not a
+// closure) because both the full pass and every window launch it.
+func runBlamePass(scr tcell.Screen, root, path, contents string, rev, seq, lo, hi int) {
+	defer crash.Recover()
+	fb := loadFileBlameRange(root, path, contents, time.Now(), lo, hi)
+	if fb != nil {
+		fb.rev = rev
 	}
-	// git counts lines by their terminators: a buffer ending in "\n"
-	// splits into a trailing "" that is no line to git, and a range
-	// reaching it is refused ("file has only N lines").
-	if t.Buffer.Lines[n-1] == "" {
-		n--
+	postResult(scr, &gitBlameEvent{when: time.Now(), path: path, seq: seq, blame: fb, partial: lo > 0})
+}
+
+// blameWindowJob is the window side of one request (decision 5): the
+// snapshot every window of that seq must blame — a window cut from the
+// LIVE buffer after a keystroke would number its lines differently from
+// the full pass it is merged beside — and which line ranges have been
+// asked, so a viewport is asked about once.
+//
+// Lives in App.blameWins from the request until its full pass lands, a
+// newer request for the path supersedes it, or blame is switched off.
+// Main loop only.
+type blameWindowJob struct {
+	path     string
+	seq      int
+	rev      int
+	contents string
+	lines    int       // git's line count of contents (blameGitLineCount)
+	born     time.Time // when the full pass started — the delay runs from here
+	started  bool      // the delay has passed (or was skipped): windows may run
+	inFlight bool      // one window at a time, so a fast scroll is not a fork per event
+	dead     bool      // a window failed: git will not answer this seq's windows
+	asked    [][2]int  // 1-based inclusive ranges already asked
+	timer    *time.Timer
+}
+
+// covers reports whether every line in lo..hi (1-based inclusive) is
+// inside a range already asked. The list stays a handful of entries —
+// one per window a scroll needed — so a scan per line is cheaper than
+// keeping it merged.
+func (j *blameWindowJob) covers(lo, hi int) bool {
+	for line := lo; line <= hi; line++ {
+		in := false
+		for _, r := range j.asked {
+			if line >= r[0] && line <= r[1] {
+				in = true
+				break
+			}
+		}
+		if !in {
+			return false
+		}
+	}
+	return true
+}
+
+// blameWindowDueEvent is the delay elapsing for a job: "the full pass is
+// slow, ask a window". A WAKE-UP, not an answer — blameWindowFollow also
+// starts a job whose delay has passed on any later event, so a dropped
+// one only postpones the window to the next keystroke or scroll, which
+// is why it keeps plain PostEvent.
+type blameWindowDueEvent struct {
+	when time.Time
+}
+
+// When satisfies the tcell.Event interface.
+func (e *blameWindowDueEvent) When() time.Time { return e.when }
+
+// armBlameWindowTimer schedules job's wake-up after blameWindowDelay.
+func (a *App) armBlameWindowTimer(job *blameWindowJob) {
+	scr := a.screen
+	if scr == nil {
+		return
+	}
+	job.timer = time.AfterFunc(blameWindowDelay, func() {
+		// Goroutine territory: post, never mutate.
+		_ = scr.PostEvent(&blameWindowDueEvent{when: time.Now()})
+	})
+}
+
+// dropBlameWindow ends path's window job, if any: its timer stopped and
+// its snapshot released (a whole copy of the buffer).
+func (a *App) dropBlameWindow(path string) {
+	if job := a.blameWins[path]; job != nil {
+		if job.timer != nil {
+			job.timer.Stop()
+		}
+		delete(a.blameWins, path)
+	}
+}
+
+// dropAllBlameWindows ends every window job — blame switched off.
+func (a *App) dropAllBlameWindows() {
+	for path := range a.blameWins {
+		a.dropBlameWindow(path)
+	}
+}
+
+// launchBlameWindow asks one window around t's viewport for job, unless
+// one is already out, the job is dead, or every line on screen has been
+// asked already. The range is clamped to the job's SNAPSHOT, not the
+// live buffer: `-L` past the snapshot's end is refused by git.
+func (a *App) launchBlameWindow(t *editor.Tab, job *blameWindowJob) {
+	if job.inFlight || job.dead || !job.started {
+		return
 	}
 	_, _, _, viewH := a.editorRect()
 	viewH = max(viewH, 1)
-	lo = max(t.ScrollY-viewH, 0) + 1
-	hi = min(t.ScrollY+2*viewH, n)
-	return lo, hi, lo <= hi
+	// The lines actually on screen, 1-based. Overscroll past the end
+	// leaves nothing to ask about.
+	vlo, vhi := t.ScrollY+1, min(t.ScrollY+viewH, job.lines)
+	if vlo > vhi || job.covers(vlo, vhi) {
+		return
+	}
+	lo, hi, ok := blameWindowRange(t.ScrollY, viewH, job.lines)
+	if !ok {
+		return // the window would be the whole file: the full pass IS it.
+	}
+	job.asked = append(job.asked, [2]int{lo, hi})
+	job.inFlight = true
+	go runBlamePass(a.screen, a.rootDir, job.path, job.contents, job.rev, job.seq, lo, hi)
+}
+
+// blameWindowFollow runs in blameAfterEvent: it is what turns a job's
+// delay into a first window, and a scroll onto un-asked lines into the
+// next one, for the ACTIVE tab (the viewport is the only one on screen).
+// A job whose seq was superseded or whose full pass has landed is
+// dropped here too, so a finished request never wakes this again.
+func (a *App) blameWindowFollow() {
+	t := a.activeTabPtr()
+	if t == nil || t.Path == "" {
+		return
+	}
+	job := a.blameWins[t.Path]
+	if job == nil {
+		return
+	}
+	if job.seq != a.blameSeq[t.Path] || a.blameLanded[t.Path] == job.seq {
+		a.dropBlameWindow(t.Path)
+		return
+	}
+	if !job.started {
+		// Time-based rather than "the timer fired", so a dropped wake-up
+		// costs nothing worse than waiting for the next event.
+		if time.Since(job.born) < blameWindowDelay {
+			return
+		}
+		job.started = true
+	}
+	a.launchBlameWindow(t, job)
+}
+
+// blameWindow is the range a window pass asks for, 1-based inclusive,
+// around t's viewport over its live buffer — ok=false when that range
+// would be the whole file (see blameWindowRange).
+func (a *App) blameWindow(t *editor.Tab) (lo, hi int, ok bool) {
+	_, _, _, viewH := a.editorRect()
+	return blameWindowRange(t.ScrollY, max(viewH, 1), blameGitLineCount(t))
+}
+
+// blameWindowRange is one screen above the viewport, the viewport, one
+// screen below — so a page or two of scrolling stays annotated while the
+// full pass runs — clamped to git's n lines. ok=false when that is the
+// whole file: such a window is the full pass again, a second fork for no
+// earlier answer.
+//
+// scrollY is a LINE index even under soft wrap, and a wrapped screen
+// shows fewer lines than it has rows, so scrollY + viewH over-covers the
+// viewport rather than missing any of it.
+func blameWindowRange(scrollY, viewH, n int) (lo, hi int, ok bool) {
+	lo = max(scrollY-viewH, 0) + 1
+	hi = min(scrollY+2*viewH, n)
+	if lo > hi || (lo == 1 && hi == n) {
+		return 0, 0, false
+	}
+	return lo, hi, true
+}
+
+// blameGitLineCount is t's buffer length as git counts it: by line
+// terminators, so a buffer ending in "\n" — which splits into a trailing
+// "" — has one line fewer than the buffer, and a range reaching that ""
+// is refused ("file has only N lines").
+func blameGitLineCount(t *editor.Tab) int {
+	n := t.Buffer.LineCount()
+	if n > 0 && t.Buffer.Lines[n-1] == "" {
+		n--
+	}
+	return n
 }
 
 // blameContents is the buffer as `git blame --contents -` must see it:
@@ -926,10 +1132,22 @@ func blameContents(t *editor.Tab) string {
 // order them: the FULL pass always wins, and blameLanded records that it
 // has, so a window pass arriving after its own full answer is dropped
 // rather than shrinking the column back to a few screens. A window that
-// failed (nil) is ignored — the full pass decides whether there is blame.
+// failed (nil) is ignored — the full pass decides whether there is blame
+// — and ends the job's windows (git would refuse the next one too).
+//
+// A window landing over an earlier window of the SAME seq is merged into
+// it (mergeBlameWindows): the user scrolled, a second window was asked,
+// and the first one's lines are still right. A window over an older
+// seq's partial replaces it instead — two snapshots never mix.
 func (a *App) handleGitBlame(e *gitBlameEvent) {
 	if a.blameSeq[e.path] != e.seq {
 		return
+	}
+	if e.partial {
+		if job := a.blameWins[e.path]; job != nil && job.seq == e.seq {
+			job.inFlight = false
+			job.dead = job.dead || e.blame == nil
+		}
 	}
 	if e.partial && (e.blame == nil || a.blameLanded[e.path] == e.seq) {
 		return
@@ -942,12 +1160,18 @@ func (a *App) handleGitBlame(e *gitBlameEvent) {
 			a.blameLanded = map[string]int{}
 		}
 		a.blameLanded[e.path] = e.seq
+		// The full answer is what every window was standing in for.
+		a.dropBlameWindow(e.path)
 	}
 	if e.blame == nil {
 		delete(a.fileBlames, e.path)
 		a.blamePending = nil
 		return
 	}
+	if cur := a.fileBlames[e.path]; e.partial && cur != nil && cur.partial && cur.seq == e.seq {
+		e.blame = mergeBlameWindows(cur, e.blame)
+	}
+	e.blame.seq = e.seq
 	a.fileBlames[e.path] = e.blame
 	// A question asked before there was an answer: "Blame this line…" on
 	// a file nobody had blamed yet parked the line here rather than
@@ -964,6 +1188,35 @@ func (a *App) handleGitBlame(e *gitBlameEvent) {
 			a.revealBlameCommit(b)
 		}
 	}
+}
+
+// mergeBlameWindows splices two windows of one snapshot into one partial
+// blame: every line either answered, the newer answer on overlap (the
+// same snapshot, so the two agree anyway). Both the column geometry and
+// the author labels are re-derived over the union — a label lettered
+// against one window alone ("Ada" where the file also has an "Ada Ng")
+// would re-letter as the second window arrived, and a width measured on
+// half the answers would cut the other half's names.
+func mergeBlameWindows(old, win *fileBlame) *fileBlame {
+	lines := make([]blameLine, max(len(old.lines), len(win.lines)))
+	copy(lines, old.lines)
+	for i, b := range win.lines {
+		if b.Hash != "" {
+			lines[i] = b
+		}
+	}
+	// Back to given names first: disambiguation only ever grows a label,
+	// so it must start from the bare names to see the union's collisions.
+	for i := range lines {
+		if lines[i].committed() {
+			lines[i].Author = blameGivenName(lines[i].Full)
+		}
+	}
+	disambiguateBlameAuthors(lines)
+	fb := newFileBlame(lines)
+	fb.partial = true
+	fb.rev = win.rev
+	return fb
 }
 
 // blamePendingReveal is a "tell me about this line once you know" — the
@@ -996,9 +1249,15 @@ func (e *blameTickEvent) When() time.Time { return e.when }
 func (a *App) blameAfterEvent() {
 	if !a.blameOn {
 		a.stopBlameTimer()
+		a.dropAllBlameWindows()
 		a.blameSig = ""
 		return
 	}
+	// The window passes of a slow first blame (decision 5) — first so
+	// none of the early returns below can starve them. A request this
+	// same pass makes below waits its delay from now, so it can't start
+	// a window here before its full pass has had the chance.
+	a.blameWindowFollow()
 	t := a.activeTabPtr()
 	if t == nil || t.Path == "" {
 		return
@@ -1079,6 +1338,7 @@ func (a *App) menuToggleBlame() {
 	a.blameOn = !a.blameOn
 	if !a.blameOn {
 		a.stopBlameTimer()
+		a.dropAllBlameWindows()
 		// The results are dropped with the toggle rather than kept warm:
 		// they are a revision of a buffer that will have moved on by the
 		// time anyone asks again, and a stale column is worse than a

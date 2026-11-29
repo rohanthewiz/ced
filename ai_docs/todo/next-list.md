@@ -61,18 +61,6 @@ plus the LSP work done in the seeding session itself
   N-069 when its routine-body half shipped. Revisit only if someone hits
   it; any change must keep the re-lex token check (`sameSQLTokens`).
 
-- **N-143** · raised `2026-1113-1713-n081-editor-ctx-lsp-rows-blame-file` · value low
-  The two-pass blame (gitblame.go decision 5) is triggered by LINE COUNT
-  (`blameWindowAbove`, 5000) and asks one window, around the viewport at
-  request time. Two gaps it leaves: a shorter file with deep history
-  still blames in one slow pass (cost follows history more than length),
-  and the window at the TOP of a long file is itself the slow end
-  (duckdb gram.cpp: 1.85s for lines 1–45 vs 0.14s mid-file); scrolling
-  past the window while the full pass runs shows `…` until it lands.
-  Options if it bites: start the window only when the full pass has not
-  answered within ~300ms (adapts to real cost), and/or re-ask a window
-  for a viewport that moved off the first one.
-
 - **N-146** · raised `2026-1116-1247-struct-tag-spellcheck` · value low
   **`internal/spell` is duplicated between cats-todo and ced.** ced's
   copy (spell.go, suggest.go, userdict.go + the SCOWL list, extra.txt)
@@ -608,6 +596,16 @@ and `raised`.
   coming back shows it at once, and a ced pane beside an agent still
   picks up its writes while unfocused. Also that tmux WITHOUT
   `focus-events` keeps the 10s tick.
+
+- **N-143** · raised `2026-1113-1713-n081-editor-ctx-lsp-rows-blame-file` · value low
+  **Fix landed 2026-11-28, unchecked on a deep-history file.** A first
+  blame now asks its window when the full pass is silent for
+  `blameWindowDelay` (300ms; at once past 5000 lines), and a viewport
+  moved onto un-asked lines asks another window while the full pass runs
+  (merged per seq). Unit + real-git tests pass. What stays: open
+  duckdb's gram.cpp (or any file with long history) with blame on, page
+  through it during the first seconds, and check the column fills ahead
+  of the full pass and 300ms feels right.
 
 - **N-145** · raised `2026-1116-1247-struct-tag-spellcheck` · value low
   **Struct-tag spelling marks in a real terminal.** run-ced's emulator

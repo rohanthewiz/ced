@@ -1940,8 +1940,12 @@ type App struct {
 	// — what lets a two-pass request's window answer, arriving late, see
 	// that it was overtaken by its own full answer (handleGitBlame).
 	blameLanded map[string]int
-	blameTimer  *time.Timer
-	blameSig    string
+	// blameWins is, per path, the window side of a first blame still
+	// waiting on its full pass (N-143, gitblame.go decision 5): the
+	// snapshot windows blame, the ranges asked, the delay timer.
+	blameWins  map[string]*blameWindowJob
+	blameTimer *time.Timer
+	blameSig   string
 	// blamePending is a "Blame this line…" asked before any blame for
 	// that file existed — answered when the load lands.
 	blamePending *blamePendingReveal
@@ -2517,6 +2521,14 @@ func (a *App) Run() error {
 		a.draw()
 		a.screen.Show()
 		a.lastFrameAt = time.Now()
+		// Render is where a keyboard scroll lands (EnsureVisible consumes
+		// cursorMoved), so a PageDown's new viewport exists only now — the
+		// after-event pass saw the old one. A slow first blame asks its
+		// next window for what this frame shows (gitblame.go decision 5);
+		// a map read when no blame is out.
+		if a.blameOn {
+			a.blameWindowFollow()
+		}
 	}
 	return nil
 }
@@ -2606,6 +2618,9 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.handleGitBlame(e)
 	case *blameTickEvent:
 		a.handleBlameTick()
+	case *blameWindowDueEvent:
+		// Nothing to do here: the wake-up exists so the after-event
+		// pass runs blameWindowFollow, which starts the window.
 	case *customActionDoneEvent:
 		a.handleCustomActionDone(e)
 	case *pluginCmdDoneEvent:

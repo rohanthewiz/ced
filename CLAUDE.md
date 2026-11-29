@@ -1217,11 +1217,21 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   age once per run. Switching style never turns the layer on. Author
   label = given name; surname letters only where two authors in the
   FILE share it (`disambiguateBlameAuthors`, in the parser) — no knob.
-  TWO PASSES for a FRESH blame of a file over `blameWindowAbove` (5000)
-  lines: `-L` around the viewport (`blameWindow`, a screen either side)
-  beside the whole file, one seq, two goroutines. The FULL pass always
-  wins (`blameLanded`: a window after its full answer is dropped; a nil
-  window deletes nothing). A window is `fileBlame.partial`; `at` reports
+  WINDOW passes for a FIRST blame (no column, or only a partial one;
+  N-143): the whole-file pass starts at once, and a window job
+  (`blameWins`, the request's buffer SNAPSHOT) asks `-L` around the
+  viewport (`blameWindow`, a screen either side; none when that is the
+  whole file) once the full pass is silent for `blameWindowDelay`
+  (300ms — cost follows history, not length) or AT ONCE past
+  `blameWindowAbove` (5000) lines. While the full pass runs, a viewport
+  on un-asked lines asks another window (`blameWindowFollow`: after
+  every event AND after each frame — Render is where PageDown scrolls;
+  one in flight, asked ranges never re-asked, a failed window ends the
+  job). Windows of ONE seq merge (`mergeBlameWindows`, labels and widths
+  re-derived over the union); a newer seq's window replaces, never
+  mixes. The FULL pass always wins and drops the job (`blameLanded`: a
+  window after its full answer is dropped; a nil window deletes
+  nothing). A window is `fileBlame.partial`; `at` reports
   unanswered (empty-Hash) lines as unknown, never as uncommitted;
   unanswered runs paint a muted `…` on their first row. A partial means
   a full pass is out — `menuBlameCommit` parks, never re-asks. Re-blames

@@ -53,14 +53,6 @@ plus the LSP work done in the seeding session itself
   npm-only machine already runs basedpyright first. Decide whether to
   swap the order.
 
-- **N-142** · raised `2026-1113-1614-n069-sql-routine-bodies` · value low
-  ced's in-process SQL formatter (sqlfmt.go) still does not wrap long
-  lines: a long DDL line, call or IN list stays as written. Wrapping
-  needs a width policy (fixed 80? the file's longest line?) and a
-  measure-then-break pass — the writer streams today. Split out of
-  N-069 when its routine-body half shipped. Revisit only if someone hits
-  it; any change must keep the re-lex token check (`sameSQLTokens`).
-
 - **N-146** · raised `2026-1116-1247-struct-tag-spellcheck` · value low
   **`internal/spell` is duplicated between cats-todo and ced.** ced's
   copy (spell.go, suggest.go, userdict.go + the SCOWL list, extra.txt)
@@ -704,6 +696,22 @@ Wanted, but not next. Parked, not declined.
 
 Newest first. Closures before 2026-09-21 live in the session docs.
 
+- closed 2026-11-29, `2026-1129-0106-n142-sql-line-wrap` —
+  **N-142** the in-process SQL formatter wraps lines over a FIXED 80
+  cells (sqlwrap.go). A file-derived width was rejected: it does not
+  survive the formatter's own output. Measure-then-break is a loop of
+  whole layout runs around the streaming writer: per-token geometry in,
+  accumulated decisions out, 2–3 runs. Per line from the first overflow:
+  break before the latest keyword phrase / comma item that settles it
+  (long DDL fills in one run), else explode the outermost inline group
+  holding it one item per line, else any break moving left. Decisions
+  look only left of the overflow, and a statement's lines are decided in
+  order, so a second Format is a fixed point. `FuzzFormatSQL` checks it
+  at widths 8–107; it found three ordering bugs, all fixed with tests.
+  Also fixed: an author-wrapped IN list was joined into one long line,
+  and commas inside `[…]` broke a SELECT list (`ARRAY[1,` / `2]`).
+  Known limit: input whose indent unit the output drops can re-wrap on a
+  second Format (unit detector), documented and skipped by the fuzzer.
 - closed 2026-11-25, `2026-1125-2120-n133-cli-file-roots-at-repo` —
   **N-133** `ced path/to/file` roots at the file's REPOSITORY (nearest
   `.git` dir or file, `repoRootFor`), so a file deep in a repo no longer

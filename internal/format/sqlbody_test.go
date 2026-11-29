@@ -317,11 +317,11 @@ func TestSQLStmtStop(t *testing.T) {
 // laid-out body at the depth asked for reports true, a refused one hands
 // the token back untouched with false.
 func TestFormatRoutineBody_Direct(t *testing.T) {
-	out, ok := formatRoutineBody("$$SELECT 1$$", "sql", "  ", true, 1)
+	out, ok := formatRoutineBody("$$SELECT 1$$", "sql", "  ", true, 1, sqlWrapWidth)
 	if !ok || out != "$$\n  SELECT\n    1\n  $$" {
 		t.Errorf("got %q %v", out, ok)
 	}
-	out, ok = formatRoutineBody("$$END IF;$$", "plpgsql", "  ", true, 0)
+	out, ok = formatRoutineBody("$$END IF;$$", "plpgsql", "  ", true, 0, sqlWrapWidth)
 	if ok || out != "$$END IF;$$" {
 		t.Errorf("unpaired END: got %q %v", out, ok)
 	}

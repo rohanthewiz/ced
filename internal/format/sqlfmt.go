@@ -57,8 +57,10 @@
 // list is the one DDL shape laid out (one column per line), since that is
 // the layout every Postgres codebase converges on.
 //
-// What the pass deliberately does NOT do: wrap long lines or align.
-// Wrapping needs a width policy the file cannot express.
+// What the pass deliberately does NOT do: align. Long lines are wrapped
+// to 80 columns by a measure-then-break loop around the layout
+// (sqlwrap.go): break before a keyword where that makes the line fit,
+// else lay the paren group that overflows out one item per line.
 //
 // # Routine bodies
 //
@@ -207,6 +209,13 @@ func setOf(words ...string) map[string]bool {
 // or the layout would have changed a token — and the caller must leave it
 // untouched. Errors carry a 1-based line and column.
 func formatSQL(src []byte) ([]byte, error) {
+	return formatSQLWidth(src, sqlWrapWidth)
+}
+
+// formatSQLWidth is formatSQL wrapping to width cells. Only tests pass a
+// width other than sqlWrapWidth: a narrow one makes every short input a
+// wrapping input.
+func formatSQLWidth(src []byte, width int) ([]byte, error) {
 	if len(bytes.TrimSpace(src)) == 0 {
 		// An empty file is the one someone just created; formatting it to
 		// itself agrees with the JSON pass.
@@ -239,7 +248,7 @@ func formatSQL(src []byte) ([]byte, error) {
 
 	style := detectSQLStyleTokens(text, toks)
 	unit := style.indent.Unit(sqlIndent)
-	out := layoutSQL(toks, match, unit, !style.caseKnown || style.upper)
+	out := layoutSQL(toks, match, unit, !style.caseKnown || style.upper, width)
 
 	// The safety net — see the file comment. A failure here is a bug in
 	// the layout, reported as such rather than written.
@@ -467,8 +476,9 @@ const (
 	frameStmt     sqlFrameKind = iota // a whole statement
 	frameSubquery                     // ( SELECT … ) — broken, clause layout
 	frameList                         // CREATE TABLE t ( … ) — one item per line
-	frameInline                       // any other ( … ) — never broken
+	frameInline                       // any other ( … ) — never broken (until wrapping explodes it: frameWrap)
 	frameCase                         // CASE … END
+	frameWrap                         // an inline group the wrap planner exploded (sqlwrap.go)
 )
 
 // sqlFrame is one nesting level of the layout. The stack of them is the
@@ -501,6 +511,10 @@ type sqlFrame struct {
 	commaIndent int    // …and the next item starts here
 	between     bool   // a BETWEEN is waiting for its AND
 	inOn        bool   // inside a JOIN's ON condition
+	// brackets counts the `[` open at this level. Brackets are not frames
+	// (`a[1]`, `ARRAY[1, 2]` never break), so a comma inside one is not a
+	// list separator of the frame around it.
+	brackets int
 
 	// breakAt is a token index at which a new line starts at breakIndent:
 	// the clause body after `SELECT DISTINCT ON (…)`, `ORDER BY`, `UNION
@@ -527,6 +541,18 @@ type sqlWriter struct {
 	nl     int // newlines owed before the next token: 0, 1, or 2 (a blank line)
 	indent int // indent of the next line to be started
 	empty  bool
+
+	// Geometry, for the wrap planner (sqlwrap.go): where the next
+	// character lands (row = 0-based output line; column in terminal cells),
+	// where the last text written began, and the indent level of the line
+	// being written. It tracks what is WRITTEN, so an owed break moves
+	// nothing until it is paid.
+	row, col           int
+	startRow, startCol int
+	lineIndent         int
+	// firstEnd is the column where the last text's FIRST line ends: its
+	// end for one-line text, where its first newline sits otherwise.
+	firstEnd int
 }
 
 // atStart reports whether the next token begins a line.
@@ -557,15 +583,42 @@ func (w *sqlWriter) put(text string, space bool) {
 	case w.empty:
 		// Only a routine body starts indented (its first line sits at the
 		// statement's depth); a whole file starts at zero.
-		w.b.WriteString(strings.Repeat(w.unit, w.indent))
+		w.indentLine()
 	case w.nl > 0:
 		w.b.WriteString(strings.Repeat("\n", w.nl))
-		w.b.WriteString(strings.Repeat(w.unit, w.indent))
+		w.row += w.nl
+		w.indentLine()
 	case space:
 		w.b.WriteByte(' ')
+		w.col++
 	}
+	w.startRow, w.startCol = w.row, w.col
 	w.b.WriteString(text)
+	w.advance(text)
 	w.nl, w.empty = 0, false
+}
+
+// indentLine writes the indent of a line being started and moves the
+// geometry to its end.
+func (w *sqlWriter) indentLine() {
+	ind := strings.Repeat(w.unit, w.indent)
+	w.b.WriteString(ind)
+	w.col = sqlCells(ind, 0)
+	w.lineIndent = w.indent
+}
+
+// advance moves the geometry past text just written. A token with a
+// newline inside (a dollar body, a multi-line string or comment) ends on
+// a later line, at the width of its last line.
+func (w *sqlWriter) advance(text string) {
+	if n := strings.LastIndexByte(text, '\n'); n >= 0 {
+		w.firstEnd = sqlCells(text[:strings.IndexByte(text, '\n')], w.col)
+		w.row += strings.Count(text, "\n")
+		w.col = sqlCells(text[n+1:], 0)
+		return
+	}
+	w.col = sqlCells(text, w.col)
+	w.firstEnd = w.col
 }
 
 // trail writes a trailing comment at the end of the line already written,
@@ -576,6 +629,9 @@ func (w *sqlWriter) trail(text string) {
 		return
 	}
 	w.b.WriteString(" " + text)
+	w.col++
+	w.startRow, w.startCol = w.row, w.col
+	w.advance(text)
 }
 
 // sqlLayout is the formatter's state while walking the tokens.
@@ -585,6 +641,17 @@ type sqlLayout struct {
 	upper bool
 	w     *sqlWriter
 	stack []*sqlFrame
+
+	// wrap is the wrap planner's state across runs (sqlwrap.go); geo is
+	// this run's record of where each token landed, which it plans from.
+	// stmtSeq numbers the statements, so the planner knows which lines
+	// share frames.
+	wrap    *sqlWrap
+	geo     []sqlGeo
+	stmtSeq int
+	// wrapRow is the output line a planned wrap break last started (-1
+	// for none): a line that is itself a continuation.
+	wrapRow int
 
 	prev      int  // index of the last token written, -1 at the start
 	prevUnary bool // the last token was a unary +/-: glue the operand
@@ -621,8 +688,9 @@ type sqlLayout struct {
 
 // layoutSQL runs the layout over toks and returns the text, ending in
 // exactly one newline.
-func layoutSQL(toks []sqlToken, match []int, unit string, upper bool) string {
-	return newSQLLayout(toks, match, unit, upper, 0, false).run()
+func layoutSQL(toks []sqlToken, match []int, unit string, upper bool, width int) string {
+	_, out := runSQLLayout(toks, match, unit, upper, 0, false, width)
+	return out
 }
 
 // newSQLLayout prepares a layout whose statements start at depth base;
@@ -632,7 +700,8 @@ func newSQLLayout(toks []sqlToken, match []int, unit string, upper bool, base in
 	l := &sqlLayout{
 		toks: toks, match: match, upper: upper,
 		w:    &sqlWriter{unit: unit, empty: true, indent: base},
-		prev: -1, stmtStart: true,
+		geo:  make([]sqlGeo, len(toks)),
+		prev: -1, stmtStart: true, wrapRow: -1,
 		base: base, pl: pl, plHeadOpen: plNone,
 	}
 	l.resetStmt()
@@ -651,6 +720,7 @@ func (l *sqlLayout) run() string {
 			// Byte-exact rows: always at column 0, never re-spaced.
 			l.w.line(0)
 			l.w.put(toks[i].text, false)
+			l.mark(i)
 			l.endStmt(i)
 		case sqlMeta:
 			l.meta(i)
@@ -664,6 +734,16 @@ func (l *sqlLayout) run() string {
 // top returns the innermost frame.
 func (l *sqlLayout) top() *sqlFrame { return l.stack[len(l.stack)-1] }
 
+// mark records where token i, just written, landed, for the wrap planner.
+// Only code() also marks a token breakable.
+func (l *sqlLayout) mark(i int) {
+	w := l.w
+	l.geo[i] = sqlGeo{
+		set: true, line: w.startRow, col: w.startCol, endLine: w.row, endCol: w.col,
+		firstEnd: w.firstEnd, lineIndent: w.lineIndent, depth: len(l.stack), stmt: l.stmtSeq,
+	}
+}
+
 // resetStmt starts a fresh statement frame at the depth statements
 // start at — inside a PL/pgSQL block, the block's body depth.
 func (l *sqlLayout) resetStmt() {
@@ -673,6 +753,7 @@ func (l *sqlLayout) resetStmt() {
 // endStmt closes the statement after token i was written.
 func (l *sqlLayout) endStmt(i int) {
 	l.resetStmt()
+	l.stmtSeq++
 	l.prev = i
 	l.prevUnary = false
 	l.mustBreak = true
@@ -691,6 +772,7 @@ func (l *sqlLayout) meta(i int) {
 	} else {
 		l.w.put(t.text, true)
 	}
+	l.mark(i)
 	l.endStmt(i)
 }
 
@@ -729,6 +811,7 @@ func (l *sqlLayout) comment(i int) {
 		}
 		l.w.put(t.text, false)
 	}
+	l.mark(i)
 	if t.kind == sqlLineComment || (ownLine && i+1 < len(l.toks) && l.toks[i+1].nlBefore > 0) {
 		l.mustBreak = true
 	}
@@ -755,7 +838,7 @@ func (l *sqlLayout) commentIndent(i int) int {
 func (l *sqlLayout) contIndent() int {
 	fr := l.top()
 	switch {
-	case fr.kind == frameList || fr.kind == frameInline || fr.kind == frameCase:
+	case fr.kind == frameList || fr.kind == frameWrap || fr.kind == frameInline || fr.kind == frameCase:
 		return fr.base
 	case fr.first:
 		return fr.base
@@ -825,7 +908,7 @@ func (l *sqlLayout) code(i int) {
 		for len(l.stack) > 1 {
 			f := l.top()
 			l.stack = l.stack[:len(l.stack)-1]
-			if f.kind == frameSubquery || f.kind == frameList {
+			if f.kind == frameSubquery || f.kind == frameList || f.kind == frameWrap {
 				brk = f.close
 				break
 			}
@@ -856,6 +939,15 @@ func (l *sqlLayout) code(i int) {
 	if brk < 0 && t.kind == sqlString && l.prev >= 0 && l.toks[l.prev].kind == sqlString {
 		brk = l.contIndent()
 	}
+	// A break the wrap planner asked for on an earlier run, at the indent
+	// it planned with (sqlwrap.go). Never needed when a break is owed
+	// already: the planner only picks tokens that had a line-mate.
+	fromWrap := false
+	if brk < 0 && l.wrap != nil && !w.atStart() {
+		if d, ok := l.wrap.brk[i]; ok {
+			brk, fromWrap = d, true
+		}
+	}
 	if brk < 0 && l.mustBreak {
 		brk = l.contIndent()
 	}
@@ -871,6 +963,26 @@ func (l *sqlLayout) code(i int) {
 	space := !w.atStart() && l.needSpace(i)
 	unaryNow := t.kind == sqlOp && (t.text == "-" || t.text == "+") && l.unaryPosition()
 	w.put(text, space)
+	if fromWrap {
+		l.wrapRow = w.startRow
+	}
+	l.mark(i)
+	g := &l.geo[i]
+	g.breakable = true
+	// Where a wrap break before this token would put it. A statement that
+	// keeps its author's line breaks continues at one fixed depth, which is
+	// also where the next Format will put the same break as an author
+	// break. A line that is itself a wrap continuation continues at its
+	// own depth (a hanging indent, never a staircase). Everywhere else it
+	// is one level below the token's line.
+	switch {
+	case fr.kind == frameStmt && !fr.query:
+		g.wrapIndent = fr.base + 1
+	case w.startRow == l.wrapRow:
+		g.wrapIndent = w.lineIndent
+	default:
+		g.wrapIndent = w.lineIndent + 1
+	}
 	l.prev = i
 	l.prevUnary = unaryNow
 
@@ -1010,26 +1122,45 @@ func (l *sqlLayout) after(i int, fr *sqlFrame, up string) {
 		return
 	case t.kind == sqlPunct && t.text == "(":
 		kind := l.parenKind(i, fr)
+		l.geo[i].inline = kind == frameInline
+		if kind == frameInline && l.wrap != nil && l.wrap.explode[i] {
+			// The wrap planner found this group on a line too long for it.
+			kind = frameWrap
+		}
 		nf := &sqlFrame{kind: kind, base: w.indent + 1, close: w.indent, broken: true, breakAt: -1, prevSig: -1, first: true}
 		if kind == frameSubquery {
 			nf.query = true
 		}
 		if kind == frameList {
 			fr.createTable = false
+		}
+		if kind == frameList || kind == frameWrap {
 			nf.commaBreak, nf.commaIndent = true, nf.base
 		}
 		l.stack = append(l.stack, nf)
-		if kind == frameSubquery || kind == frameList {
+		if kind == frameSubquery || kind == frameList || kind == frameWrap {
 			w.line(nf.base)
+			l.geo[i].opens = true
+		}
+	case t.kind == sqlPunct && t.text == "[":
+		fr.brackets++
+	case t.kind == sqlPunct && t.text == "]":
+		if fr.brackets > 0 {
+			fr.brackets--
 		}
 	case t.kind == sqlPunct && t.text == ",":
-		if fr.commaBreak && (fr.kind == frameList || fr.clause != "") {
+		if fr.commaBreak && fr.brackets == 0 && (fr.kind == frameList || fr.kind == frameWrap || fr.clause != "") {
 			w.line(fr.commaIndent)
 		}
+	case fr.kind == frameWrap && sqlOpensByList(l.toks, i):
+		// `string_agg(a, ', ' ORDER BY b, c)`: from here the commas are
+		// the ORDER BY's, and its items stay on one line.
+		fr.commaBreak = false
 	case up == "CASE" && fr.prevWord != "END":
 		// (PL/pgSQL's `END CASE` closes a statement, it opens nothing.)
 		broken := fr.kind != frameInline && (fr.kind != frameCase || fr.broken)
 		l.stack = append(l.stack, &sqlFrame{kind: frameCase, broken: broken, base: w.indent + 1, close: w.indent, breakAt: -1, prevSig: -1})
+		l.geo[i].opens = broken
 	case up == "END" && fr.kind == frameCase:
 		l.stack = l.stack[:len(l.stack)-1]
 		fr = l.top()

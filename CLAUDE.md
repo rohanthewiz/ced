@@ -950,7 +950,23 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   keyword case change, ENFORCED by re-lexing the output
   (`sameSQLTokens`) — never weaken that check. Clause layout only for
   DML/`AS SELECT`/EXPLAIN; other statements keep their line breaks.
-  Verbatim: strings, comments, COPY data, psql `\` lines, and $$ strings
+  LONG LINES WRAP to a fixed 80 cells (sqlwrap.go, N-142; no knob: a
+  width read from the file does not survive its own output) by a
+  measure-then-break loop of whole layout runs: the writer streams, so
+  each run records per-token geometry (`sqlGeo`, `mark`) and
+  `sqlWrap.plan` adds decisions that only accumulate (2–3 runs,
+  `TestRunSQLLayout_RunsStayFew`). Per line, left to right from the first
+  overflow: break before the latest candidate that SETTLES it (keyword
+  after an operand, or the item after a comma, at the line's outer
+  depth; keyword beats comma; never `sqlWrapWeak` words), else explode
+  the outermost inline group holding it (`frameWrap`: one item per line;
+  needs a top-level comma or half-width content), else any break moving
+  left. Decisions look only LEFT of the overflow (+ its group): in DDL a
+  wrap break is the next Format's author break, kept at `fr.base+1`.
+  A statement's lines are decided in order (`opens` + the statement
+  wait in `plan`). `FuzzFormatSQL` checks the fixed point at widths
+  8–107 — run it after touching the layout. Commas inside `[…]` never
+  break a list (`sqlFrame.brackets`). Verbatim: strings, comments, COPY data, psql `\` lines, and $$ strings
   that are not a routine body. ROUTINE BODIES (sqlbody.go:
   `routineBodyLang` — CREATE FUNCTION/PROCEDURE `AS $$` or DO, LANGUAGE
   sql/plpgsql found anywhere in the statement outside parens, DO defaults

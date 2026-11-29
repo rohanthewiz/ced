@@ -8,6 +8,7 @@
 package format
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -356,4 +357,105 @@ func TestSQLIsKeyword_Context(t *testing.T) {
 			t.Errorf("sqlIsKeyword(%q, %d) = %v, want %v", tc.src, tc.idx, got, tc.want)
 		}
 	}
+}
+
+// TestFormatSQL_CommasInsideBracketsDoNotBreak pins the bracket fix
+// found with N-142: a comma inside `[…]` is the array's, not the clause's,
+// so `ARRAY[1, 2]` and a slice stay whole. The SELECT list used to break
+// at it (`ARRAY[1,` / `2] AS x`).
+func TestFormatSQL_CommasInsideBracketsDoNotBreak(t *testing.T) {
+	got := mustFormatSQL(t, "SELECT ARRAY[1, 2] AS x, y[1:2], z FROM t ORDER BY w[1, 2];")
+	checkSQL(t, got, `SELECT
+    ARRAY[1, 2] AS x,
+    y[1:2],
+    z
+FROM
+    t
+ORDER BY
+    w[1, 2];
+`)
+}
+
+// TestSQLWriter_TracksGeometry pins the positions the wrap planner reads:
+// rows and cell columns of what was WRITTEN (an owed break moves nothing
+// until paid), a trailing comment after its space, a multi-line token
+// ending on a later row, and tabs counted to the tab stop.
+func TestSQLWriter_TracksGeometry(t *testing.T) {
+	w := &sqlWriter{unit: "\t", empty: true}
+	w.put("SELECT", false)
+	if w.startRow != 0 || w.startCol != 0 || w.col != 6 || w.firstEnd != 6 {
+		t.Errorf("first token: row %d col %d..%d first %d", w.startRow, w.startCol, w.col, w.firstEnd)
+	}
+	w.line(1)
+	if w.row != 0 || w.col != 6 {
+		t.Errorf("an owed break moved the geometry: row %d col %d", w.row, w.col)
+	}
+	w.trail("-- c")
+	if w.startCol != 7 || w.col != 11 {
+		t.Errorf("trailing comment: col %d..%d, want 7..11", w.startCol, w.col)
+	}
+	w.put("$$\nBEGIN\n$$", false)
+	if w.startRow != 1 || w.startCol != 4 || w.lineIndent != 1 {
+		t.Errorf("token after a paid break: row %d col %d indent %d, want 1 4 1", w.startRow, w.startCol, w.lineIndent)
+	}
+	if w.row != 3 || w.col != 2 || w.firstEnd != 6 {
+		t.Errorf("multi-line token: ends row %d col %d, first line ends %d; want 3 2 6", w.row, w.col, w.firstEnd)
+	}
+}
+
+// FuzzFormatSQL feeds arbitrary text through the formatter at a width
+// from 8 to 107: whatever it accepts, it must accept again and leave as
+// it is. A formatter that moves its own output fights the file, and
+// wrapping (sqlwrap.go) is where that is easy to get wrong. A narrow width
+// makes nearly every input a wrapping input. The token check inside
+// formatSQL already guards the SQL itself.
+//
+// One class is skipped: input whose indent unit the output does not keep.
+// The unit is read from the file (DetectIndent), and a file whose only
+// indentation is something the layout drops (a statement's leading
+// spaces) comes out with none, so the second run reads the default unit,
+// and a wrap that did not fit at the old unit may fit at the new one. That
+// is the detector's limit, not the wrapper's, and real files carry their
+// unit on indented lines the layout keeps writing in it.
+func FuzzFormatSQL(f *testing.F) {
+	seeds := []string{
+		"SELECT id FROM orders WHERE status IN ('pending', 'processing', 'shipped', 'delivered');",
+		"SELECT coalesce(a.long_column_name, b.another_long_column_name, 'fallback') AS v FROM t;",
+		"ALTER TABLE ONLY public.orders ADD CONSTRAINT orders_customer_id_fkey FOREIGN KEY (customer_id) " +
+			"REFERENCES public.customers (id) ON DELETE CASCADE;",
+		"INSERT INTO t (a, b) VALUES (1, 'x'), (2, now()) ON CONFLICT (a) DO UPDATE SET b = excluded.b;",
+		"CREATE TABLE t (id bigint PRIMARY KEY, s text NOT NULL CHECK (s IN ('a', 'b')), " +
+			"c timestamp with time zone DEFAULT now() NOT NULL);",
+		"SELECT CASE WHEN a > 1 THEN 'one' ELSE 'two' END AS x, f(CASE WHEN a THEN 1 END) FROM t;",
+		"SELECT string_agg(n, ', ' ORDER BY c DESC, id), sum(x) OVER (PARTITION BY a, b ORDER BY c " +
+			"ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t;",
+		"SELECT ARRAY[1, 2] AS x, y[1:2], -1 + -x FROM t WHERE z = ANY(ARRAY['a', 'b']) AND w BETWEEN 1 AND 2;",
+		"CREATE FUNCTION f(p bigint) RETURNS void LANGUAGE plpgsql AS $$\nDECLARE\n  r record;\nBEGIN\n" +
+			"  IF p IS NULL OR p < 0 THEN\n    RAISE EXCEPTION 'bad % %', p, q USING ERRCODE = 'P0002';\n" +
+			"  END IF;\n  FOR r IN SELECT a, b FROM t WHERE c = p LOOP\n    PERFORM g(r.a, r.b);\n" +
+			"  END LOOP;\nEND;\n$$;",
+		"SELECT a, -- why\n b /* inline */ + c FROM t -- tail\nWHERE x = 'a'\n'b';",
+		"GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO app_reader, app_writer;",
+		"WITH a AS (SELECT 1 AS x) SELECT * FROM a JOIN c ON c.x = a.x AND c.y = 2 LEFT JOIN d USING (x, y);",
+		"COPY t (a, b) FROM stdin;\n1\t2\n\\.\nSELECT :foo, :'bar' FROM t \\gset\n",
+		"DO $$ BEGIN PERFORM 1; END $$;\nselect a from t group by a having count(*) > 1 limit 10;",
+	}
+	for _, s := range seeds {
+		f.Add(s, uint8(16))
+		f.Add(s, uint8(72))
+	}
+	f.Fuzz(func(t *testing.T, src string, w uint8) {
+		width := 8 + int(w)%100
+		out, err := formatSQLWidth([]byte(src), width)
+		if err != nil {
+			return
+		}
+		if DetectIndent([]byte(src)).Unit(sqlIndent) != DetectIndent(out).Unit(sqlIndent) {
+			return
+		}
+		again, err := formatSQLWidth(out, width)
+		if err != nil || !bytes.Equal(again, out) {
+			t.Fatalf("width %d: not a fixed point (err %v)\nsrc: %q\nonce:\n%s\ntwice:\n%s", width, err, src, out, again)
+		}
+	})
 }

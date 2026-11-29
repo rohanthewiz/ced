@@ -334,7 +334,19 @@ func (l *sqlLayout) dollarText(i int) string {
 	if lang == "" {
 		return t.text
 	}
-	out, _ := formatRoutineBody(t.text, lang, l.w.unit, l.upper, l.stack[0].base)
+	// The wrap loop runs the layout several times (sqlwrap.go); the body's
+	// depth never depends on a wrap decision, so its text is laid out once.
+	width := sqlWrapWidth
+	if l.wrap != nil {
+		if out, ok := l.wrap.bodies[i]; ok {
+			return out
+		}
+		width = l.wrap.width
+	}
+	out, _ := formatRoutineBody(t.text, lang, l.w.unit, l.upper, l.stack[0].base, width)
+	if l.wrap != nil {
+		l.wrap.bodies[i] = out
+	}
 	return out
 }
 
@@ -342,7 +354,7 @@ func (l *sqlLayout) dollarText(i int) string {
 // returning the new token text and true — or the token unchanged and
 // false when the body is kept verbatim (see the file comment for why a
 // body is never an error).
-func formatRoutineBody(tok, lang, unit string, upper bool, base int) (string, bool) {
+func formatRoutineBody(tok, lang, unit string, upper bool, base, width int) (string, bool) {
 	tag, body, ok := splitDollar(tok)
 	// A body with a CR in it comes from a MIXED line-ending file (a
 	// consistent CRLF file was converted before lexing): laying it out
@@ -365,8 +377,9 @@ func formatRoutineBody(tok, lang, unit string, upper bool, base int) (string, bo
 	if err != nil {
 		return tok, false
 	}
-	l := newSQLLayout(toks, match, unit, upper, base, lang == "plpgsql")
-	out := l.run()
+	// Wrapped like the file: the body's lines start at the statement's
+	// depth, so its columns are the file's columns.
+	l, out := runSQLLayout(toks, match, unit, upper, base, lang == "plpgsql", width)
 	if l.plBad || len(l.blocks) > 0 || l.plHead != "" || l.plLabel != 0 {
 		return tok, false
 	}
@@ -620,6 +633,7 @@ func (l *sqlLayout) plHeaderEnd(i int) {
 	}
 	l.mustBreak = false
 	w.put(l.spell(i), !w.atStart() && l.needSpace(i))
+	l.mark(i)
 	if l.plHeadOpen != plNone {
 		l.blocks = append(l.blocks, plBlock{l.plHeadOpen, l.plHeadDepth})
 	}
@@ -635,6 +649,7 @@ func (l *sqlLayout) plWrite(i, d int) {
 	l.w.line(d)
 	fr.base = d
 	l.w.put(l.spell(i), false)
+	l.mark(i)
 	l.prev, l.prevUnary, l.mustBreak = i, false, false
 	up := strings.ToUpper(l.toks[i].text)
 	if fr.first {
@@ -646,6 +661,7 @@ func (l *sqlLayout) plWrite(i, d int) {
 // plPut writes a label's name or closing `>>` glued to what precedes it.
 func (l *sqlLayout) plPut(i int) {
 	l.w.put(l.spell(i), false)
+	l.mark(i)
 	l.prev, l.prevUnary = i, false
 	fr := l.stack[0]
 	fr.prevSig, fr.prevWord = i, strings.ToUpper(l.toks[i].text)

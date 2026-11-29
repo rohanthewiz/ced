@@ -2318,7 +2318,12 @@ file** (a dirty buffer is saved first). That covers:
   each clause keyword (`SELECT`, `FROM`, `WHERE`, …) on its own line with
   its body indented one item per line, breaks `AND`/`OR` in `WHERE` and
   join conditions, indents subqueries and `CREATE TABLE` columns, and
-  leaves other DDL with your own line breaks. Function, procedure and
+  leaves other DDL with your own line breaks. Lines longer than 80
+  columns are wrapped: before a keyword phrase where that makes the line
+  fit (`… ON orders` / `USING btree (…)`), otherwise the parenthesised
+  list that overflows goes one item per line (a long `IN (…)` list, a
+  call's arguments); a single long string or name stays as it is.
+  Function, procedure and
   `DO` bodies (`$$ … $$`) written in `sql` or `plpgsql` are formatted
   too: an SQL body like any query, a PL/pgSQL body with its `DECLARE` /
   `BEGIN` / `IF` / `LOOP` / `CASE` / `EXCEPTION` blocks indented and the

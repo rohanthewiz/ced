@@ -8,6 +8,7 @@ require (
 	github.com/rivo/uniseg v0.4.7
 	github.com/rohanthewiz/bytdb v0.19.0
 	github.com/rohanthewiz/grsh v0.0.0-20260711071403-78d4ea92604e
+	github.com/rohanthewiz/spell v0.1.0
 	github.com/sabhiram/go-gitignore v0.0.0-20210923224102-525f6e181f06
 	github.com/urfave/cli/v2 v2.27.7
 	golang.org/x/sys v0.46.0

@@ -89,8 +89,10 @@ internal/format/              format.json, trust store, builtin ladder, kinds.go
 internal/theme/               Theme struct, palette derivation, builtins, loader;
                               contrast.go (WCAG ratio + hue-keeping lift)
 internal/readme/              README.md as sections/tables/code spans (test-only consumer)
-internal/spell/               Struct-tag spell check: embedded SCOWL + extra/ident lists,
-                              ident.go (name splitter, compounds), structtag.go, suggest.go
+internal/spell/               Struct-tag spell check over github.com/rohanthewiz/spell
+                              (SCOWL + extra.txt, Suggest, user files — shared with
+                              cats-todo, N-146): ident.txt, ident.go (name splitter,
+                              compounds), structtag.go, userdict.go (ced's header)
 internal/userconfig/          ~/.config/ced/config.json + other config paths
 internal/crash/               Goroutine panic guard (Recover/SetHandler); rescue folders
 internal/child/               Detached children: Setsid, group kill on ctx, WaitDelay; GitEnv
@@ -581,8 +583,14 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   check pieces ≥5. Run-together names pass as compounds of TWO tiers:
   list words ≥4 letters, or TRUSTED words (ident.txt + user
   dictionaries) at any length — never lower the 4 (`pasword` = pas+word;
-  `TestCheckIdent_FlagsTheMisspelledPiece`). Corrections: `SuggestPiece`
-  = Suggest's uncapped `candidates`, re-ranked by `identRank` (cost, then
+  `TestCheckIdent_FlagsTheMisspelledPiece`). The DICTIONARY (word lists,
+  `Known`/`Has`/`Trusted`, Suggest's ranking, `AppendWord`) is the shared
+  module `github.com/rohanthewiz/spell`, embedded in `spell.Dictionary`:
+  a word-list or ranking fix lands THERE, tagged, then `go get` in ced
+  AND cats-todo — never a local copy again. ced's layer keeps ident.txt
+  (a trusted `wordlist.List`), its degrade-on-error `Load` (cats-todo's
+  refuses) and its file header. Corrections: `SuggestPiece`
+  = Suggest's uncapped `Candidates`, re-ranked by `identRank` (cost, then
   dropped-letter supersequence), proper nouns/acronyms/<3 letters out,
   re-cased to the piece, every candidate must itself pass. A
   DecorationSource (underline + DiagWarning ink, NO gutter mark),

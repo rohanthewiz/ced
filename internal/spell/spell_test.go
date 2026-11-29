@@ -33,10 +33,10 @@ func TestLoad_EmbeddedListsAreWhole(t *testing.T) {
 	if !dict.Known("goroutine") {
 		t.Error("extra.txt's words are missing")
 	}
-	if !dict.Known("omitempty") || !dict.isTrusted("omitempty") {
+	if !dict.Known("omitempty") || !dict.Trusted("omitempty") {
 		t.Error("ident.txt's words are missing or not trusted")
 	}
-	if dict.isTrusted("goroutine") {
+	if dict.Trusted("goroutine") {
 		t.Error("an extra.txt word is trusted; only ident.txt and user words should be")
 	}
 }
@@ -70,7 +70,7 @@ func TestNew_HoldsExactlyItsWords(t *testing.T) {
 	if d.Len() != 2 {
 		t.Errorf("Len = %d, want 2 (blank skipped)", d.Len())
 	}
-	if d.isTrusted("user") {
+	if d.Trusted("user") {
 		t.Error("New's words should be plain list words, not trusted")
 	}
 }
@@ -93,14 +93,15 @@ func TestLoad_UserFilesAreKnownAndTrusted(t *testing.T) {
 			t.Errorf("Known(%q) = false after loading the user file", w)
 		}
 	}
-	if !d.isTrusted("acme") {
+	if !d.Trusted("acme") {
 		t.Error("a user word is not trusted")
 	}
 }
 
 // TestLoad_UnreadableUserFileDegrades is where ced parts from cats-todo:
 // a user file that exists but cannot be read costs only its own words.
-// The dictionary still comes back, with the error alongside.
+// The dictionary still comes back — ident.txt's trusted words included —
+// with the error alongside.
 func TestLoad_UnreadableUserFileDegrades(t *testing.T) {
 	dir := t.TempDir() // a directory: opens, but cannot be read as lines
 	d, err := Load(dir)
@@ -109,5 +110,8 @@ func TestLoad_UnreadableUserFileDegrades(t *testing.T) {
 	}
 	if d == nil || !d.Known("the") {
 		t.Fatal("an unreadable user file cost the embedded lists")
+	}
+	if !d.Trusted("omitempty") {
+		t.Error("an unreadable user file cost ced's ident.txt")
 	}
 }

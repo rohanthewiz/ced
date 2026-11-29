@@ -52,6 +52,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	wordlist "github.com/rohanthewiz/spell"
 )
 
 // Span is one piece of a checked identifier the dictionary did not know,
@@ -142,10 +144,10 @@ func (d *Dictionary) compound(w string) bool {
 // trusted word at any length, or a list word of at least minCompoundWord
 // letters.
 func (d *Dictionary) compoundPart(seg string) bool {
-	if d.isTrusted(seg) {
+	if d.Trusted(seg) {
 		return true
 	}
-	return len(seg) >= minCompoundWord && d.has(seg)
+	return len(seg) >= minCompoundWord && d.Has(seg)
 }
 
 // identPieces splits an identifier into the pieces worth looking up,
@@ -242,7 +244,7 @@ func isAcronym(p []rune) bool {
 // Two sources, in this order:
 //
 //  1. single-word corrections of the whole piece — the dictionary's
-//     candidates (Suggest's reach and cost), filtered and re-ranked for
+//     Candidates (Suggest's reach and cost), filtered and re-ranked for
 //     identifiers by identRank;
 //  2. for a run-together piece, repairs of ONE half: "frstname" has no
 //     single word within two edits, but "name" is known and "frst" is
@@ -254,7 +256,7 @@ func (d *Dictionary) SuggestPiece(piece string, max int) []string {
 	if max <= 0 || piece == "" {
 		return nil
 	}
-	max = min(max, suggestMax)
+	max = min(max, wordlist.SuggestMax)
 	lower := strings.ToLower(piece)
 	seen := map[string]bool{}
 	var out []string
@@ -270,7 +272,7 @@ func (d *Dictionary) SuggestPiece(piece string, max int) []string {
 		out = append(out, r)
 		return len(out) >= max
 	}
-	for _, w := range identRank(lower, d.candidates(lower)) {
+	for _, w := range identRank(lower, d.Candidates(lower)) {
 		if add(w) {
 			return out
 		}
@@ -300,11 +302,11 @@ func (d *Dictionary) halfRepairs(w string) []string {
 		left, right := w[:k], w[k:]
 		switch {
 		case d.compoundPart(right) && !d.Known(left):
-			for _, s := range firstN(identRank(left, d.candidates(left)), halfRepairWidth) {
+			for _, s := range firstN(identRank(left, d.Candidates(left)), halfRepairWidth) {
 				out = append(out, s+right)
 			}
 		case d.compoundPart(left) && !d.Known(right):
-			for _, s := range firstN(identRank(right, d.candidates(right)), halfRepairWidth) {
+			for _, s := range firstN(identRank(right, d.Candidates(right)), halfRepairWidth) {
 				out = append(out, left+s)
 			}
 		}
@@ -313,7 +315,8 @@ func (d *Dictionary) halfRepairs(w string) []string {
 }
 
 // identRank filters and re-orders the dictionary's candidates for an
-// identifier piece (candidates, suggest.go — the whole reach, uncapped).
+// identifier piece (Candidates, from the shared
+// github.com/rohanthewiz/spell — the whole reach, uncapped).
 //
 // Filtered out, because none of them is a fix for a tag name:
 //
@@ -332,7 +335,7 @@ func (d *Dictionary) halfRepairs(w string) []string {
 // letters are the common case — "usr" is one edit from "use" and "user",
 // "frst" from "frat" and "first", and prefix order puts the wrong one of
 // each first. The sort is stable, so Suggest's order is the last key.
-func identRank(typed string, cands []suggestion) []string {
+func identRank(typed string, cands []wordlist.Candidate) []string {
 	q := []rune(strings.ToLower(typed))
 	type ranked struct {
 		word string
@@ -341,10 +344,10 @@ func identRank(typed string, cands []suggestion) []string {
 	}
 	var rs []ranked
 	for _, c := range cands {
-		if !isASCIIWord(c.word) || !isLower(rune(c.word[0])) || len(c.word) < 3 || c.word == typed {
+		if !isASCIIWord(c.Word) || !isLower(rune(c.Word[0])) || len(c.Word) < 3 || c.Word == typed {
 			continue
 		}
-		rs = append(rs, ranked{word: c.word, cost: c.cost, sup: isSubsequence(q, []rune(c.word))})
+		rs = append(rs, ranked{word: c.Word, cost: c.Cost, sup: isSubsequence(q, []rune(c.Word))})
 	}
 	sort.SliceStable(rs, func(i, j int) bool {
 		if rs[i].cost != rs[j].cost {

@@ -53,25 +53,6 @@ plus the LSP work done in the seeding session itself
   npm-only machine already runs basedpyright first. Decide whether to
   swap the order.
 
-- **N-150** · raised `2026-1117-2313-n129-n128-syntax-classes-async-lex` · value low
-  **`MaxHighlightBytes` (512KB) predates both fixes that made it
-  necessary.** It was set because a re-lex froze the loop (~270 ms at
-  512KB) and the grid cost 72 bytes a rune. Since N-128 the lex runs off
-  the loop for anything over 32KB, and since N-129 the grid is one byte a
-  rune. Files between 512KB and the 32MB open cap now open with
-  highlighting off for no remaining reason except the lex's own garbage
-  (~0.4MB per KB) on each settle. Decide a new cap (2–4MB?) after
-  measuring a settle re-lex's allocation there.
-  2026-11-18 (`2026-1118-0004-work-next-list-final-n150-measured`): **measured** (synthetic Go,
-  `HighlightClasses`, dev Mac): 512KB → 436 ms, 180MB allocated, 1.0MB
-  grid; 1MB → 863 ms / 358MB / 2.0MB; 2MB → 1.7 s / 715MB / 4.1MB; 4MB →
-  3.4 s / 1.4GB / 8.2MB. Linear: ~0.85 ms and ~350KB of garbage per KB,
-  on EVERY settle (each typing pause) — off the loop now, but a 2MB file
-  would burn 1.7 s of a core and ~700MB of GC churn per pause. The grid
-  itself is no longer the problem. **The decision is yours**: keep
-  512KB; or raise it (2MB?) together with a slower settle for big files
-  (e.g. at most one lex every few seconds), so the churn is bounded.
-
 - **N-152** · raised `2026-1125-1219-n095-find-bar-alt-enter-stay` · value low
   **Alt+Enter in a dialog types an "m" on tmux / legacy terminals.** The
   terminal sends ESC CR, tcell reports Alt+Ctrl+'m', and handleKey's
@@ -671,6 +652,28 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-11-30, `2026-1130-0005-n150-highlight-cap-lex-throttle` —
+  **N-150** `MaxHighlightBytes` raised 512KB → **2MB** (the user's pick,
+  over keeping 512KB or going to 4MB), together with a per-tab LEX
+  THROTTLE so a big file's re-lex churn is bounded: after an off-loop lex
+  that took d, the next may not start until `lexBackoff`×d (3) after it
+  landed (`lexHold`, editor/syntax.go), at most ~¼ of one core whether
+  the lexes come from typing pauses or an undo burst. The cost is timed
+  in the goroutine around `HighlightClasses` alone and handed to
+  `AdoptClasses(rev, grid, took)`; stale answers start a hold too (their
+  CPU was spent). `SyntaxSettleWait` returns the later of the settle
+  window and the hold, so the existing settle timer wakes for it — no new
+  timer. Inline-size buffers (≤ `InlineLexBytes`) are never held. Peak
+  live heap during a lex measured ~10MB at 512KB, ~29MB at 2MB: the
+  ~715MB per lex is churn, not footprint. 2MB → re-lex at most every
+  ~7 s. Tests: `TestLexThrottle_HoldsTheNextOffLoopLexBack`,
+  `TestLexThrottle_SettleAndHoldTheLaterWins`,
+  `TestLexThrottle_InlineBufferIsNeverHeld`,
+  `TestSyntaxOff_MegabyteFileHighlights`, and at the App
+  `TestSyntaxLexAsync_ThrottleHoldIsWokenFor`. Real binary (run-ced): a
+  1MB Go file is plain right after open, coloured ~3 s later; a 3MB file
+  stays plain.
 
 - closed 2026-11-29, `2026-1129-2115-n149-syntax-grid-realign` —
   **N-149** an edit no row patch covers (undo, line ops, reload,

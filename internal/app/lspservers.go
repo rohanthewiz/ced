@@ -35,10 +35,11 @@
 //     the Go squiggles with it.
 //   - NOTHING SPAWNS UNTIL A FILE IT HANDLES IS OPENED. A Go-only project
 //     never looks for clangd, let alone starts it.
-//   - A DEFINITION CAN NAME ALTERNATE COMMANDS (pyright, then basedpyright,
-//     then pylsp). They are interchangeable answers to "who speaks Python
-//     here", and which one a machine has is an accident of how it was set
-//     up. First found wins; the order is most-capable first.
+//   - A DEFINITION CAN NAME ALTERNATE COMMANDS (basedpyright, then
+//     pyright, then pylsp). They are interchangeable answers to "who
+//     speaks Python here", and which one a machine has is an accident of
+//     how it was set up. First found wins; the order is most-capable
+//     first.
 //   - THE languageId IS COPILOT'S TABLE (copilotLanguageID), not a second
 //     one. Both layers send the same field of the same protocol, and two
 //     tables would drift on exactly the ids that matter — "typescriptreact"
@@ -138,9 +139,8 @@ var lspServers = []lspServerDef{
 		}},
 	},
 	{
-		// No initOptions, and no settings to answer workspace/configuration
-		// with: none of the three needs hints switched on. Run against the
-		// real servers on 2026-10-28 —
+		// No initOptions: none of the three needs hints switched on. Run
+		// against the real servers on 2026-10-28 —
 		//
 		//   pyright 1.1.414        textDocument/inlayHint is "Unhandled
 		//                          method"; hints are Pylance-only, so no
@@ -150,20 +150,49 @@ var lspServers = []lspServerDef{
 		//                          through this handshake as it stands.
 		//   pylsp 1.15.0           "Method Not Found".
 		//
-		// basedpyright DOES read its hint settings through
-		// workspace/configuration (section "basedpyright", key
-		// analysis.inlayHints.*), but only once a client declares
-		// workspace.configuration, which ced's initialize does not, so it
-		// never asks and its defaults stand. Note its npm package installs
-		// a `pyright-langserver` alias too, so the first command below is
-		// often basedpyright in disguise.
+		// BASEDPYRIGHT FIRST (N-103). It is pyright plus inlay hints, and a
+		// machine with both installed got pyright and no hints. Its npm
+		// package also installs a `pyright-langserver` alias, so an
+		// npm-only machine was already running it under that name; the
+		// order now gives every basedpyright install the same server.
+		//
+		// What made the swap a question is basedpyright's default mode,
+		// `recommended`: on an unconfigured 21-line file it reports 11
+		// diagnostics where pyright's `standard` reports 2 (missing
+		// parameter types, `Any`, unknown returns). So the basedpyright
+		// command carries one setting, typeCheckingMode "standard", pushed
+		// by didChangeConfiguration (lspCommandTraits.settings): pyright
+		// with no workspace.configuration capability keeps what the push
+		// sent as the client's settings. Measured 2026-11-30 (rootPath sent,
+		// see lsp.InitializeWithOptions):
+		//
+		//   project config                      pyright   based   based+push
+		//   none                                   2        11        2
+		//   pyrightconfig.json mode "strict"       9         9        9
+		//   pyrightconfig.json mode "basic"        2         2        2
+		//   [tool.basedpyright] mode "all"         —        11       11
+		//   [tool.pyright], no mode                2        11       11
+		//
+		// Inlay hints: 7 in every basedpyright row. A config file that
+		// names a mode always wins over the push. The last row is the
+		// one cost: when a config file exists but sets no mode,
+		// basedpyright ignores the client's mode and uses its own default
+		// (documented behaviour), so a pyright-configured project is
+		// louder than under pyright. That matches the basedpyright CLI on
+		// the same project, and `typeCheckingMode = "standard"` in the
+		// project config quiets it. pyright ignores the "basedpyright"
+		// section, so the alias case (basedpyright installed only as
+		// pyright-langserver) stays harmless too.
 		id: "python",
 		commands: [][]string{
-			{"pyright-langserver", "--stdio"},
 			{"basedpyright-langserver", "--stdio"},
+			{"pyright-langserver", "--stdio"},
 			{"pylsp"},
 		},
 		exts: []string{".py", ".pyi"},
+		traits: map[string]lspCommandTraits{
+			"basedpyright-langserver": {settings: basedpyrightSettings},
+		},
 	},
 	{
 		id:       "rust-analyzer",
@@ -238,6 +267,18 @@ var tsLSPSettings = map[string]any{
 	"typescript": tsInlayHints,
 	"javascript": tsInlayHints,
 	"js/ts":      tsInlayHints,
+}
+
+// basedpyrightSettings is the whole settings object for basedpyright:
+// pyright's own default type-checking mode in place of basedpyright's
+// stricter `recommended`, so an unconfigured file reads as it did under
+// pyright (N-103). Only the mode is set; every other analysis key keeps
+// its default, inlay hints included. A project config that names a
+// mode outranks it.
+var basedpyrightSettings = map[string]any{
+	"basedpyright": map[string]any{
+		"analysis": map[string]any{"typeCheckingMode": "standard"},
+	},
 }
 
 // lspTSCProbe reports whether the tsc at bin is TypeScript 7 or later,

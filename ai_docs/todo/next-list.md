@@ -41,18 +41,6 @@ plus the LSP work done in the seeding session itself
 
 ## Open
 
-- **N-103** · raised `2026-1028-1614-n016-python-inlay-hints-premise` · value low
-  **pyright is tried before basedpyright, so a machine with both gets no
-  Python hints.** `lspservers.go` orders the Python commands "most
-  capable first". basedpyright is the more capable one: inlay hints,
-  which pyright lacks. But its default `recommended` mode is stricter
-  (`⚠ Return type is unknown (+4 more)` on a 12-line file with no
-  config). Both read `[tool.pyright]` / `pyrightconfig.json`, so a
-  configured project behaves the same either way. Note basedpyright's
-  npm package also installs a `pyright-langserver` alias, so an
-  npm-only machine already runs basedpyright first. Decide whether to
-  swap the order.
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -102,7 +90,12 @@ and `raised`.
   ARE the route (5 hints with, 0 without; no didChangeConfiguration
   needed). Over TypeScript 7 it is dead (N-101). The rustup stub is BACK
   at `~/.cargo/bin/rust-analyzer`, still without the component, so
-  rust-analyzer and zls remain unrun.
+  rust-analyzer and zls remain unrun. 2026-11-30
+  (`2026-1130-1319-n103-basedpyright-first-rootpath`): pyright and
+  basedpyright had been running ROOTLESS in ced all along. They read
+  only `rootPath` / `workspaceFolders`, ced sent only `rootUri`, so no
+  `pyrightconfig.json` was read and a root-package import was a false
+  "could not be resolved". Fixed under N-103.
 
 - **N-026** · raised `2026-0921-0932-next-list-run` · value low
   cats-side: `"KeyA"` is now in `CMD_TO_PANE` (cats `bd18905`,
@@ -652,6 +645,33 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-11-30, `2026-1130-1319-n103-basedpyright-first-rootpath` —
+  **N-103** swapped: Python runs **basedpyright before pyright**
+  (`lspservers.go`), so a machine with both gets inlay hints. Its
+  stricter default mode is answered by a `settings` trait on the
+  basedpyright command, `basedpyright.analysis.typeCheckingMode:
+  "standard"`, pushed by didChangeConfiguration. On an unconfigured
+  21-line file that gives pyright's exact 2 diagnostics (11 without the
+  push), and 7 hints either way. The probe also found that the item's
+  premise "both read `[tool.pyright]` / `pyrightconfig.json`" was false
+  in ced: they take the workspace from `rootPath` / `workspaceFolders`
+  only, and ced's initialize sent `rootUri` alone. Both ran a rootless
+  `<default>` workspace: no config file read, and `from mypkg.util
+  import x` in a subfolder was a false "Import could not be resolved"
+  (seen in the real binary too). `InitializeWithOptions` now sends
+  `rootPath` beside `rootUri`; servers that prefer rootUri are
+  unaffected. With the root fixed, a config that names a mode wins over
+  the push (strict 9, basic 2, `[tool.basedpyright]` "all" 11). The
+  remaining cost is a config that names NO mode: basedpyright then
+  ignores the client's mode and uses `recommended` (11 vs pyright's 2),
+  matching its CLI; README says so. Tests:
+  `TestInitialize_SendsRootPathBesideRootURI` (fails before),
+  `TestLSPPickCandidate_BasedpyrightBeforePyright`,
+  `TestLSPConfigAnswer_BasedpyrightSections`. Real binary with both on
+  PATH: `» x: LiteralString · name="hi" · times=3`, `✗ 2`, and
+  `app/main.py` clean with `» n=2` (the old build: pyright, no hints,
+  `✗ Import "mypkg.util" could not be resolved`).
 
 - closed 2026-11-30, `2026-1130-1050-n152-legacy-alt-enter-in-dialogs` —
   **N-152** the legacy Alt+Enter (ESC CR → tcell's Alt+Ctrl+'m', or 'j'

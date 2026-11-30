@@ -1020,6 +1020,33 @@ func TestInitialize_PrefersMarkdownHover(t *testing.T) {
 	srv.read(t) // the `initialized` notification
 }
 
+// TestInitialize_SendsRootPathBesideRootURI pins N-103: pyright and
+// basedpyright take their workspace root from rootPath and ignore
+// rootUri, so a handshake with rootUri alone left them rootless (no
+// pyrightconfig.json, false unresolved imports). Both must name rootDir.
+func TestInitialize_SendsRootPathBesideRootURI(t *testing.T) {
+	c, srv, done := pipeClient(t, nil, nil)
+	defer done()
+
+	go func() { _ = c.Initialize("/p/proj") }()
+	m := srv.read(t)
+	var p struct {
+		RootURI  string `json:"rootUri"`
+		RootPath string `json:"rootPath"`
+	}
+	if err := json.Unmarshal(m.Params, &p); err != nil {
+		t.Fatalf("params: %v", err)
+	}
+	if p.RootPath != "/p/proj" {
+		t.Errorf("rootPath = %q, want /p/proj", p.RootPath)
+	}
+	if p.RootURI != PathToURI("/p/proj") {
+		t.Errorf("rootUri = %q, want %q", p.RootURI, PathToURI("/p/proj"))
+	}
+	srv.write(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":{"capabilities":{}}}`, *m.ID))
+	srv.read(t) // the `initialized` notification
+}
+
 // FuzzReadMessage feeds the Content-Length frame reader arbitrary bytes
 // (N-138): whatever a broken or hostile server writes, the read loop
 // gets an error or a message — never a panic (N-126d was a makeslice

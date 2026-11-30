@@ -342,8 +342,8 @@ func (a *App) lspEnsureStarted(def *lspServerDef) {
 		// while type-checking. Each invocation gets its own goroutine, so
 		// blocking here for a user's confirmation is safe.
 		onRequest := func(method string, params json.RawMessage) (any, error) {
-			// A server with settings (tsc --lsp) gets them here too,
-			// should it ask rather than wait for the push below.
+			// A server with settings (tsc --lsp, basedpyright) gets them
+			// here too, should it ask rather than wait for the push below.
 			if method == "workspace/configuration" && traits.settings != nil {
 				return lspConfigAnswer(traits.settings, params), nil
 			}
@@ -380,7 +380,8 @@ func (a *App) lspEnsureStarted(def *lspServerDef) {
 			return
 		}
 		// Settings go right after `initialized`, before any document:
-		// tsc reads its inlay-hint switches only from here.
+		// tsc reads its inlay-hint switches only from here, and
+		// basedpyright its type-checking mode (N-103).
 		if traits.settings != nil {
 			_ = client.DidChangeConfiguration(traits.settings)
 		}

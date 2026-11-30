@@ -221,6 +221,57 @@ func TestLSPPickCandidate_TSCOnlyWhenItIsTypeScript7(t *testing.T) {
 	}
 }
 
+// TestLSPPickCandidate_BasedpyrightBeforePyright pins N-103: a machine
+// with both Python servers runs basedpyright (the one with inlay hints),
+// and it alone carries the push that softens its default mode to
+// pyright's "standard". pyright alone still runs, with no settings.
+func TestLSPPickCandidate_BasedpyrightBeforePyright(t *testing.T) {
+	prev := lspLookPath
+	t.Cleanup(func() { lspLookPath = prev })
+	def := lspServerByID("python")
+
+	lspLookPath = func(bin string) (string, error) { return "/bin/" + bin, nil }
+	c, err := lspPickCandidate(def.installedCommands())
+	if err != nil || c.bin != "basedpyright-langserver" {
+		t.Fatalf("both installed: got %+v, %v; want basedpyright-langserver", c, err)
+	}
+	if strings.Join(c.args, " ") != "--stdio" {
+		t.Errorf("basedpyright args = %v", c.args)
+	}
+	if got := lspSettingsSection(c.traits.settings, "basedpyright.analysis.typeCheckingMode"); got != "standard" {
+		t.Errorf("basedpyright typeCheckingMode = %v, want standard", got)
+	}
+
+	lspLookPath = func(bin string) (string, error) {
+		if bin == "pyright-langserver" {
+			return "/bin/" + bin, nil
+		}
+		return "", errors.New("not found")
+	}
+	c, err = lspPickCandidate(def.installedCommands())
+	if err != nil || c.bin != "pyright-langserver" || c.traits.settings != nil {
+		t.Fatalf("pyright only: got %+v, %v; want pyright-langserver, no settings", c, err)
+	}
+}
+
+// TestLSPConfigAnswer_BasedpyrightSections pins what basedpyright would
+// be told should it ask (it asks for "python" and "basedpyright" once a
+// client declares workspace.configuration): its mode under its own
+// section, and {} for pyright's shared "python" section.
+func TestLSPConfigAnswer_BasedpyrightSections(t *testing.T) {
+	params := []byte(`{"items":[{"section":"python"},{"section":"basedpyright.analysis"}]}`)
+	got := lspConfigAnswer(basedpyrightSettings, params)
+	if len(got) != 2 {
+		t.Fatalf("got %d answers, want 2", len(got))
+	}
+	if len(got[0].(map[string]any)) != 0 {
+		t.Errorf("python section = %v, want {}", got[0])
+	}
+	if v := got[1].(map[string]any)["typeCheckingMode"]; v != "standard" {
+		t.Errorf("basedpyright.analysis = %v, want typeCheckingMode standard", got[1])
+	}
+}
+
 // TestLSPConfigAnswer_AnswersBySection pins the workspace/configuration
 // answer for a server with settings: whole sections, dotted paths into
 // them, a slashed section found as written, and {} for anything else.

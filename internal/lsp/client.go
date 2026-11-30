@@ -593,6 +593,19 @@ func (c *Client) InitializeWithOptions(rootDir string, options any) error {
 	params := map[string]any{
 		"processId": os.Getpid(),
 		"rootUri":   PathToURI(rootDir),
+		// rootPath is deprecated in the spec, but pyright and basedpyright
+		// build their workspace from it (or from workspaceFolders) and
+		// never read rootUri. With rootUri alone they ran a rootless
+		// "<default>" workspace (N-103, measured 2026-11-30 against
+		// pyright 1.1.414 / basedpyright 1.40.2): pyrightconfig.json and
+		// [tool.pyright] were never loaded, and `from mypkg.util import x`
+		// in a subfolder was a false "Import could not be resolved".
+		// Every other server ced runs prefers rootUri when both are
+		// present, so this only adds the root for the ones that ignored it.
+		// workspaceFolders would also work, but it pairs with a client
+		// capability that invites folder-change registrations ced has
+		// no use for.
+		"rootPath": rootDir,
 		"capabilities": map[string]any{
 			"textDocument": map[string]any{
 				"synchronization":    map[string]any{"didSave": true},

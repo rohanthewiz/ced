@@ -804,7 +804,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   sync, newest `pullSeq` wins, the server's own publishes ignored),
   `settings` (pushed by didChangeConfiguration after initialized; also
   answers workspace/configuration). TypeScript: `tsc --lsp --stdio` only
-  when `tsc --version` ≥ 7, else typescript-language-server. The client
+  when `tsc --version` ≥ 7, else typescript-language-server. Python:
+  basedpyright BEFORE pyright (hints), its `settings` trait pushing
+  `typeCheckingMode: "standard"` — a project config naming a mode wins
+  (N-103). The client
   never DECLARES `textDocument.diagnostic` (a dual-model server could
   stop pushing). Every verb gets its
   connection from `a.lspClientFor(path)`. Degradation is per server;
@@ -816,6 +819,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   (declines a busy screen); a start from opening a file stays silent.
 - Sync via `EditRev` vs `syncedRev`, 300ms debounce; saves flush before
   didSave. Absolute paths only (root and tab paths).
+- Initialize sends `rootPath` BESIDE `rootUri` (N-103): pyright and
+  basedpyright read only rootPath / workspaceFolders — without it they
+  run rootless (no pyrightconfig.json, false unresolved imports).
 - Handshake declares workspaceEdit with `documentChanges: true` and EMPTY
   `resourceOperations`, `workDoneProgress`, `codeActionLiteralSupport`;
   deliberately NOT `resolveSupport`, `prepareSupport`, `linkSupport`.

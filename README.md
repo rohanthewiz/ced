@@ -1953,7 +1953,7 @@ language's features and nothing else; the editor never nags about it.
 | Go | `gopls` | `.go` |
 | TypeScript / JavaScript | `tsc --lsp` (TypeScript 7+), `typescript-language-server` | `.ts` `.tsx` `.js` `.jsx` `.mjs` `.cjs` `.mts` `.cts` |
 | Rust | `rust-analyzer` | `.rs` |
-| Python | `pyright-langserver`, `basedpyright-langserver`, `pylsp` | `.py` `.pyi` |
+| Python | `basedpyright-langserver`, `pyright-langserver`, `pylsp` | `.py` `.pyi` |
 | C / C++ | `clangd` | `.c` `.h` `.cc` `.cpp` `.cxx` `.hpp` `.hh` `.hxx` |
 | Zig | `zls` | `.zig` |
 
@@ -1975,6 +1975,15 @@ TypeScript 6 and earlier ship. A TypeScript 6 installed beside that
 server is enough: if a project's own `node_modules` holds TypeScript 7,
 the server falls back to that copy. If neither starts, ≡ **Code ▸
 Restart language server** shows the reason.
+
+**Python: basedpyright is preferred** when it is installed, because it
+is pyright plus inlay hints. ced runs it in pyright's `standard`
+type-checking mode rather than basedpyright's stricter `recommended`, so
+a file with no project config shows the same problems pyright would.
+Your project's `pyrightconfig.json` or `[tool.pyright]` /
+`[tool.basedpyright]` in `pyproject.toml` is read either way, and a
+`typeCheckingMode` set there wins. A config that sets no mode gets
+basedpyright's own default (`recommended`), as on its command line.
 
 Everything below lives in the ≡ **Code** group, and so in the command
 palette:

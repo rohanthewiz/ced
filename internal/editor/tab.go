@@ -49,6 +49,14 @@ type Tab struct {
 	// theme switch repaints it without a re-lex.
 	Classes    [][]SynClass
 	StyleStale bool
+	// classLines is the text each row of Classes describes — the lines
+	// the grid was lexed from, kept in step by the row patches — so an
+	// edit no patch covers can realign the rows by content instead of
+	// leaving them misaligned until the next lex lands (realignClasses,
+	// syntax.go, N-149). A private array: never Buffer.Lines' own, which
+	// MoveLines rewrites in place. nil = no record (a grid installed by
+	// hand), and then nothing is realigned.
+	classLines []string
 	// lexing is set while an async re-lex is out (BeginAsyncLex →
 	// AdoptClasses): at most one per tab.
 	lexing bool
@@ -1195,11 +1203,10 @@ func (t *Tab) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 	// and paints from a patched grid until the buffer goes quiet.
 	// Only a small buffer is lexed here; a big one is lexed off the loop
 	// by the app (BeginAsyncLex), and until it answers this frame paints
-	// the grid it has (N-128).
+	// the grid it has (N-128) — patched rows, or rows an unpatched edit
+	// realigned by content (N-149).
 	if t.needsRelex() && t.lexInline() {
-		t.Classes = HighlightClasses(t.Path, t.Buffer.String())
-		t.StyleStale = false
-		t.styleDefer = false
+		t.installClasses(HighlightClasses(t.Path, t.Buffer.String()))
 	}
 	// The wrap width is measured before anything reads it: EnsureVisible
 	// below scrolls in row units when it is set. A wrapped view has no

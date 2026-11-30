@@ -53,9 +53,30 @@
 // editor has no event loop to wake itself from. It arms only while a tab
 // is actually waiting, per the standing rule that an event-driven editor
 // must never hold a repeating timer while idle.
+//
+// Since N-128 line splits and joins patch too (patchRowsInsert / Delete,
+// below), and a buffer over InlineLexBytes is lexed OFF the loop, so
+// "re-lex on the next render" became "re-lex in ~100-200 ms, painting the
+// old grid meanwhile". For an edit no patch covers (undo, a line op, a
+// reload, a multi-edit) the old grid's rows no longer line up with the
+// buffer's, and every line below an inserted or removed one would wear
+// its neighbour's colours for that moment. So InvalidateStyles REALIGNS
+// the grid by content first (N-149):
+//
+//	classLines   a b c X d e      the text each row was lexed from
+//	buffer       a b c Y Z d e    (kept in step by the patches)
+//	                   └┬┘        lineHunks: the undo layer's prefix /
+//	grid rows    a b c · · d e    suffix trim + patience middle
+//
+// Unchanged lines keep their rows, and so do lines the edit MOVED or
+// DUPLICATED; a changed line keeps the classes of the runes it shares at
+// its ends with the line it replaced, and the rest of it is plain until
+// the lex lands (realignedGrid). A class only ever stays with the very
+// character it was lexed for.
 package editor
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -79,15 +100,311 @@ var SyntaxSettle = 150 * time.Millisecond
 // Plain text that scrolls smoothly beats colored text that stutters.
 const MaxHighlightBytes = 512 << 10
 
-// InvalidateStyles marks the cached grid unusable and requires a full
+// InvalidateStyles marks the cached grid stale and requires a full
 // re-lex on the next render. This is the DEFAULT contract for anything
 // that mutates the buffer — the deferred path below is the opt-in, taken
 // only by edits that provably keep the grid's rows aligned with the
-// buffer's. Exported because the theme layer invalidates every open tab
-// on a palette switch.
+// buffer's. Exported for callers outside the package that rewrite a
+// tab's buffer behind its mutators.
+//
+// Every caller invalidates AFTER the mutation, which is what lets it
+// realign the grid it leaves behind (N-149): a big buffer's lex runs off
+// the loop, and the frames until it lands paint this grid. A small one
+// is re-lexed by the very next Render, so its realign is wasted work —
+// one O(lines) compare, kept rather than special-cased so there is a
+// single path to reason about.
 func (t *Tab) InvalidateStyles() {
 	t.StyleStale = true
 	t.styleDefer = false
+	t.realignClasses()
+}
+
+// installClasses adopts grid as a fresh lex of the buffer as it stands
+// now — Render's inline lex and AdoptClasses — and records the text it
+// describes, which is what a later realign diffs against. classLines'
+// own array is reused: it is private to this file.
+func (t *Tab) installClasses(grid [][]SynClass) {
+	t.Classes = grid
+	t.classLines = append(t.classLines[:0], t.Buffer.Lines...)
+	t.StyleStale = false
+	t.styleDefer = false
+}
+
+// realignClasses re-fits the grid's rows to the buffer after an edit no
+// row patch covered (N-149; the diagram is in the header). The diff is
+// lineHunks — the undo layer's, not a second differ — between classLines
+// and the buffer, so a pointer compare per untouched line for the common
+// small edit, and the patience differ only for a large shifted middle (a
+// formatter's reload). Afterwards classLines is the buffer: the realigned
+// rows describe it, give or take the plain ones.
+//
+// Without a record of what the rows describe (a grid set by hand, or a
+// record a patch had to drop) there is nothing to align against, and the
+// grid is left as it was — the behaviour before N-149.
+func (t *Tab) realignClasses() {
+	if t.Classes == nil || t.Buffer == nil || t.SyntaxOff {
+		return
+	}
+	old := t.classLines
+	if len(old) != len(t.Classes) {
+		return
+	}
+	now := t.Buffer.Lines
+	if hunks := lineHunks(old, now); len(hunks) > 0 {
+		t.Classes = realignedGrid(t.Classes, now, hunks)
+	}
+	// Refreshed even with no hunks: a whole-buffer rewrite (ReloadAsEdit)
+	// re-creates equal lines as new strings, and holding the old ones
+	// would keep the previous text alive and the next compare slow.
+	t.classLines = append(old[:0], now...)
+}
+
+// realignedGrid builds the grid for now out of rows, the grid of the
+// lines hunks were diffed from (lineHunks(old, now)). Lines outside every
+// hunk keep their rows. A line a hunk inserted gets, in this order — and
+// always so that a class stays with the very character it was lexed for:
+//
+//   - the row of a line the edit REMOVED with the same text: a MOVED line
+//     (Move line up/down and its undo, a block a formatter reordered).
+//     Searched across every hunk, because the patience differ reports a
+//     move as an insertion in one place and a removal in another.
+//   - inside a pure insertion, the row of the line len(inserted) above it
+//     when that line has the same text: a DUPLICATED run (Duplicate line
+//     puts the copy right below its source).
+//   - a row CARRIED from the lines it replaced (carriedRow): the runes it
+//     shares at the front with the hunk's removed line at the same offset
+//     from the top, and at the back with the one at the same offset from
+//     the bottom, keep their classes; the runes between are plain. That
+//     makes the commonest undo — of a typing run, one line changed in
+//     place — come back exact, and the undo of a mid-line Enter (two
+//     lines joined) takes the head's classes from the first and the
+//     tail's from the second, as patchRowsDelete does going forward.
+//   - else nil: plain until the lex lands — the honest answer for text no
+//     lex has seen. A row from a neighbour would paint colours that
+//     belong to other characters, which is the very artifact this fixes.
+//
+// When no hunk changes the line count — the undo of a typing run, a line
+// move, a comment toggle — every row keeps its index, so rows is
+// rewritten IN PLACE: O(change), as the single-row patches are, instead
+// of a fresh outer slice per Alt+Up (~200KB on a 256KB file). That is
+// safe because the pool copied the removed rows' headers and each hunk's
+// old rows are copied before it is overwritten, and nothing outside the
+// tab holds the outer slice between frames. Otherwise the grid is rebuilt
+// once, top to bottom.
+func realignedGrid(rows [][]SynClass, now []string, hunks []undoHunk) [][]SynClass {
+	pool := newRowPool(rows, hunks)
+	if sameShape(hunks) {
+		for _, h := range hunks {
+			old := slices.Clone(rows[h.at : h.at+len(h.removed)])
+			for k := range h.inserted {
+				rows[h.at+k] = hunkRow(&pool, h, old, k, nil, false)
+			}
+		}
+		return rows
+	}
+	out := make([][]SynClass, 0, len(now))
+	pos := 0
+	for _, h := range hunks {
+		out = append(out, rows[pos:h.at]...)
+		old := rows[h.at : h.at+len(h.removed)]
+		// out mirrors now line for line, so its length is the hunk's
+		// first line in now.
+		start, n := len(out), len(h.inserted)
+		for k, ln := range h.inserted {
+			// The duplicate candidate: the line n above, already in out
+			// (a kept row, or one an earlier line of this run took). A
+			// COPY: the two lines must not share an array, because
+			// patchRowDelete edits a row in place — a Backspace on the
+			// copy would shift its source's colours too. (Every other
+			// rule hands each old row to at most one line.)
+			src := start + k - n
+			dup := len(h.removed) == 0 && src >= 0 && now[src] == ln
+			var dupRow []SynClass
+			if dup {
+				dupRow = slices.Clone(out[src])
+			}
+			out = append(out, hunkRow(&pool, h, old, k, dupRow, dup))
+		}
+		pos = h.at + len(h.removed)
+	}
+	return append(out, rows[pos:]...)
+}
+
+// hunkRow picks the row for h.inserted[k] by realignedGrid's rules:
+// moved, duplicated (dup, its row dupRow — decided by the caller, which
+// holds the lines above), carried, else nil. old is the grid's rows of
+// h.removed, unmodified.
+func hunkRow(pool *rowPool, h undoHunk, old [][]SynClass, k int, dupRow []SynClass, dup bool) []SynClass {
+	ln := h.inserted[k]
+	if row, ok := pool.take(ln); ok {
+		return row
+	}
+	if dup {
+		return dupRow
+	}
+	// Top-aligned for the prefix, bottom-aligned for the suffix: with as
+	// many lines on both sides they are the same line.
+	return carriedRow(ln, h.removed, old, k, len(h.removed)-len(h.inserted)+k)
+}
+
+// carriedRow builds a row for text out of the rows of the lines it
+// replaced: the runes text shares at its FRONT with removed[pre] keep
+// that row's classes, the runes it shares at its BACK with removed[suf]
+// keep that one's, and the runes between are SynPlain. An index outside
+// removed is no source; a source row that isn't one class per rune of its
+// line (a patch left it short, or a realign left it nil) is no source
+// either, because its classes can't be placed by rune. nil when nothing
+// is shared — the caller's "plain".
+//
+//	removed[pre]  f o o ( a b c )      row 1 1 1 2 3 3 3 2
+//	text          f o o ( )            row 1 1 1 2 2
+//	                      └ suffix ")" from removed[suf] (same line here)
+//
+// The suffix is matched only against the part of text the prefix left,
+// so the two never claim the same rune. Byte-wise matches are backed off
+// to rune boundaries (é and è share a lead byte, not a character).
+func carriedRow(text string, removed []string, old [][]SynClass, pre, suf int) []SynClass {
+	source := func(i int) bool {
+		return i >= 0 && i < len(removed) && len(old[i]) == utf8.RuneCountInString(removed[i])
+	}
+	pb, pr := 0, 0 // the prefix, in bytes and in runes
+	if source(pre) {
+		pb = commonPrefixLen(removed[pre], text)
+		pr = utf8.RuneCountInString(text[:pb])
+	}
+	sb, sr := 0, 0 // the suffix, likewise
+	if source(suf) {
+		sb = commonSuffixLen(removed[suf], text[pb:])
+		sr = utf8.RuneCountInString(text[len(text)-sb:])
+	}
+	if pr == 0 && sr == 0 {
+		return nil
+	}
+	n := utf8.RuneCountInString(text)
+	row := make([]SynClass, n)
+	if pr > 0 {
+		copy(row, old[pre][:pr])
+	}
+	if sr > 0 {
+		from := old[suf]
+		copy(row[n-sr:], from[len(from)-sr:])
+	}
+	return row
+}
+
+// commonPrefixLen is the length in bytes of the longest common prefix of
+// a and b that ends on a rune boundary in both.
+func commonPrefixLen(a, b string) int {
+	p := 0
+	for p < len(a) && p < len(b) && a[p] == b[p] {
+		p++
+	}
+	for p > 0 && ((p < len(a) && !utf8.RuneStart(a[p])) || (p < len(b) && !utf8.RuneStart(b[p]))) {
+		p--
+	}
+	return p
+}
+
+// commonSuffixLen is the length in bytes of the longest common suffix of
+// a and b that starts on a rune boundary in both.
+func commonSuffixLen(a, b string) int {
+	s := 0
+	for s < len(a) && s < len(b) && a[len(a)-1-s] == b[len(b)-1-s] {
+		s++
+	}
+	for s > 0 && (!utf8.RuneStart(a[len(a)-s]) || !utf8.RuneStart(b[len(b)-s])) {
+		s--
+	}
+	return s
+}
+
+// sameShape reports whether every hunk replaces as many lines as it
+// removes, so no line below any of them moved.
+func sameShape(hunks []undoHunk) bool {
+	for _, h := range hunks {
+		if len(h.removed) != len(h.inserted) {
+			return false
+		}
+	}
+	return true
+}
+
+// rowPool holds the rows of every line an edit removed, findable by the
+// text they were lexed from — where realignedGrid finds a moved line's
+// row. Repeated texts (blank lines, a lone "}") are chained and handed
+// out top-down, so they keep their order. The zero value is an empty
+// pool: a pure insertion builds no map at all.
+type rowPool struct {
+	head map[string]int // text → its first unused entry
+	next []int          // entry → the next entry with the same text, -1 = none
+	rows [][]SynClass   // entry → its row
+}
+
+// newRowPool fills a pool from the removed lines of hunks (rows is the
+// grid of the lines the hunks were diffed from). Entries are filled from
+// the bottom up, so each text's chain starts at its topmost copy.
+func newRowPool(rows [][]SynClass, hunks []undoHunk) rowPool {
+	n := 0
+	for _, h := range hunks {
+		n += len(h.removed)
+	}
+	if n == 0 {
+		return rowPool{}
+	}
+	p := rowPool{head: make(map[string]int, n), next: make([]int, n), rows: make([][]SynClass, n)}
+	e := n
+	for hi := len(hunks) - 1; hi >= 0; hi-- {
+		h := hunks[hi]
+		for i := len(h.removed) - 1; i >= 0; i-- {
+			e--
+			ln := h.removed[i]
+			p.rows[e] = rows[h.at+i]
+			p.next[e] = -1
+			if j, ok := p.head[ln]; ok {
+				p.next[e] = j
+			}
+			p.head[ln] = e
+		}
+	}
+	return p
+}
+
+// take hands out the row of the topmost unused removed line whose text
+// is text, and reports whether there was one.
+func (p *rowPool) take(text string) ([]SynClass, bool) {
+	e, ok := p.head[text]
+	if !ok || e < 0 {
+		return nil, false
+	}
+	p.head[text] = p.next[e]
+	return p.rows[e], true
+}
+
+// trackPatchedRows is the patches' half of the bargain realignClasses
+// relies on: grid rows [lo, hi) were just replaced by n rows describing
+// the buffer's lines [lo, lo+n), so classLines must say so — or the next
+// realign would diff against text those rows no longer hold, and file an
+// edit the patch already mirrored as a change. A same-height patch
+// (typing, backspace) is an O(n) copy; a split or join replaces the run
+// in place (slices.Replace grows the array only when it must).
+//
+// A record that doesn't fit the grid is dropped, never guessed:
+// realignClasses then leaves the grid alone until the next lex installs
+// a fresh one.
+func (t *Tab) trackPatchedRows(lo, hi, n int) {
+	cl := t.classLines
+	if cl == nil {
+		return
+	}
+	if lo < 0 || hi > len(cl) || lo+n > len(t.Buffer.Lines) || len(cl)-(hi-lo)+n != len(t.Classes) {
+		t.classLines = nil
+		return
+	}
+	if hi-lo == n {
+		copy(cl[lo:hi], t.Buffer.Lines[lo:lo+n])
+		return
+	}
+	t.classLines = slices.Replace(cl, lo, hi, t.Buffer.Lines[lo:lo+n]...)
 }
 
 // deferStyles marks the grid stale but still paintable: the row patch has
@@ -114,9 +431,12 @@ func (t *Tab) stylesAfterInsert(at Position, s string) {
 		ok = t.patchRowInsert(at.Line, at.Col, utf8.RuneCountInString(s))
 	}
 	if !ok {
+		// The patch touched nothing, so classLines still describes the
+		// rows and the invalidation's realign diffs against the truth.
 		t.InvalidateStyles()
 		return
 	}
+	t.trackPatchedRows(at.Line, at.Line+1, strings.Count(s, "\n")+1)
 	t.deferStyles()
 }
 
@@ -133,6 +453,7 @@ func (t *Tab) stylesAfterDelete(from, to Position) {
 		t.InvalidateStyles()
 		return
 	}
+	t.trackPatchedRows(from.Line, to.Line+1, 1)
 	t.deferStyles()
 }
 
@@ -283,8 +604,8 @@ func (t *Tab) needsRelex() bool {
 // Chroma costs ~0.5-0.9 ms per KB, so 32KB is a frame or two; anything
 // bigger is lexed OFF the main loop (BeginAsyncLex / AdoptClasses, run by
 // the app) and the frame paints the patched — or, after a structural edit
-// no patch covers, the previous — grid until the answer lands. A var only
-// so tests can move the line.
+// no patch covers, the realigned (N-149) — grid until the answer lands. A
+// var only so tests can move the line.
 var InlineLexBytes = 32 << 10
 
 // lexInline reports whether this tab's re-lex may run inside Render. The
@@ -324,9 +645,9 @@ func (t *Tab) AdoptClasses(rev int, grid [][]SynClass) bool {
 	if rev != t.EditRev || t.SyntaxOff {
 		return false
 	}
-	t.Classes = grid
-	t.StyleStale = false
-	t.styleDefer = false
+	// rev == EditRev means no mutation ran since the snapshot, so the
+	// buffer's lines ARE the text this grid was lexed from.
+	t.installClasses(grid)
 	return true
 }
 

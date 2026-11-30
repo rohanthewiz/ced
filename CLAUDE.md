@@ -319,7 +319,16 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   ≤ `InlineLexBytes` (32KB); bigger ones are lexed off the loop
   (`BeginAsyncLex` → goroutine → `syntaxLexedEvent` → `AdoptClasses`,
   stale `EditRev` dropped, one in flight per tab) and the frame paints
-  the grid it has meanwhile.
+  the grid it has meanwhile. That grid is REALIGNED by `InvalidateStyles`
+  (N-149, `realignClasses`): `Tab.classLines` records the text each row
+  describes (set by `installClasses` — the only way a lex's grid goes in
+  — and kept in step by the patches via `trackPatchedRows`), and
+  `lineHunks` (undo's, never a second differ) maps rows by content;
+  moved / duplicated lines take their rows, a changed line keeps the
+  classes of its shared front and back (`carriedRow`), the rest is plain.
+  A class only ever stays with the character it was lexed for. Same-shape
+  edits rewrite rows in place. Invalidate AFTER mutating; no record → the
+  grid is left alone.
   `InvalidateStyles` is the DEFAULT for any new mutation path. Over
   `MaxHighlightBytes` (512KB) → `SyntaxOff`. `SyntaxSettle` is a package
   var for tests only.

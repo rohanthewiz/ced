@@ -1643,7 +1643,7 @@ func TestRender_CaretLineNumbersLit(t *testing.T) {
 func benchTab(b *testing.B, path, src string) (*Tab, tcell.SimulationScreen) {
 	b.Helper()
 	tab := &Tab{Path: path, Buffer: NewBuffer(src)}
-	tab.Classes = HighlightClasses(path, src)
+	tab.installClasses(HighlightClasses(path, src))
 	scr := tcell.NewSimulationScreen("UTF-8")
 	if err := scr.Init(); err != nil {
 		b.Fatal(err)
@@ -1717,7 +1717,7 @@ func BenchmarkTypeThenRender(b *testing.B) {
 func TestEnterThenRender_StaysOffChromaOnTheLoop(t *testing.T) {
 	src := benchGoSource(256)
 	tab := &Tab{Path: "bench.go", Buffer: NewBuffer(src)}
-	tab.Classes = HighlightClasses("bench.go", src)
+	tab.installClasses(HighlightClasses("bench.go", src))
 	tab.Cursor = Position{Line: tab.Buffer.LineCount() / 2}
 	scr := tcell.NewSimulationScreen("UTF-8")
 	if err := scr.Init(); err != nil {

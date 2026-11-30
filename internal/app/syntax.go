@@ -31,7 +31,8 @@
 //	                                                   and asked again
 //
 // One lex per tab at a time; the frame meanwhile paints the grid the tab
-// has (patched rows, or the previous grid after an edit no patch covers).
+// has: patched rows, or — after an edit no patch covers — the previous
+// grid realigned to the buffer by content (editor/syntax.go, N-149).
 package app
 
 import (

@@ -8,8 +8,11 @@
 package editor
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,13 +24,14 @@ import (
 
 // syntaxTab builds a tab over content, gives it a real highlighted grid,
 // and parks the cursor at the origin — the shared fixture for the settle
-// tests, which all need a grid to defer against.
+// tests, which all need a grid to defer against. The grid goes in the way
+// a lex's does (installClasses), so it carries the record of the text it
+// describes that the realign (N-149) diffs against.
 func syntaxTab(t *testing.T, name, content string) *Tab {
 	t.Helper()
 	tab := &Tab{Path: name, Buffer: NewBuffer(content), StyleStale: true}
 	tab.initUndo()
-	tab.Classes = HighlightClasses(name, content)
-	tab.StyleStale = false
+	tab.installClasses(HighlightClasses(name, content))
 	return tab
 }
 
@@ -388,5 +392,416 @@ func TestAsyncLex_BigBufferIsLexedOffTheLoop(t *testing.T) {
 	}
 	if !tab.AdoptClasses(rev, HighlightClasses("x.go", src)) || tab.StyleStale || tab.Classes == nil {
 		t.Fatal("a current lex was not adopted")
+	}
+}
+
+// realignSrc is the realign tests' fixture: every line lexes the same
+// wherever it sits (no block comment or raw string spans a line), so a
+// row realigned by content must equal what a fresh lex gives that line.
+const realignSrc = "package main\n\n// a comment\nfunc main() {\n\ts := \"str\"\n\t_ = s\n}\n"
+
+// checkRealigned compares tab's grid with a fresh lex of its buffer: one
+// row per line, and every row exactly the fresh one except on the lines
+// named in changed — text the old grid never held whole — where nil
+// (plain) or any row of one class per rune (a carried row, its middle
+// plain) is fine. A row left misaligned, the N-149 artifact, differs from
+// the fresh row, or is the wrong length for its line.
+func checkRealigned(t *testing.T, tab *Tab, changed ...int) {
+	t.Helper()
+	fresh := HighlightClasses(tab.Path, tab.Buffer.String())
+	if len(tab.Classes) != len(fresh) {
+		t.Fatalf("%d grid rows for %d lines", len(tab.Classes), len(fresh))
+	}
+	for i, row := range tab.Classes {
+		if slices.Contains(changed, i) {
+			if row != nil && len(row) != len(fresh[i]) {
+				t.Errorf("changed row %d (%q) holds %d classes for %d runes", i, tab.Buffer.Lines[i], len(row), len(fresh[i]))
+			}
+			continue
+		}
+		if !slices.Equal(row, fresh[i]) {
+			t.Errorf("row %d (%q) = %v, a fresh lex says %v", i, tab.Buffer.Lines[i], row, fresh[i])
+		}
+	}
+	if !slices.Equal(tab.classLines, tab.Buffer.Lines) {
+		t.Error("the record of what the rows describe is not the buffer")
+	}
+}
+
+// TestRealign_UnpatchedEditKeepsTheRowsAroundIt is N-149: an edit no row
+// patch covers (undo, a line op, a multi-edit) used to leave the previous
+// grid in place, so on a buffer lexed off the loop every line below an
+// inserted or removed line wore its neighbour's colours until the lex
+// landed. Now the grid is realigned by content: untouched lines keep
+// their rows, moved and duplicated lines take theirs along, a line
+// changed in place keeps the classes of what it shares with its old self
+// (so undoing typing comes back exact), and only text no lex has seen is
+// plain.
+func TestRealign_UnpatchedEditKeepsTheRowsAroundIt(t *testing.T) {
+	at := func(tb *Tab, line, col int) {
+		tb.Cursor = Position{Line: line, Col: col}
+		tb.Anchor = tb.Cursor
+	}
+	cases := []struct {
+		name    string
+		edit    func(*Tab)
+		changed []int
+	}{
+		{"undo of typing", func(tb *Tab) {
+			at(tb, 4, 7)
+			for _, r := range "abc" {
+				tb.InsertRune(r)
+			}
+			tb.Undo()
+		}, nil},
+		{"undo of Enter", func(tb *Tab) { at(tb, 3, 0); tb.InsertString("\n"); tb.Undo() }, nil},
+		{"undo of a mid-line Enter", func(tb *Tab) { at(tb, 4, 3); tb.InsertString("\n"); tb.Undo() }, nil},
+		{"undo of a multi-line paste", func(tb *Tab) { at(tb, 4, 1); tb.InsertString("a := 1\n\t"); tb.Undo() }, nil},
+		{"undo of a deleted line", func(tb *Tab) {
+			tb.Anchor = Position{Line: 2}
+			tb.Cursor = Position{Line: 3}
+			tb.DeleteSelection()
+			tb.Undo()
+		}, []int{2}}, // the restored comment: text this grid never held
+		{"move line down", func(tb *Tab) { at(tb, 2, 0); tb.MoveLines(1) }, nil},
+		{"move line up, twice", func(tb *Tab) { at(tb, 5, 0); tb.MoveLines(-1); tb.MoveLines(-1) }, nil},
+		{"duplicate line", func(tb *Tab) { at(tb, 4, 1); tb.DuplicateLines() }, nil},
+		{"duplicate a block", func(tb *Tab) {
+			tb.Anchor = Position{Line: 4}
+			tb.Cursor = Position{Line: 5, Col: 2}
+			tb.DuplicateLines()
+		}, nil},
+		{"comment toggle", func(tb *Tab) { at(tb, 4, 1); tb.ToggleLineComment() }, []int{4}},
+		{"multi-edit that adds a line", func(tb *Tab) {
+			tb.ApplyMultiEdit([]Edit{{Start: Position{Line: 2}, End: Position{Line: 2, Col: 12}, NewText: "// one\n// two"}})
+		}, []int{2, 3}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tab := syntaxTab(t, "x.go", realignSrc)
+			tc.edit(tab)
+			if !tab.StyleStale {
+				t.Fatal("precondition: the edit must leave a re-lex due")
+			}
+			checkRealigned(t, tab, tc.changed...)
+		})
+	}
+}
+
+// TestRealign_DuplicatedRowIsNotShared: the duplicate rule gives the copy
+// its source's classes, but in an array of its own — patchRowDelete edits
+// a row in place, so a shared one would let a Backspace on the copy shift
+// the source line's colours too.
+func TestRealign_DuplicatedRowIsNotShared(t *testing.T) {
+	tab := syntaxTab(t, "x.go", realignSrc)
+	tab.Cursor = Position{Line: 4, Col: 1}
+	tab.Anchor = tab.Cursor
+	tab.DuplicateLines() // the copy is line 5, the caret on it
+	source := slices.Clone(tab.Classes[4])
+	tab.Cursor = Position{Line: 5, Col: 3}
+	tab.Anchor = tab.Cursor
+	tab.Backspace()
+	if !slices.Equal(tab.Classes[4], source) {
+		t.Fatalf("a Backspace on the copy changed its source's row: %v, was %v", tab.Classes[4], source)
+	}
+}
+
+// TestRealign_ReloadKeepsUnchangedLinesBetweenChanges covers the patience
+// half of lineHunks: a formatter's rewrite (ReloadAsEdit) adds a line near
+// the top, changes one in the middle and drops one near the bottom, so
+// everything between is SHIFTED and no prefix/suffix trim reaches it.
+// Those lines still keep their rows; only the added and changed ones are
+// plain.
+func TestRealign_ReloadKeepsUnchangedLinesBetweenChanges(t *testing.T) {
+	var before []string
+	before = append(before, "package main", "")
+	for i := range 60 {
+		before = append(before, fmt.Sprintf("var v%d = \"s%d\" // c%d", i, i, i))
+	}
+	before = append(before, "")
+	after := slices.Clone(before)
+	after[40] = "var changed = 40"
+	after = slices.Delete(after, 55, 56)
+	after = slices.Insert(after, 5, "func added() {}")
+
+	path := filepath.Join(t.TempDir(), "x.go")
+	if err := os.WriteFile(path, []byte(strings.Join(before, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tab, err := NewTab(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab.installClasses(HighlightClasses(path, tab.Buffer.String()))
+	if err := os.WriteFile(path, []byte(strings.Join(after, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := tab.ReloadAsEdit(); err != nil || !changed {
+		t.Fatalf("ReloadAsEdit = %v, %v", changed, err)
+	}
+	// The added function and the rewritten var; everything between them
+	// moved down a line and must still wear its own row.
+	checkRealigned(t, tab, 5, 41)
+}
+
+// TestRealign_PatchesKeepTheRecordInStep pins the other half of the
+// bargain: the row patches (typing, Enter, a join, a multi-line delete,
+// multi-caret typing) keep classLines describing the rows, so a realign
+// after them finds only the change that is really new — here none.
+func TestRealign_PatchesKeepTheRecordInStep(t *testing.T) {
+	tab := syntaxTab(t, "x.go", realignSrc)
+	steps := []struct {
+		name string
+		edit func()
+	}{
+		{"type", func() { tab.Cursor = Position{Line: 4, Col: 2}; tab.Anchor = tab.Cursor; tab.InsertRune('x') }},
+		{"enter", func() { tab.InsertString("\n") }},
+		{"multi-line paste", func() { tab.InsertString("a\nb\n") }},
+		{"join", func() { tab.Cursor = Position{Line: 5}; tab.Anchor = tab.Cursor; tab.Backspace() }},
+		{"multi-line delete", func() {
+			tab.Anchor = Position{Line: 1}
+			tab.Cursor = Position{Line: 3, Col: 1}
+			tab.DeleteSelection()
+		}},
+		{"multi-caret typing", func() {
+			tab.Cursor = Position{Line: 0, Col: 0}
+			tab.Anchor = tab.Cursor
+			tab.AddCaretAt(Position{Line: 2, Col: 0})
+			tab.InsertRune('z')
+			tab.Carets = nil
+		}},
+	}
+	for _, st := range steps {
+		st.edit()
+		if !slices.Equal(tab.classLines, tab.Buffer.Lines) || len(tab.Classes) != len(tab.classLines) {
+			t.Fatalf("after %s the record drifted from the buffer:\n%q\n%q", st.name, tab.classLines, tab.Buffer.Lines)
+		}
+	}
+	grid := tab.Classes
+	tab.InvalidateStyles()
+	if &tab.Classes[0] != &grid[0] {
+		t.Error("a realign with nothing to move rebuilt the grid")
+	}
+}
+
+// TestRealign_NoRecordLeavesTheGrid is the failure side: a grid installed
+// without a record of its text (set by hand), or one whose record a patch
+// had to drop because it no longer fit, is left exactly as it was — there
+// is nothing to align against, and guessing would paint rows on the wrong
+// lines with confidence.
+func TestRealign_NoRecordLeavesTheGrid(t *testing.T) {
+	t.Run("set by hand", func(t *testing.T) {
+		tab := &Tab{Path: "x.go", Buffer: NewBuffer(realignSrc)}
+		tab.initUndo()
+		tab.Classes = HighlightClasses("x.go", realignSrc)
+		rows := len(tab.Classes)
+		tab.DuplicateLines()
+		if len(tab.Classes) != rows {
+			t.Fatalf("grid went from %d to %d rows with no record to align by", rows, len(tab.Classes))
+		}
+	})
+	t.Run("record that no longer fits", func(t *testing.T) {
+		tab := syntaxTab(t, "x.go", realignSrc)
+		tab.classLines = tab.classLines[:2] // out of step with the grid
+		tab.Cursor = Position{Line: 3}
+		tab.Anchor = tab.Cursor
+		tab.InsertString("\n")
+		if tab.classLines != nil {
+			t.Fatalf("a record that did not fit was kept: %q", tab.classLines)
+		}
+		rows := len(tab.Classes)
+		tab.DuplicateLines()
+		if len(tab.Classes) != rows {
+			t.Fatal("realigned against a dropped record")
+		}
+	})
+}
+
+// TestRealignedGrid_ByContent drives the row builder directly with
+// one-class marker rows, so each case reads as "which old row went
+// where": kept around a change, nil (0) for unseen text, taken along by a
+// moved line, copied for a duplicated run.
+func TestRealignedGrid_ByContent(t *testing.T) {
+	old := []string{"a", "b", "c", "d"}
+	rows := [][]SynClass{{1}, {2}, {3}, {4}}
+	cases := []struct {
+		name string
+		now  []string
+		want []SynClass // the marker of each row; 0 = nil
+	}{
+		{"unchanged", []string{"a", "b", "c", "d"}, []SynClass{1, 2, 3, 4}},
+		{"line inserted", []string{"a", "x", "b", "c", "d"}, []SynClass{1, 0, 2, 3, 4}},
+		{"line removed", []string{"a", "c", "d"}, []SynClass{1, 3, 4}},
+		{"line changed", []string{"a", "B", "c", "d"}, []SynClass{1, 0, 3, 4}},
+		{"lines swapped", []string{"a", "c", "b", "d"}, []SynClass{1, 3, 2, 4}},
+		{"line moved to the top", []string{"d", "a", "b", "c"}, []SynClass{4, 1, 2, 3}},
+		{"run duplicated", []string{"a", "b", "c", "b", "c", "d"}, []SynClass{1, 2, 3, 2, 3, 4}},
+		{"everything new", []string{"w", "x"}, []SynClass{0, 0}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// A copy per case: a same-shape edit rewrites the rows in place.
+			got := realignedGrid(slices.Clone(rows), tc.now, lineHunks(old, tc.now))
+			marks := make([]SynClass, len(got))
+			for i, r := range got {
+				if r != nil {
+					marks[i] = r[0]
+				}
+			}
+			if !slices.Equal(marks, tc.want) {
+				t.Errorf("rows %v, want %v", marks, tc.want)
+			}
+		})
+	}
+}
+
+// TestCarriedRow_KeepsClassesWithTheirCharacters drives the in-line
+// carry directly with hand-made rows: a shared front and back keep their
+// classes rune for rune and the middle is plain (0); prefix and suffix may
+// come from different lines (a join); nothing shared, a source row that
+// isn't one class per rune, or a shared lead BYTE that isn't a shared
+// character all carry nothing.
+func TestCarriedRow_KeepsClassesWithTheirCharacters(t *testing.T) {
+	cases := []struct {
+		name     string
+		text     string
+		removed  []string
+		old      [][]SynClass
+		pre, suf int
+		want     []SynClass // nil = nothing carried
+	}{
+		{"typing undone", "foo()", []string{"foo(abc)"}, [][]SynClass{{1, 1, 1, 2, 3, 3, 3, 2}}, 0, 0, []SynClass{1, 1, 1, 2, 2}},
+		{"typing", "aXb", []string{"ab"}, [][]SynClass{{1, 2}}, 0, 0, []SynClass{1, 0, 2}},
+		{"join takes head and tail", "headtail", []string{"head", "tail"}, [][]SynClass{{1, 1, 1, 1}, {2, 2, 2, 2}}, 0, 1, []SynClass{1, 1, 1, 1, 2, 2, 2, 2}},
+		{"suffix never re-claims the prefix", "aa", []string{"a"}, [][]SynClass{{3}}, 0, 0, []SynClass{3, 3}},
+		{"nothing shared", "xyz", []string{"abc"}, [][]SynClass{{1, 2, 3}}, 0, 0, nil},
+		{"no source", "abc", []string{"abc"}, [][]SynClass{{1, 2, 3}}, -1, 5, nil},
+		{"short source row", "ab!", []string{"ab"}, [][]SynClass{{1}}, 0, 0, nil},
+		{"a lead byte is not a character", "è", []string{"é"}, [][]SynClass{{1}}, 0, 0, nil},
+		{"multi-byte runes", "é=è", []string{"é:è"}, [][]SynClass{{1, 2, 3}}, 0, 0, []SynClass{1, 0, 3}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := carriedRow(tc.text, tc.removed, tc.old, tc.pre, tc.suf)
+			if (got == nil) != (tc.want == nil) || !slices.Equal(got, tc.want) {
+				t.Errorf("carriedRow = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestRowPool_HandsOutRepeatsTopDown pins the pool's order: repeated
+// texts (blank lines, a lone "}") come out topmost first, each once, and
+// an empty pool — a pure insertion's — answers nothing without a map.
+func TestRowPool_HandsOutRepeatsTopDown(t *testing.T) {
+	rows := [][]SynClass{{9}, {1}, {2}, {3}}
+	p := newRowPool(rows, []undoHunk{{at: 1, removed: []string{"x", "y", "x"}}})
+	for _, want := range []struct {
+		text string
+		mark SynClass
+		ok   bool
+	}{{"x", 1, true}, {"x", 3, true}, {"x", 0, false}, {"y", 2, true}, {"z", 0, false}} {
+		row, ok := p.take(want.text)
+		if ok != want.ok || (ok && row[0] != want.mark) {
+			t.Errorf("take(%q) = %v, %v; want mark %d, %v", want.text, row, ok, want.mark, want.ok)
+		}
+	}
+	var empty rowPool
+	if _, ok := empty.take("x"); ok {
+		t.Error("the empty pool handed out a row")
+	}
+}
+
+// TestRealign_BigBufferFramePaintsWhatALexWould is the end-to-end check
+// at the Render seam: over InlineLexBytes the frame after an Undo cannot
+// lex, and it must still paint every line exactly as a freshly lexed tab
+// does — before N-149 everything below the undone Enter was one row off.
+func TestRealign_BigBufferFramePaintsWhatALexWould(t *testing.T) {
+	old := InlineLexBytes
+	InlineLexBytes = 16
+	t.Cleanup(func() { InlineLexBytes = old })
+	th := theme.Default()
+	frame := func(tab *Tab) []tcell.SimCell {
+		scr := tcell.NewSimulationScreen("UTF-8")
+		if err := scr.Init(); err != nil {
+			t.Fatal(err)
+		}
+		defer scr.Fini()
+		scr.SetSize(40, 10)
+		tab.Render(scr, th, 0, 0, 40, 10)
+		scr.Show()
+		cells, _, _ := scr.GetContents()
+		return cells
+	}
+
+	tab := syntaxTab(t, "x.go", realignSrc)
+	tab.Cursor = Position{Line: 3}
+	tab.Anchor = tab.Cursor
+	tab.InsertString("\n")
+	tab.Undo()
+	got := frame(tab)
+	if !tab.StyleStale {
+		t.Fatal("precondition: Render lexed a buffer over InlineLexBytes")
+	}
+
+	ref := syntaxTab(t, "x.go", realignSrc)
+	ref.Cursor = tab.Cursor
+	ref.Anchor = tab.Anchor
+	want := frame(ref)
+	for i := range want {
+		if got[i].Style != want[i].Style || !slices.Equal(got[i].Runes, want[i].Runes) {
+			t.Fatalf("cell (%d,%d) %q %v; a fresh lex paints %q %v", i%40, i/40, got[i].Runes, got[i].Style, want[i].Runes, want[i].Style)
+		}
+	}
+}
+
+// BenchmarkMoveLines_BigBuffer is the gesture N-149 added work to: a line
+// move on a 256KB file invalidates the grid, and the realign diffs the
+// grid's text against the buffer (a pointer compare per untouched line)
+// and rebuilds the outer slice. Paired moves keep the buffer stable.
+func BenchmarkMoveLines_BigBuffer(b *testing.B) {
+	tab, _ := benchTab(b, "bench.go", benchGoSource(256))
+	tab.initUndo()
+	tab.Cursor = Position{Line: tab.Buffer.LineCount() / 2}
+	tab.Anchor = tab.Cursor
+	b.ReportAllocs()
+	for b.Loop() {
+		tab.MoveLines(1)
+		tab.MoveLines(-1)
+	}
+}
+
+// TestMoveLines_RealignStaysInPlace is the loose budget beside
+// BenchmarkMoveLines_BigBuffer: a line move keeps the line count, so its
+// realign rewrites the two rows in place, where a rebuilt outer grid on a
+// 256KB file costs ~200KB a move (at key repeat, megabytes a second).
+// Measured in bytes allocated (deterministic), not time. The moves cancel
+// out, so every row must also be back where it started.
+func TestMoveLines_RealignStaysInPlace(t *testing.T) {
+	src := benchGoSource(256)
+	tab := &Tab{Path: "bench.go", Buffer: NewBuffer(src)}
+	tab.initUndo()
+	tab.installClasses(HighlightClasses("bench.go", src))
+	orig := slices.Clone(tab.Classes)
+	tab.Cursor = Position{Line: tab.Buffer.LineCount() / 2}
+	tab.Anchor = tab.Cursor
+	tab.MoveLines(1) // warm: the undo step opens here
+	tab.MoveLines(-1)
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	const moves = 20
+	for range moves / 2 {
+		tab.MoveLines(1)
+		tab.MoveLines(-1)
+	}
+	runtime.ReadMemStats(&after)
+	if per := (after.TotalAlloc - before.TotalAlloc) / moves; per > 32<<10 {
+		t.Errorf("a line move allocated %d bytes; the budget is 32KB (a rebuilt grid is ~200KB)", per)
+	}
+	for i := range orig {
+		if !slices.Equal(tab.Classes[i], orig[i]) {
+			t.Fatalf("row %d did not come back with its line", i)
+		}
 	}
 }

@@ -68,6 +68,7 @@ func main() {
 		helpScr  = flag.Bool("help-script", false, "explain the script syntax and exit")
 		raw      = flag.String("raw", "", "write EVERY byte the terminal received (the whole run) to this path")
 		snapCmd  = flag.String("snapcmd", "", "at SNAP, run this shell command and print its stdout as the -text output (e.g. tmux capture-pane -p)")
+		ulOut    = flag.String("underlines", "", "write every underlined run on the SNAP screen to this path (row/col, text, style, ink)")
 	)
 	flag.Parse()
 
@@ -144,8 +145,17 @@ func main() {
 		}
 		fmt.Fprintf(os.Stderr, "wrote %s (%d bytes of ANSI captured)\n", *out, len(data))
 	}
-	if !*text && *out == "" {
-		fmt.Fprintln(os.Stderr, "nothing requested — pass -text and/or -out")
+	if *ulOut != "" {
+		// Always from the replayed stream, never -snapcmd: under tmux that
+		// stream is what tmux sent ITS terminal, which is the question —
+		// did the attribute survive the multiplexer — rather than what
+		// tmux believes the pane holds.
+		if err := os.WriteFile(*ulOut, []byte(sc.underlines()), 0o644); err != nil {
+			fail(err)
+		}
+	}
+	if !*text && *out == "" && *ulOut == "" {
+		fmt.Fprintln(os.Stderr, "nothing requested — pass -text, -out and/or -underlines")
 		os.Exit(2)
 	}
 }
@@ -382,10 +392,19 @@ func run(bin, dir, cfgHome string, cols, rows int, steps []step, snapCmd string)
 // --- virtual screen --------------------------------------------------
 
 // style is one cell's rendition.
+//
+// ul is the underline as SGR 4's sub-parameter spells it (0 none,
+// 1 single, 2 double, 3 curly, 4 dotted, 5 dashed) and ulc its colour
+// (SGR 58; "" = the text colour, which is also what a terminal does).
+// Underline is recorded because ced draws meaning with it — struct-tag
+// spelling, symbol uses, tab-group members — and a capture that drops
+// it shows only the ink (N-145).
 type style struct {
 	fg, bg string // "" means the terminal default
 	bold   bool
 	rev    bool
+	ul     int
+	ulc    string
 }
 
 // cell is one screen position. A zero rune marks the trailing half of a
@@ -447,13 +466,20 @@ func (s *screen) clearAll() {
 	}
 }
 
-// sgr applies a Select Graphic Rendition parameter list.
-func (s *screen) sgr(params []int) {
+// sgr applies a Select Graphic Rendition parameter list. Each entry is
+// one ';'-separated field with its ':' sub-parameters: [4 3] is "4:3"
+// (curly underline), [38 2 0 r g b] the ITU colon form of a truecolor
+// foreground. The two spellings of extended colour differ in where the
+// numbers live — "38;2;r;g;b" spends four MORE fields, "38:2::r:g:b"
+// keeps them inside its own — so colour parsing (extColor) looks at the
+// sub-parameters first and only then borrows the following fields.
+func (s *screen) sgr(params [][]int) {
 	if len(params) == 0 {
-		params = []int{0}
+		params = [][]int{{0}}
 	}
 	for i := 0; i < len(params); i++ {
-		p := params[i]
+		f := params[i]
+		p := f[0]
 		switch {
 		case p == 0:
 			s.cur = style{}
@@ -461,6 +487,18 @@ func (s *screen) sgr(params []int) {
 			s.cur.bold = true
 		case p == 22:
 			s.cur.bold = false
+		case p == 4:
+			// Bare 4 is a single underline; 4:n picks the style and
+			// 4:0 turns it off (kitty's extension, which tcell emits
+			// for curly/dotted/dashed).
+			s.cur.ul = 1
+			if len(f) > 1 {
+				s.cur.ul = f[1]
+			}
+		case p == 21:
+			s.cur.ul = 2 // ECMA-48 doubly underlined
+		case p == 24:
+			s.cur.ul = 0
 		case p == 7:
 			s.cur.rev = true
 		case p == 27:
@@ -469,23 +507,19 @@ func (s *screen) sgr(params []int) {
 			s.cur.fg = ""
 		case p == 49:
 			s.cur.bg = ""
-		case p == 38 || p == 48:
-			if i+4 < len(params) && params[i+1] == 2 {
-				c := fmt.Sprintf("#%02x%02x%02x", params[i+2]&0xff, params[i+3]&0xff, params[i+4]&0xff)
-				if p == 38 {
-					s.cur.fg = c
-				} else {
-					s.cur.bg = c
-				}
-				i += 4
-			} else if i+2 < len(params) && params[i+1] == 5 {
-				c := xterm256(params[i+2])
-				if p == 38 {
-					s.cur.fg = c
-				} else {
-					s.cur.bg = c
-				}
-				i += 2
+		case p == 59:
+			s.cur.ulc = ""
+		case p == 38 || p == 48 || p == 58:
+			c, used := extColor(f, params[i+1:])
+			i += used
+			switch {
+			case c == "":
+			case p == 38:
+				s.cur.fg = c
+			case p == 48:
+				s.cur.bg = c
+			default:
+				s.cur.ulc = c
 			}
 		case p >= 30 && p <= 37:
 			s.cur.fg = basic16[p-30]
@@ -497,6 +531,40 @@ func (s *screen) sgr(params []int) {
 			s.cur.bg = basic16[p-100+8]
 		}
 	}
+}
+
+// extColor reads an extended colour (the tail of SGR 38/48/58) and says
+// how many FOLLOWING fields it consumed. f is the introducer's own field
+// with its sub-parameters; rest is every field after it.
+//
+//	38;2;r;g;b    semicolon form: f = [38], rest = [2] [r] [g] [b] → used 4
+//	38;5;n                         f = [38], rest = [5] [n]         → used 2
+//	38:2::r:g:b   colon form:      f = [38 2 0 r g b] (empty id = 0) → used 0
+//	38:2:r:g:b    colon, no id:    f = [38 2 r g b]                  → used 0
+//	38:5:n                         f = [38 5 n]                      → used 0
+//
+// An unreadable colour returns "" and consumes what it recognised, so a
+// malformed tail never turns into a stray reset.
+func extColor(f []int, rest [][]int) (string, int) {
+	rgb := func(r, g, b int) string { return fmt.Sprintf("#%02x%02x%02x", r&0xff, g&0xff, b&0xff) }
+	if len(f) > 1 {
+		switch {
+		case f[1] == 2 && len(f) >= 6:
+			return rgb(f[3], f[4], f[5]), 0
+		case f[1] == 2 && len(f) == 5:
+			return rgb(f[2], f[3], f[4]), 0
+		case f[1] == 5 && len(f) >= 3:
+			return xterm256(f[2]), 0
+		}
+		return "", 0
+	}
+	if len(rest) >= 4 && rest[0][0] == 2 {
+		return rgb(rest[1][0], rest[2][0], rest[3][0]), 4
+	}
+	if len(rest) >= 2 && rest[0][0] == 5 {
+		return xterm256(rest[1][0]), 2
+	}
+	return "", 0
 }
 
 // basic16 is the standard ANSI palette, for the rare non-truecolor cell.
@@ -582,10 +650,21 @@ func (s *screen) csi(param string, final rune) {
 	if strings.HasPrefix(param, "?") || strings.HasPrefix(param, ">") {
 		return // private modes: mouse, alt screen, bracketed paste
 	}
+	// A field may carry ':' sub-parameters (SGR "4:3", "58:2::r:g:b").
+	// Cursor moves and erases only ever read a field's first number, so
+	// they keep a flat ps; SGR gets the whole structure. Splitting on ';'
+	// alone and Atoi-ing "4:3" read it as 0 — a full SGR reset in the
+	// middle of a styled run.
 	var ps []int
+	var fields [][]int
 	for _, f := range strings.Split(param, ";") {
-		n, _ := strconv.Atoi(f)
-		ps = append(ps, n)
+		var sub []int
+		for _, x := range strings.Split(f, ":") {
+			n, _ := strconv.Atoi(x) // "" (an empty colour-space id) is 0
+			sub = append(sub, n)
+		}
+		fields = append(fields, sub)
+		ps = append(ps, sub[0])
 	}
 	at := func(i, def int) int {
 		if i < len(ps) && param != "" && ps[i] != 0 {
@@ -621,9 +700,9 @@ func (s *screen) csi(param string, final rune) {
 		}
 	case 'm':
 		if param == "" {
-			ps = []int{0}
+			fields = [][]int{{0}}
 		}
-		s.sgr(ps)
+		s.sgr(fields)
 	}
 	if s.x < 0 {
 		s.x = 0
@@ -674,6 +753,9 @@ func (s *screen) htmlFrag() string {
 			if cur.bold {
 				sty = append(sty, "font-weight:700")
 			}
+			if d := ulCSS(cur); d != "" {
+				sty = append(sty, d)
+			}
 			fmt.Fprintf(&b, `<span style="%s">%s</span>`,
 				strings.Join(sty, ";"), html.EscapeString(run.String()))
 			run.Reset()
@@ -693,6 +775,64 @@ func (s *screen) htmlFrag() string {
 		b.WriteByte('\n')
 	}
 	b.WriteString("</pre>")
+	return b.String()
+}
+
+// ulCSS is a cell's underline as CSS text-decoration, "" for none. The
+// browser's line is an approximation of a terminal's — thickness and
+// offset are the font's — but its presence, style and colour are the
+// ones ced emitted.
+func ulCSS(st style) string {
+	if st.ul == 0 {
+		return ""
+	}
+	kind := map[int]string{1: "solid", 2: "double", 3: "wavy", 4: "dotted", 5: "dashed"}[st.ul]
+	if kind == "" {
+		kind = "solid"
+	}
+	d := "text-decoration:underline " + kind
+	if st.ulc != "" {
+		d += " " + st.ulc
+	}
+	return d
+}
+
+// underlines lists every underlined run on the grid, one line each:
+//
+//	row 7 col 22-25 "Nmae" ul=1 fg=#fabd2f ulc=-
+//
+// Rows and columns are 1-based (the way SGR mouse reports count, so a
+// line here is also where a script would click). A run is a stretch of
+// cells with identical styling; text is the cells' runes. This is the
+// greppable form of what -out draws: "is that word underlined, and in
+// what ink" becomes a grep instead of a look.
+func (s *screen) underlines() string {
+	var b strings.Builder
+	for y, row := range s.g {
+		for x := 0; x < len(row); {
+			st := row[x].st
+			if st.ul == 0 {
+				x++
+				continue
+			}
+			start := x
+			var run strings.Builder
+			for x < len(row) && row[x].st == st {
+				if row[x].r != 0 {
+					run.WriteRune(row[x].r)
+				}
+				x++
+			}
+			dash := func(v string) string {
+				if v == "" {
+					return "-"
+				}
+				return v
+			}
+			fmt.Fprintf(&b, "row %d col %d-%d %q ul=%d fg=%s ulc=%s\n",
+				y+1, start+1, x, run.String(), st.ul, dash(st.fg), dash(st.ulc))
+		}
+	}
 	return b.String()
 }
 

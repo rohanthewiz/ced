@@ -45,6 +45,13 @@ Two outputs, two readers, and picking the wrong one wastes a round trip:
   anything about the *palette*, and when showing the user. It's a
   standalone page by default; `-fragment` emits just the `<pre>` block
   for embedding in a larger page (see "Showing the user" below).
+- **`-underlines <path>`** writes one line per UNDERLINED run on the SNAP
+  screen — `row 6 col 61-67 "usrNmae" ul=1 fg=#fabd2f ulc=-` (1-based,
+  as mouse reports count; `ul` = SGR 4's style, 1 single … 3 curly;
+  `ulc` = the SGR 58 colour, `-` = text ink). `-text` can't show an
+  attribute and `-out` needs an eye, so this is how "is that word
+  underlined, in what ink" becomes a grep. `-out` draws the same
+  underlines as CSS `text-decoration`.
 
 Other flags: `-dir` (project to open, default `.`), `-cols`/`-rows`
 (default 150×44), `-config` (raw config.json contents), `-script`.
@@ -174,7 +181,14 @@ image `ced-tmux-harness` = golang:1.26.1 + tmux 3.5a, built on first use):
 - The driver's PTY is a tmux CLIENT (`ced-in-tmux`); `-snapcmd 'tmux -L
   ced capture-pane -p'` makes `-text` print TMUX'S view of the pane, and
   `-raw <out>/raw.bin` keeps every byte tmux wrote to its terminal — grep
-  it for `]52;` to see whether a copy got out.
+  it for `]52;` to see whether a copy got out. `-out` and `-underlines`
+  replay those outward bytes, so they show what tmux passed ON, not what
+  it holds; pass them as `/out/<name>` (the out-dir's mount).
+- tmux here sends its terminal 256 COLOURS, not truecolor: the driver's
+  `TERM=xterm-256color` carries no RGB feature and tmux 3.5a ignores
+  `COLORTERM`. `-out` through tmux is quantized (gruvbox-dark's
+  `#fabd2f` arrives as `#ffaf00`, super-warm's bg `#2a1f1a` as `#262626`)
+  — photograph a palette WITHOUT tmux.
 - `tmux.conf` = the recommended settings (mouse, focus-events,
   set-clipboard on, allow-passthrough on); `TMUX_CONF=tmux-default.conf`
   = an untouched tmux (only mouse on, no status line).
@@ -207,7 +221,9 @@ python3 .claude/skills/run-ced/build-page.py /tmp/themes.html
   loaded machine can outrun a delay — if a capture looks half-painted,
   raise the waits before suspecting the editor.
 - **The emulator is a subset.** It handles what tcell emits: absolute
-  cursor moves, erase, SGR (truecolor, 256, and basic), and text. It has
+  cursor moves, erase, SGR (truecolor, 256, and basic, in both the `;`
+  and the `:` sub-parameter spelling; bold, reverse, underline style +
+  colour), and text. It has
   no scrollback and ignores private modes. Fine for photographing a
   full-screen TUI; not a general terminal.
 - **The fuzzy finder matches paths, not just filenames.** `main.go` in a

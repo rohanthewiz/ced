@@ -553,6 +553,18 @@ and `raised`.
   #ffcf6b vs #b6c25e, ~1.2–1.3:1 — the underline carries it); and the
   right-click row arrives through tmux (Button2) — the ≡ Code row is the
   twin if not.
+  2026-11-30 (`2026-1130-1246-n145-tmux-underline-spelling`, N-139 harness, tmux 3.5a): run-ced's emulator now records
+  underline (SGR 4 / `4:n` / 24, 58 / 59, `:` sub-parameters) and lists
+  it with `-underlines`. A misspelled tag word reaches tmux's OUTER
+  terminal underlined in DiagWarning ink, with the recommended AND an
+  untouched tmux.conf; a right-click (Button2) on it arrives and the
+  editor menu leads with `Fix spelling of "Nmae"…` — PASS, `checks.sh`
+  17/17. This tmux has no RGB feature, so it sends 256 colours: gold vs
+  string goes from 1.22 → 1.27:1 (gruvbox-dark) and 1.32 → 1.66:1
+  (super-warm). The underline still carries the mark either way. cats,
+  from its source (`catway/web/js/18-render.js`): SGR 4 paints a 1px line
+  under each glyph in the glyph's own ink. Still by hand: cats, and the
+  gold-in-green by eye in both themes.
 
 ## Roadmap
 

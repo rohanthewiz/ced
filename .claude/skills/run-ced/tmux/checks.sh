@@ -19,7 +19,8 @@
 # Geometry: 100×30, no tmux status line, a two-file Go project. The tab
 # bar's ✕ quit button is at column 32 and ≡ at 36 of row 1 (1-based, as
 # SGR mouse reports count) — re-measure if the tree's default width or
-# the tab bar lead changes.
+# the tab bar lead changes. user.go's misspelled tag name "usrNmae" sits
+# on row 6, columns 61–67 ("Nmae" from 64), when user.go is the open tab.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 scratch="$1"
@@ -27,6 +28,7 @@ proj="$scratch/proj"
 rm -rf "$proj" && mkdir -p "$proj"
 (cd "$proj" && git init -q &&
   printf 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("hello (world)")\n}\n' >main.go &&
+  printf 'package main\n\n// User is a wire record.\ntype User struct {\n\tName string `json:"usrNmae,omitempty"`\n\tAge  int    `json:"age"`\n}\n' >user.go &&
   git add -A && git -c user.email=h@h -c user.name=h commit -qm init)
 
 # One build for every run below.
@@ -39,20 +41,26 @@ rm -rf "$HARNESS_BIN"
 pass=0
 fail=0
 OPEN='2500@;300@{esc}p;500@main.go;700@{enter};800@'
+# The struct-tag file; the extra wait is the spelling dictionary's lazy
+# load, which starts only once a Go tab is active.
+OPEN_USER='2500@;300@{esc}p;500@user.go;700@{enter};1500@'
 QUIT='400@{esc};300@{esc};300@{esc}q;800@'
 
 # check LABEL GREP-MODE PATTERN SCRIPT [conf]
 #   GREP-MODE: has | lacks (tmux's pane text) · raw (bytes tmux wrote out)
+#              · ul (underlined runs in what tmux wrote out, -underlines)
 check() {
   label="$1"; mode="$2"; pat="$3"; script="$4"; conf="${5:-tmux.conf}"
   out="$scratch/out-$(echo "$label" | tr -c 'a-zA-Z0-9' '-')"
   mkdir -p "$out"
   TMUX_CONF="$conf" "$here/run.sh" "$proj" "$out" -text -cols 100 -rows 30 \
+    -underlines /out/underlines.txt \
     -script "$script" >"$out/screen.txt" 2>"$out/stderr.txt"
   case "$mode" in
   has) grep -q -- "$pat" "$out/screen.txt" ;;
   lacks) ! grep -q -- "$pat" "$out/screen.txt" ;;
   raw) LC_ALL=C grep -q -a -- "$pat" "$out/raw.bin" ;;
+  ul) grep -q -- "$pat" "$out/underlines.txt" ;;
   # divider: row 2's first │/┃ (1-based column) is at least PATTERN.
   divider) python3 -I -c 'import sys
 row = open(sys.argv[1]).read().split("\n")[1]
@@ -127,6 +135,26 @@ check "N-086 copy reaches the outer terminal (recommended tmux.conf)" raw ']52;'
   "$OPEN;{esc}k;500@Copy reference;600@{enter};1200@SNAP;$QUIT" tmux.conf
 check "N-086 copy reaches the outer terminal (untouched tmux)" raw ']52;' \
   "$OPEN;{esc}k;500@Copy reference;600@{enter};1200@SNAP;$QUIT" tmux-default.conf
+
+# N-145 · struct-tag spelling marks a misspelled tag word UNDERLINED (SGR
+# 4) in DiagWarning ink. On gruvbox-dark / super-warm that ink sits ~1.2–1.3:1
+# from the string colour around it, so the underline is what carries the
+# mark — it must survive the multiplexer. -underlines reads the bytes
+# tmux sent ITS terminal, not what tmux believes the pane holds. Both
+# configs: nothing in tmux.conf should be needed for an underline.
+check "N-145 spelling underline reaches the outer terminal (recommended tmux.conf)" ul '"usrNmae" ul=1' \
+  "$OPEN_USER;SNAP;$QUIT" tmux.conf
+check "N-145 spelling underline reaches the outer terminal (untouched tmux)" ul '"usrNmae" ul=1' \
+  "$OPEN_USER;SNAP;$QUIT" tmux-default.conf
+
+# N-145 · a right-click (SGR button 2 → tcell ButtonSecondary) on the
+# flagged word arrives through tmux and the editor menu leads with the
+# fix. tmux forwards it only because ced has mouse reporting on; without
+# that, an untouched tmux would open its own pane menu instead.
+check "N-145 right-click on a misspelled tag word offers the fix (recommended tmux.conf)" has 'Fix spelling of "Nmae"' \
+  "$OPEN_USER;{esc}[<2{semi}65{semi}6M;60@{esc}[<2{semi}65{semi}6m;900@SNAP;$QUIT" tmux.conf
+check "N-145 right-click on a misspelled tag word offers the fix (untouched tmux)" has 'Fix spelling of "Nmae"' \
+  "$OPEN_USER;{esc}[<2{semi}65{semi}6M;60@{esc}[<2{semi}65{semi}6m;900@SNAP;$QUIT" tmux-default.conf
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

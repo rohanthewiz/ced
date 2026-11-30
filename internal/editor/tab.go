@@ -60,6 +60,11 @@ type Tab struct {
 	// lexing is set while an async re-lex is out (BeginAsyncLex →
 	// AdoptClasses): at most one per tab.
 	lexing bool
+	// lexCost and lexLanded are the last off-loop lex's running time and
+	// when its answer arrived. They feed the lex throttle (lexHold,
+	// N-150): the next lex waits lexBackoff × lexCost after lexLanded.
+	lexCost   time.Duration
+	lexLanded time.Time
 	// undoTrimmed counts history steps trimUndo has dropped;
 	// undoTrimNoticed records that TakeUndoTrimNotice already answered
 	// true (N-136: one notice per tab).
@@ -67,8 +72,9 @@ type Tab struct {
 	undoTrimNoticed bool
 
 	// SyntaxOff kills highlighting for this tab outright. Set at open (and
-	// re-evaluated on reload) for files over MaxHighlightBytes, where even
-	// one re-lex per typing pause is a visible freeze. See syntax.go.
+	// re-evaluated on reload) for files over MaxHighlightBytes, where the
+	// lex alone takes seconds, so colours would land long after the text
+	// and go stale again with every edit. See syntax.go.
 	SyntaxOff bool
 
 	// annCols is the width of the annotation column an AnnotationSource

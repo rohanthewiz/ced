@@ -383,15 +383,150 @@ func TestAsyncLex_BigBufferIsLexedOffTheLoop(t *testing.T) {
 
 	// The buffer moved while the lex ran: its answer is for old text.
 	tab.InsertRune('x')
-	if tab.AdoptClasses(rev, HighlightClasses(path, src)) {
+	if tab.AdoptClasses(rev, HighlightClasses(path, src), 0) {
 		t.Fatal("a stale lex was adopted")
 	}
 	_, src, rev, ok = tab.BeginAsyncLex()
 	if !ok {
 		t.Fatal("no new lex offered after the stale one")
 	}
-	if !tab.AdoptClasses(rev, HighlightClasses("x.go", src)) || tab.StyleStale || tab.Classes == nil {
+	if !tab.AdoptClasses(rev, HighlightClasses("x.go", src), 0) || tab.StyleStale || tab.Classes == nil {
 		t.Fatal("a current lex was not adopted")
+	}
+}
+
+// TestLexThrottle_HoldsTheNextOffLoopLexBack is N-150's bound. After an
+// off-loop lex that took d, the tab's next one may not start until
+// lexBackoff×d after it landed, and SyntaxSettleWait reports that hold so
+// the app's timer comes back for it. A STALE answer starts the hold too,
+// because its CPU was spent all the same. Once the hold has passed, the
+// lex goes. The cost is handed in, so nothing here depends on how fast
+// this machine lexes.
+func TestLexThrottle_HoldsTheNextOffLoopLexBack(t *testing.T) {
+	old := InlineLexBytes
+	InlineLexBytes = 16
+	t.Cleanup(func() { InlineLexBytes = old })
+	// Long enough that no scheduler stall inside the test can run the
+	// hold out by accident.
+	const took = time.Minute
+
+	tab := &Tab{Path: "x.go", Buffer: NewBuffer("package main\n\nfunc main() {}\n"), StyleStale: true}
+	tab.initUndo()
+
+	// No cost on record yet, so a first open's lex starts at once.
+	path, src, rev, ok := tab.BeginAsyncLex()
+	if !ok {
+		t.Fatal("the first off-loop lex was held back")
+	}
+	if !tab.AdoptClasses(rev, HighlightClasses(path, src), took) {
+		t.Fatal("a current lex was not adopted")
+	}
+
+	// An unpatched edit is due at once, but the throttle holds it, and the
+	// wait it reports is the hold's remainder.
+	tab.InvalidateStyles()
+	if _, _, _, ok := tab.BeginAsyncLex(); ok {
+		t.Fatal("a lex started inside the throttle's hold")
+	}
+	if w := tab.SyntaxSettleWait(); w <= 0 || w > lexBackoff*took {
+		t.Fatalf("SyntaxSettleWait = %v, want the hold (0, %v]", w, lexBackoff*took)
+	}
+
+	// The hold has run out: no wait left, and the lex goes.
+	tab.lexLanded = time.Now().Add(-lexBackoff*took - time.Second)
+	if w := tab.SyntaxSettleWait(); w != 0 {
+		t.Fatalf("SyntaxSettleWait = %v after the hold ran out", w)
+	}
+	path, src, rev, ok = tab.BeginAsyncLex()
+	if !ok {
+		t.Fatal("the lex was still held after its hold ran out")
+	}
+
+	// The buffer moves under the running lex. Its answer is dropped and
+	// still holds the next one back.
+	tab.InsertRune('x')
+	if tab.AdoptClasses(rev, HighlightClasses(path, src), took) {
+		t.Fatal("a stale lex was adopted")
+	}
+	tab.lastEditAt = time.Now().Add(-2 * SyntaxSettle) // only the hold is left
+	if _, _, _, ok := tab.BeginAsyncLex(); ok {
+		t.Fatal("a stale answer's cost did not hold the next lex back")
+	}
+	if w := tab.SyntaxSettleWait(); w <= 0 {
+		t.Fatal("the hold after a stale answer asked for no wake-up")
+	}
+}
+
+// TestLexThrottle_SettleAndHoldTheLaterWins pins how the two clocks
+// combine. A typing pause on a big file waits for whichever of the
+// settle window and the throttle's hold ends LATER, so a long hold is
+// never cut short by a short settle, and a fresh edit's settle is never
+// cut short by a hold that is about to end.
+func TestLexThrottle_SettleAndHoldTheLaterWins(t *testing.T) {
+	old := InlineLexBytes
+	InlineLexBytes = 16
+	t.Cleanup(func() { InlineLexBytes = old })
+
+	tab := syntaxTab(t, "x.go", "package main\n\nfunc main() {}\n")
+	tab.InsertRune('x') // patched: a deferred re-lex with a fresh settle window
+
+	tab.lexCost, tab.lexLanded = time.Minute, time.Now()
+	if w := tab.SyntaxSettleWait(); w <= SyntaxSettle {
+		t.Fatalf("SyntaxSettleWait = %v, want the minutes-long hold", w)
+	}
+
+	tab.lexCost, tab.lexLanded = time.Millisecond, time.Now()
+	if w := tab.SyntaxSettleWait(); w <= lexBackoff*time.Millisecond || w > SyntaxSettle {
+		t.Fatalf("SyntaxSettleWait = %v, want the settle window (%v]", w, SyntaxSettle)
+	}
+}
+
+// TestLexThrottle_InlineBufferIsNeverHeld scopes the throttle to the
+// OFF-loop lex. A buffer Render lexes itself (≤ InlineLexBytes) costs a
+// frame or two and re-lexes as soon as it is due, even right after a slow
+// lex landed, e.g. when the file just shrank under the line. A hold there
+// would leave its colours stale for nothing.
+func TestLexThrottle_InlineBufferIsNeverHeld(t *testing.T) {
+	scr := tcell.NewSimulationScreen("UTF-8")
+	if err := scr.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer scr.Fini()
+
+	tab := syntaxTab(t, "x.go", "package main\n")
+	tab.lexCost, tab.lexLanded = time.Minute, time.Now()
+	tab.InvalidateStyles()
+	if w := tab.SyntaxSettleWait(); w != 0 {
+		t.Fatalf("an inline-size buffer asked to wait %v", w)
+	}
+	tab.Render(scr, theme.Default(), 0, 0, 40, 5)
+	if tab.StyleStale {
+		t.Fatal("Render did not re-lex an inline-size buffer under a hold")
+	}
+}
+
+// TestSyntaxOff_MegabyteFileHighlights is N-150's cap from below. A file
+// past the old 512KB limit but under MaxHighlightBytes now opens WITH
+// highlighting, since its lex runs off the loop and is throttled. If the
+// cap drifted back down, such files would lose their colours again
+// without a word.
+func TestSyntaxOff_MegabyteFileHighlights(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mid.go")
+	line := "// filler line to push this file past the old cap\n"
+	mid := strings.Repeat(line, (1<<20)/len(line))
+	if len(mid) <= 512<<10 || len(mid) > MaxHighlightBytes {
+		t.Fatalf("fixture is %d bytes, want between 512KB and the cap", len(mid))
+	}
+	if err := os.WriteFile(path, []byte(mid), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tab, err := NewTab(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tab.SyntaxOff {
+		t.Fatalf("a %d-byte file opened with highlighting off", len(mid))
 	}
 }
 

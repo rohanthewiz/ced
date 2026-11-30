@@ -33,6 +33,12 @@
 // One lex per tab at a time; the frame meanwhile paints the grid the tab
 // has: patched rows, or — after an edit no patch covers — the previous
 // grid realigned to the buffer by content (editor/syntax.go, N-149).
+//
+// The goroutine also times its lex and the event carries that time. The
+// tab's lex throttle (N-150) holds the next lex back by 3× the last one's
+// cost, so a 2MB file re-lexes at most about every 7 s, and
+// SyntaxSettleWait includes that hold. The timer armed here therefore
+// comes back when the hold ends, as it does for a settle window.
 package app
 
 import (
@@ -80,6 +86,7 @@ type syntaxLexedEvent struct {
 	tab  *editor.Tab
 	rev  int
 	grid [][]editor.SynClass
+	took time.Duration // the lex's own running time: the throttle's input
 }
 
 // When satisfies the tcell.Event interface.
@@ -99,17 +106,24 @@ func (a *App) syntaxLexAsync(tab *editor.Tab) {
 	scr := a.screen
 	go func() {
 		defer crash.Recover()
+		// Timed around the lex alone. Queue latency on the way back is
+		// not CPU this lex spent, and counting it would hold the next one
+		// back for a busy loop rather than a big file.
+		start := time.Now()
 		grid := editor.HighlightClasses(path, src)
-		postResult(scr, &syntaxLexedEvent{when: time.Now(), tab: tab, rev: rev, grid: grid})
+		took := time.Since(start)
+		postResult(scr, &syntaxLexedEvent{when: time.Now(), tab: tab, rev: rev, grid: grid, took: took})
 	}()
 }
 
 // handleSyntaxLexed adopts an off-loop lex if its tab still holds the
 // text it lexed, and asks again for the active tab either way — a stale
 // answer means the buffer moved, and BeginAsyncLex knows whether another
-// pass is due yet (it waits out the settle window like Render does).
+// pass is due yet (it waits out the settle window like Render does, and
+// the lex throttle, whose hold this landing has just started — the timer
+// armed from SyntaxSettleWait comes back for it).
 func (a *App) handleSyntaxLexed(e *syntaxLexedEvent) {
-	e.tab.AdoptClasses(e.rev, e.grid)
+	e.tab.AdoptClasses(e.rev, e.grid, e.took)
 	if tab := a.activeTabPtr(); tab != nil {
 		if d := tab.SyntaxSettleWait(); d > 0 {
 			a.armSyntaxSettle(d)
@@ -120,7 +134,9 @@ func (a *App) handleSyntaxLexed(e *syntaxLexedEvent) {
 
 // armSyntaxSettle (re)starts the countdown. Restarting on every further
 // edit is what makes it a debounce — the re-lex lands after a genuine
-// pause, never mid-burst.
+// pause, never mid-burst. A throttle hold is re-armed at its REMAINING
+// time on every event, which does not push it back: that clock runs
+// from the last landing, not from the last edit.
 func (a *App) armSyntaxSettle(d time.Duration) {
 	if a.syntaxTimer != nil {
 		a.syntaxTimer.Stop()

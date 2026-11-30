@@ -73,6 +73,13 @@
 // its ends with the line it replaced, and the rest of it is plain until
 // the lex lands (realignedGrid). A class only ever stays with the very
 // character it was lexed for.
+//
+// The off-loop lex left one cost that grows with the file: CPU, and about
+// 350KB of short-lived garbage per KB, paid on EVERY re-lex. Since N-150
+// that cost is bounded per tab rather than by a small size cap. After a
+// lex that took d, the next one waits lexBackoff×d (lexHold), so a big
+// file keeps colours (MaxHighlightBytes is now 2MB) while its re-lexing
+// takes at most about a quarter of one core.
 package editor
 
 import (
@@ -94,11 +101,52 @@ import (
 var SyntaxSettle = 150 * time.Millisecond
 
 // MaxHighlightBytes is the file size above which a tab is opened with
-// highlighting off entirely. Cost scales with file size (~0.5ms per KB),
-// so past this point even one re-lex per settle is a visible freeze —
-// 512KB is already ~270ms, and a 1.5MB file measured at 1.7 SECONDS.
-// Plain text that scrolls smoothly beats colored text that stutters.
-const MaxHighlightBytes = 512 << 10
+// highlighting off entirely (N-150: 2MB, raised from 512KB).
+//
+// The old 512KB cap guarded against two costs that no longer exist. A
+// re-lex used to run ON the loop, a visible freeze (~270 ms at 512KB).
+// Since N-128 anything over InlineLexBytes is lexed off the loop. The
+// grid used to cost 72 bytes a rune, and since N-129 it costs one. What
+// is left is the lex itself, which grows linearly with the file and is
+// paid on every re-lex. Measured on synthetic Go (HighlightClasses, dev
+// Mac):
+//
+//	size    lex      allocated   peak live heap   grid
+//	512KB   436 ms   180 MB      ~10 MB           1.0 MB
+//	2MB     1.7 s    715 MB      ~29 MB           4.1 MB
+//	4MB     3.4 s    1.4 GB      —                8.2 MB
+//
+// The allocation is short-lived garbage, not memory the editor holds.
+// Its RATE is what needs bounding, and the lex throttle does that
+// (lexBackoff): however big the file, re-lexing takes at most about a
+// quarter of one core. 2MB keeps a first open's plain-text wait under
+// two seconds. Past it, plain text that is there at once beats colours
+// that arrive seconds later and are seconds stale after every edit.
+const MaxHighlightBytes = 2 << 20
+
+// lexBackoff is the lex throttle (N-150). After an off-loop lex that
+// took d, the tab's next one may not START until lexBackoff×d after the
+// last one LANDED. The lexing goroutine therefore runs at most
+// 1/(1+lexBackoff) of the time, a quarter of one core at 3, whether the
+// lexes come from typing pauses or a burst of undos. (One lex in flight
+// at a time already stopped them stacking up, but nothing stopped them
+// running back to back.)
+//
+//	lex (d) ─┐      held: lexBackoff × d       ┌─ next lex may start
+//	─────────┴─────────────────────────────────┴──────────────────►
+//	       landed                            landed + 3d
+//
+// It scales itself. The measured cost is that lex on this machine under
+// this load, so a slow machine waits longer and a fast one shorter, with
+// no size table to tune. Small files never notice: a 64KB file lexes in
+// ~50 ms, so it is held back ~150 ms, about the settle window it already
+// waited. Only files that lex off the loop are throttled. Render's inline
+// lex (≤ InlineLexBytes) is a frame or two and runs as soon as it is due.
+//
+// A big file's colours therefore catch up a few seconds after an edit
+// instead of 150 ms after it. The patched / realigned grid (N-128, N-149)
+// is what makes that wait look right.
+const lexBackoff = 3
 
 // InvalidateStyles marks the cached grid stale and requires a full
 // re-lex on the next render. This is the DEFAULT contract for anything
@@ -625,11 +673,13 @@ func (t *Tab) lexInline() bool {
 // BeginAsyncLex hands the app a re-lex to run off the loop: the tab's
 // path, a snapshot of its text, and the revision that text is. ok is
 // false when nothing is due, the buffer is small enough for Render to
-// lex inline, or a lex for this tab is already out — ONE at a time, so a
+// lex inline, a lex for this tab is already out — ONE at a time, so a
 // burst of undos on a big file can't stack 200ms lexes; the answer's
-// arrival (AdoptClasses) clears the way for the next.
+// arrival (AdoptClasses) clears the way for the next — or the throttle
+// is still holding the next one back (lexHold, N-150). SyntaxSettleWait
+// reports that hold, so the app's timer comes back for it.
 func (t *Tab) BeginAsyncLex() (path, src string, rev int, ok bool) {
-	if t.lexing || !t.needsRelex() || t.lexInline() {
+	if t.lexing || !t.needsRelex() || t.lexInline() || t.lexHold() > 0 {
 		return "", "", 0, false
 	}
 	t.lexing = true
@@ -638,10 +688,15 @@ func (t *Tab) BeginAsyncLex() (path, src string, rev int, ok bool) {
 
 // AdoptClasses installs an async lex's grid if the buffer is still the
 // text it was computed from (rev == EditRev), and reports whether it did.
+// took is how long the lex itself ran, measured by the goroutine around
+// HighlightClasses alone so event-queue latency doesn't count. It is
+// recorded even for a stale answer, because the throttle (lexBackoff)
+// limits CPU spent, and a discarded lex spent it too.
 // Either way the tab is free to start another; the caller asks
-// BeginAsyncLex again, which says whether one is still due.
-func (t *Tab) AdoptClasses(rev int, grid [][]SynClass) bool {
+// BeginAsyncLex again, which says whether one is due and not held.
+func (t *Tab) AdoptClasses(rev int, grid [][]SynClass, took time.Duration) bool {
 	t.lexing = false
+	t.lexCost, t.lexLanded = took, time.Now()
 	if rev != t.EditRev || t.SyntaxOff {
 		return false
 	}
@@ -651,16 +706,46 @@ func (t *Tab) AdoptClasses(rev int, grid [][]SynClass) bool {
 	return true
 }
 
-// SyntaxSettleWait returns how long until a deferred re-lex comes due, or
-// 0 when nothing is waiting on the clock. The app arms its settle timer
-// from this. Zero covers the already-due case too: the redraw that
-// follows every dispatch will re-lex, so no wake-up is needed for it.
-func (t *Tab) SyntaxSettleWait() time.Duration {
-	if !t.StyleStale || t.SyntaxOff || !t.styleDefer || t.Classes == nil {
+// lexHold is how much longer the throttle (lexBackoff) holds this tab's
+// next off-loop lex back. It is zero while a lex is out (its landing asks
+// again), before any lex has landed, and once lexBackoff × the last lex's
+// cost has passed since it landed. Callers pair it with lexInline where
+// that matters. A buffer Render lexes itself is never held.
+func (t *Tab) lexHold() time.Duration {
+	if t.lexing || t.lexCost <= 0 {
 		return 0
 	}
-	if d := SyntaxSettle - time.Since(t.lastEditAt); d > 0 {
-		return d
+	return max(lexBackoff*t.lexCost-time.Since(t.lexLanded), 0)
+}
+
+// SyntaxSettleWait returns how long until a pending re-lex may run, or 0
+// when nothing is waiting on the clock. The app arms its settle timer
+// from this. Two clocks can hold a re-lex back, and the later one wins:
+//
+//   - the settle window, for a DEFERRED re-lex: the buffer must be quiet
+//     for SyntaxSettle after a patched edit;
+//   - the lex throttle, for an off-loop one (lexHold, N-150): after a big
+//     file's lex lands, the next waits out lexBackoff × its cost. That
+//     applies to an invalidated grid too, which is otherwise due at once.
+//
+// Zero covers the already-due case: the redraw that follows every
+// dispatch re-lexes (Render inline, or the app's BeginAsyncLex), so no
+// wake-up is needed for it.
+func (t *Tab) SyntaxSettleWait() time.Duration {
+	if !t.StyleStale || t.SyntaxOff {
+		return 0
 	}
-	return 0
+	var settle time.Duration
+	if t.styleDefer && t.Classes != nil {
+		settle = max(SyntaxSettle-time.Since(t.lastEditAt), 0)
+	}
+	// lexInline is asked last and only under a live hold. It stops after
+	// InlineLexBytes worth of lines, so it costs little anyway. Without
+	// it, a file that shrank to inline size right after a big lex would
+	// arm one pointless wake-up.
+	hold := t.lexHold()
+	if hold > 0 && t.lexInline() {
+		hold = 0
+	}
+	return max(settle, hold)
 }

@@ -330,8 +330,14 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   edits rewrite rows in place. Invalidate AFTER mutating; no record → the
   grid is left alone.
   `InvalidateStyles` is the DEFAULT for any new mutation path. Over
-  `MaxHighlightBytes` (512KB) → `SyntaxOff`. `SyntaxSettle` is a package
-  var for tests only.
+  `MaxHighlightBytes` (2MB, N-150) → `SyntaxOff`. Off-loop lexes are
+  THROTTLED per tab (`lexHold`): after a lex that took d (timed in the
+  goroutine, handed to `AdoptClasses`, stale answers included) the next
+  may not start until `lexBackoff`×d (3) after it landed, at most ~¼ of
+  a core however big the file. `SyntaxSettleWait` reports the later of
+  settle and hold, so the timer comes back for it; inline-size buffers
+  are never held. Raise the cap only with the throttle in place.
+  `SyntaxSettle` is a package var for tests only.
 - **Undo (undo.go)**: entries are DELTAS (`undoStep`: line hunks +
   caret at both ends), never buffer copies — O(change) in memory and
   budget (N-131). `pushUndo` OPENS a step (caret only); the next push /

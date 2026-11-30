@@ -53,18 +53,6 @@ plus the LSP work done in the seeding session itself
   npm-only machine already runs basedpyright first. Decide whether to
   swap the order.
 
-- **N-149** · raised `2026-1117-2313-n129-n128-syntax-classes-async-lex` · value low
-  **A big file paints its previous grid after an unpatched edit.** Since
-  N-128 a buffer over `InlineLexBytes` (32KB) is lexed off the loop.
-  Enter / paste / multi-line delete patch the grid's rows, but undo, line
-  ops (move, duplicate, delete line), reload and multi-edits still
-  `InvalidateStyles`, and until the async lex lands (~100–200 ms on a
-  256KB file) the frame paints the OLD grid: lines below an inserted or
-  removed line wear their neighbours' colours for that moment. Fix if it
-  shows: on invalidation, realign the grid by prefix/suffix line
-  comparison against the lines it was lexed from (the undo layer's
-  `lineHunks` idea), leaving only the changed middle plain.
-
 - **N-150** · raised `2026-1117-2313-n129-n128-syntax-classes-async-lex` · value low
   **`MaxHighlightBytes` (512KB) predates both fixes that made it
   necessary.** It was set because a re-lex froze the loop (~270 ms at
@@ -683,6 +671,37 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-11-29, `2026-1129-2115-n149-syntax-grid-realign` —
+  **N-149** an edit no row patch covers (undo, line ops, reload,
+  multi-edit) no longer leaves a big buffer painting its OLD grid until
+  the off-loop lex lands. `InvalidateStyles` now realigns the grid by
+  content (`realignClasses`, editor/syntax.go): `Tab.classLines` records
+  the text each row describes (`installClasses` for every lex's grid,
+  `trackPatchedRows` keeps it in step with the patches) and undo's own
+  `lineHunks` maps rows old → new. Untouched lines keep their rows; a
+  MOVED line takes its row from the edit's removed lines (a pool by text,
+  across hunks, since patience reports a move as insert + delete); a
+  DUPLICATED run copies the rows right above it; a line changed in place
+  CARRIES the classes of the runes it shares at its front / back with the
+  removed line top- / bottom-aligned to it (`carriedRow`), so undo of
+  typing and of a mid-line Enter come back exact. Only text no lex has
+  seen is plain. Went past the item's "changed middle plain": plain alone
+  would have turned the commonest undo (typing, any file over 32KB) into
+  a plain flash where it used to keep its colours. Same-shape edits
+  rewrite rows in place: `BenchmarkMoveLines_BigBuffer` (256KB, a move
+  pair) 590KB → ~1KB allocated, ~35 µs a move; budget test
+  `TestMoveLines_RealignStaysInPlace` (≤32KB a move). Tests:
+  `TestRealign_UnpatchedEditKeepsTheRowsAroundIt` (11 edits, each fails
+  with the realign off), `TestRealign_ReloadKeepsUnchangedLinesBetweenChanges`
+  (patience path), `TestRealign_BigBufferFramePaintsWhatALexWould`
+  (Render seam), `TestRealign_PatchesKeepTheRecordInStep`,
+  `TestRealign_NoRecordLeavesTheGrid`, `TestRealign_DuplicatedRowIsNotShared`
+  (a copy's row is its own array: `patchRowDelete` edits in place),
+  `TestRealignedGrid_ByContent`,
+  `TestCarriedRow_KeepsClassesWithTheirCharacters`,
+  `TestRowPool_HandsOutRepeatsTopDown`. Not checked in the real binary:
+  the window is the ~100–200 ms before the lex lands.
 
 - closed 2026-11-29, `2026-1129-0818-n146-shared-spell-module` —
   **N-146** the dictionary half of both spell checkers moved to a new

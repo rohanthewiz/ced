@@ -60,6 +60,28 @@ func TestFoldAltEnter_RewritesOnlyTheLegacySpelling(t *testing.T) {
 	}
 }
 
+// TestIsLegacyAltEnter_OnlyEscCRAndEscLF pins the predicate the fold and
+// the pre-fold drop share: tcell's Alt+Ctrl+'m' (ESC CR) and Alt+Ctrl+'j'
+// (ESC LF) are the legacy Alt+Enter; a real Alt+m, another Alt+Ctrl
+// rune and both Enter keys are not.
+func TestIsLegacyAltEnter_OnlyEscCRAndEscLF(t *testing.T) {
+	for _, r := range []rune{'m', 'j'} {
+		if !isLegacyAltEnter(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModAlt|tcell.ModCtrl)) {
+			t.Errorf("Alt+Ctrl+%c is not read as the legacy Alt+Enter", r)
+		}
+	}
+	for name, ev := range map[string]*tcell.EventKey{
+		"Alt+m":           tcell.NewEventKey(tcell.KeyRune, 'm', tcell.ModAlt),
+		"Alt+Ctrl+k":      tcell.NewEventKey(tcell.KeyRune, 'k', tcell.ModAlt|tcell.ModCtrl),
+		"Enter":           tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone),
+		"CSI-u Alt+Enter": tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModAlt),
+	} {
+		if isLegacyAltEnter(ev) {
+			t.Errorf("%s read as the legacy Alt+Enter", name)
+		}
+	}
+}
+
 // TestFireAltChord_FirstMatchWinsAndMissesReport pins the dispatch rules
 // the tables rely on: the first entry for a key runs (so a table's order
 // is its precedence), a nil run still consumes the key, and an unbound

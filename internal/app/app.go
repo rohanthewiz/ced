@@ -3349,8 +3349,21 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 	// relevant to its layout (text editing for the prompt, arrow keys for
 	// the context menu, etc.). The find bar isn't a modal — it's a
 	// pinned strip — but it owns the keyboard the same way.
+	//
+	// The legacy spelling of Alt+Enter (ESC CR → Alt+Ctrl+'m') is
+	// consumed UNREAD by the modal and by the two pinned-panel fields
+	// below. They are dispatched ahead of the fold further down, so the
+	// raw event used to reach their textField and type an "m" (N-152).
+	// Not folded either: inside tmux a fast "Esc, Enter" is the same
+	// bytes, and Enter would SUBMIT the dialog's default (the ✕ quit
+	// confirm defaults to Yes). foldAltEnter, altchords.go, weighs the
+	// options. The CSI-u spelling (KeyEnter+ModAlt) is unambiguous and
+	// still goes through. The find bar is the one pre-fold surface that
+	// folds instead, inside handleFindKey.
 	if a.modal != nil {
-		a.modal.handleKey(a, ev)
+		if !isLegacyAltEnter(ev) {
+			a.modal.handleKey(a, ev)
+		}
 		return
 	}
 	if a.findOpen {
@@ -3362,7 +3375,12 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 	// editor keeps the keyboard), but a box the user clicked into is a
 	// box they're typing into. Esc inside drops back to the list focus.
 	if a.findAllPin != nil && a.findAllPin.focus != findAllFocusList {
-		a.findAllPin.handleFieldKey(a, ev)
+		// Legacy Alt+Enter dropped unread, as for the modal above:
+		// folded, it would run the replace box's Enter (ask to replace
+		// every hit) on what may have been "Esc, Enter".
+		if !isLegacyAltEnter(ev) {
+			a.findAllPin.handleFieldKey(a, ev)
+		}
 		return
 	}
 	// Same rule for the git log's search bar: the panel itself has no
@@ -3370,7 +3388,10 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 	// opened with Esc-S — is a field they are typing into. Esc gives the
 	// keyboard back, as does a click anywhere outside the panel.
 	if a.gitLog.open && a.gitLog.filter.focused {
-		a.handleGitLogFilterKey(ev)
+		// Legacy Alt+Enter dropped unread, as for the modal above.
+		if !isLegacyAltEnter(ev) {
+			a.handleGitLogFilterKey(ev)
+		}
 		return
 	}
 
@@ -3499,7 +3520,7 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 	// into. Downstream, every consumer (the chat composer's newline
 	// chord first among them) then sees one spelling of the gesture.
 	// (foldAltEnter, altchords.go, also says why the fold sits here and
-	// not above the modal dispatch.)
+	// not above the modal dispatch, which drops the spelling instead.)
 	ev = foldAltEnter(ev)
 	// Esc-leader hotkey: if Esc was pressed within leaderWindow and this
 	// key is bound in the leader table, fire the action and consume the

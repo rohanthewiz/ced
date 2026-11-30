@@ -757,6 +757,13 @@ there has an `Alt` twin, which works whether or not a narrow terminal had
 room to draw the button. The surface takes the chord before the leader
 table sees it, so these never fire an `Esc` key, even inside tmux.
 
+Inside tmux (or another terminal without the kitty keyboard protocol),
+`Alt+Enter` does nothing in a dialog: the terminal sends it as the same
+bytes as a quick `Esc`, `Enter`, so ced can't tell "submit" from
+"cancel" and does neither. Press `Enter` or `Esc`. The find bar is the
+exception: there `Alt+Enter` closes the bar and stays on the match,
+which is also a safe answer to a quick `Esc`, `Enter`.
+
 | Where | Chord | Does |
 | --- | --- | --- |
 | Find bar | `alt+c` | Match case on / off (`Aa`) |

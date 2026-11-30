@@ -49,7 +49,8 @@
 // in a table: the find bar answers it in its own Enter case ("close the
 // bar and stay on the hit", stayFind) and the chat composer reads it as
 // a line break. Both must see ONE spelling of it whatever the terminal
-// sent, which foldAltEnter below provides.
+// sent, which foldAltEnter below provides. Every other keyboard-owning
+// surface drops the legacy spelling unread (isLegacyAltEnter, N-152).
 
 package app
 
@@ -91,31 +92,58 @@ func fireAltChord(a *App, chords []altChord, r rune) bool {
 	return false
 }
 
-// foldAltEnter rewrites the legacy spelling of Alt+Enter into the one a
-// CSI-u terminal delivers (KeyEnter + ModAlt) and returns every other
-// event unchanged.
+// isLegacyAltEnter reports whether ev is the legacy spelling of
+// Alt+Enter: the RUNE 'm' carrying ModAlt|ModCtrl that tcell makes of
+// ESC CR ('j' for the rare emulator that sends ESC LF).
 //
 // Alt+Enter never reaches tcell as itself on a legacy terminal (tmux
 // included): the emulator writes ESC CR, and tcell's fold for
-// ESC + control-char reports it as the RUNE 'm' carrying ModAlt|ModCtrl
-// ('j' for the rare emulator that sends LF). Left alone, that spelling
+// ESC + control-char reports it as that rune. Left alone, the spelling
 // reads as Alt+m everywhere: a bound leader rune in handleKey (it fired
 // multicaret on the buffer behind the surface the user was typing into)
 // and a printable 'm' in any textField (it typed an "m" into the find
-// bar's query).
+// bar's query, and into a Go to line prompt).
+//
+// The one predicate behind both answers to it, so "which bytes are
+// Alt+Enter" can't drift between them: foldAltEnter rewrites it for the
+// surfaces where Alt+Enter has a meaning that loses nothing, and
+// handleKey DROPS it for the keyboard-owning surfaces where it would
+// have to guess (the modals, the pinned Find-all list's boxes, the git
+// log's filter — see the drop there).
+func isLegacyAltEnter(ev *tcell.EventKey) bool {
+	return ev.Key() == tcell.KeyRune &&
+		ev.Modifiers()&tcell.ModAlt != 0 && ev.Modifiers()&tcell.ModCtrl != 0 &&
+		(ev.Rune() == 'm' || ev.Rune() == 'j')
+}
+
+// foldAltEnter rewrites the legacy spelling of Alt+Enter
+// (isLegacyAltEnter) into the one a CSI-u terminal delivers
+// (KeyEnter + ModAlt) and returns every other event unchanged.
 //
 // Two callers, on purpose not one hoisted to the top of handleKey:
 // handleKey folds it just before its leader branches, and the find bar
-// folds it for itself because it is dispatched ahead of that point. The
-// modals stay outside the fold. Inside tmux a quick "Esc, Enter" arrives
-// as this very ESC CR, and folding it for a dialog would turn "cancel,
-// then a newline" into a SUBMIT of whatever the dialog defaults to; the
-// bar's answer to the same accident is only "close and stay", which
-// loses nothing.
+// folds it for itself because it is dispatched ahead of that point.
+//
+// The other surfaces dispatched ahead of the fold DROP the legacy
+// spelling instead (N-152), because inside tmux a quick "Esc, Enter"
+// arrives as this very ESC CR — tmux holds a lone ESC for its
+// escape-time and forwards "Esc, Enter" as M-Enter. So on a legacy
+// terminal the bytes mean one of two things that point OPPOSITE ways:
+//
+//	deliberate Alt+Enter  → what a CSI-u terminal does with it: Enter,
+//	                        i.e. SUBMIT the dialog's default
+//	fast "Esc, Enter"     → CANCEL the dialog (then a newline)
+//
+// Folding to Enter guesses submit: the ✕ quit confirm opens on YES, so
+// "Esc, Enter" would have quit the editor. Reading it as Esc guesses
+// cancel: a deliberate Alt+Enter would throw away a half-typed commit
+// message, and send the live find prompt BACK where a user trained by
+// the find bar's Alt+Enter ("stay") meant the opposite. Doing nothing
+// loses nothing, and the next key settles it. The find bar keeps the
+// fold because its answer to the accident is only "close and stay",
+// which also loses nothing.
 func foldAltEnter(ev *tcell.EventKey) *tcell.EventKey {
-	if ev.Key() == tcell.KeyRune &&
-		ev.Modifiers()&tcell.ModAlt != 0 && ev.Modifiers()&tcell.ModCtrl != 0 &&
-		(ev.Rune() == 'm' || ev.Rune() == 'j') {
+	if isLegacyAltEnter(ev) {
 		return tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModAlt)
 	}
 	return ev

@@ -4204,3 +4204,120 @@ func TestUndoTrimAfterEvent_FlashesOncePerTab(t *testing.T) {
 		t.Errorf("second notice: %q", a.statusMsg)
 	}
 }
+
+// legacyAltEnter is the event tcell makes of a legacy terminal's ESC CR
+// (and, inside tmux, of a fast "Esc, Enter"): the RUNE 'm' with
+// ModAlt|ModCtrl.
+func legacyAltEnter() *tcell.EventKey {
+	return tcell.NewEventKey(tcell.KeyRune, 'm', tcell.ModAlt|tcell.ModCtrl)
+}
+
+// TestHandleKey_LegacyAltEnterInAPromptIsDropped is N-152's probe: on
+// tmux / a legacy terminal Alt+Enter in the Go to line prompt typed an
+// "m" into its field. Both legacy spellings (ESC CR and ESC LF) must now
+// be consumed unread: nothing typed, nothing submitted, the prompt
+// still up and still answering keys.
+func TestHandleKey_LegacyAltEnterInAPromptIsDropped(t *testing.T) {
+	a := seedGotoApp(t, 50)
+	tab := a.activeTabPtr()
+	a.openGoToLine()
+	p := promptOf(a)
+	if p == nil {
+		t.Fatalf("modal = %T, want the Go to line prompt", a.modal)
+	}
+	a.handleKey(tcell.NewEventKey(tcell.KeyRune, '9', tcell.ModNone))
+	for _, r := range []rune{'m', 'j'} {
+		a.handleKey(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModAlt|tcell.ModCtrl))
+		if a.modal != p {
+			t.Fatalf("Alt+Ctrl+%c closed the prompt (modal = %T)", r, a.modal)
+		}
+		if got := p.field.String(); got != "9" {
+			t.Fatalf("Alt+Ctrl+%c left the field %q, want the %q typed before it", r, got, "9")
+		}
+	}
+	if tab.Cursor.Line != 0 {
+		t.Fatalf("cursor moved to line %d: the chord must not submit", tab.Cursor.Line)
+	}
+	// Still live: a plain Enter answers the question as it always did.
+	a.handleKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
+	if a.modal != nil || tab.Cursor.Line != 8 {
+		t.Fatalf("Enter after the chord: modal %T, cursor line %d, want closed on line 8", a.modal, tab.Cursor.Line)
+	}
+}
+
+// TestHandleKey_LegacyAltEnterNeverSubmitsADialogDefault is why the
+// legacy spelling is dropped rather than folded to Enter: inside tmux a
+// fast "Esc, Enter" arrives as the same bytes, and the ✕ quit confirm
+// opens on YES. Folded, "cancel the dialog" would have quit the editor.
+func TestHandleKey_LegacyAltEnterNeverSubmitsADialogDefault(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	a.requestQuitFromButton()
+	m := confirmOf(a)
+	if m == nil || m.hover != 1 {
+		t.Fatalf("precondition: the quit confirm on Yes, got modal %T", a.modal)
+	}
+	a.handleKey(legacyAltEnter())
+	if a.quit {
+		t.Fatal("legacy Alt+Enter quit the editor through the confirm's Yes default")
+	}
+	if a.modal != m {
+		t.Fatalf("legacy Alt+Enter closed the confirm (modal = %T): it must do nothing", a.modal)
+	}
+}
+
+// TestHandleKey_CSIuAltEnterInAPromptStillSubmits is the other spelling:
+// a CSI-u terminal delivers Alt+Enter as KeyEnter+ModAlt, which cannot
+// be a folded "Esc, Enter", so the drop leaves it alone and the prompt
+// reads it as Enter, as before.
+func TestHandleKey_CSIuAltEnterInAPromptStillSubmits(t *testing.T) {
+	a := seedGotoApp(t, 50)
+	tab := a.activeTabPtr()
+	a.openGoToLine()
+	a.handleKey(tcell.NewEventKey(tcell.KeyRune, '9', tcell.ModNone))
+	a.handleKey(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModAlt))
+	if a.modal != nil {
+		t.Fatalf("CSI-u Alt+Enter left the prompt up (modal = %T)", a.modal)
+	}
+	if tab.Cursor.Line != 8 {
+		t.Fatalf("cursor on line %d, want 8 (the prompt's answer)", tab.Cursor.Line)
+	}
+}
+
+// TestHandleKey_LegacyAltEnterInPinnedFieldsIsDropped covers the two
+// non-modal fields that are also dispatched ahead of the fold: the
+// pinned Find-all list's filter and replace boxes, and the git log's
+// filter. Each used to type the "m"; the replace box would, folded, have
+// asked to replace every hit.
+func TestHandleKey_LegacyAltEnterInPinnedFieldsIsDropped(t *testing.T) {
+	a, _ := seedFindAllApp(t)
+	m := openFindAllT(t, a, "count")
+	m.togglePin(a)
+	if a.findAllPin != m || a.modal != nil {
+		t.Fatalf("precondition: pinned list out of the modal slot (modal = %T)", a.modal)
+	}
+	for _, focus := range []int{findAllFocusFilter, findAllFocusReplace} {
+		m.focus = focus
+		filter, replace := m.filter.String(), m.replace.String()
+		a.handleKey(legacyAltEnter())
+		if m.filter.String() != filter || m.replace.String() != replace {
+			t.Errorf("focus %d: boxes became %q / %q, want %q / %q",
+				focus, m.filter.String(), m.replace.String(), filter, replace)
+		}
+		if m.focus != focus || a.modal != nil {
+			t.Errorf("focus %d: chord moved focus to %d / opened %T", focus, m.focus, a.modal)
+		}
+	}
+
+	g := newTestApp(t, t.TempDir())
+	g.gitLog.open = true
+	g.gitLog.filter.open = true
+	g.gitLog.filter.focused = true
+	t.Cleanup(g.gitLogFilterStopTimer)
+	g.handleKey(legacyAltEnter())
+	if got := g.gitLog.filter.field.String(); got != "" {
+		t.Errorf("git log filter = %q after the chord, want it empty", got)
+	}
+	if !g.gitLog.filter.focused {
+		t.Error("the chord took the keyboard away from the git log filter")
+	}
+}

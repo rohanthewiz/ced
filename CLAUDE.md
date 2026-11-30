@@ -724,8 +724,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   bar (`escapeFind` → `findFrom`, a `viewMark`) always go back. The bar's
   keyboard way to STAY is Alt+Enter (`stayFind`, either row, read before
   the replace row's Enter); the bar is dispatched ahead of handleKey's
-  ESC-CR fold, so it calls `foldAltEnter` itself — modals deliberately
-  don't (a tmux-folded "Esc, Enter" would SUBMIT them).
+  ESC-CR fold, so it calls `foldAltEnter` itself. The other pre-fold
+  surfaces (modals, pinned Find-all boxes, git log filter) DROP the
+  legacy spelling unread (`isLegacyAltEnter`, N-152): folded, a tmux
+  "Esc, Enter" would SUBMIT them (the ✕ confirm defaults to Yes); read
+  as Esc, a deliberate Alt+Enter would cancel. CSI-u Alt+Enter passes.
   A **click on a line of code** outside the
   unpinned list or live prompt closes it and lands the caret there
   (`settleAt` / `findAllLive.clickAway` via `promptModal.onClickAway`,

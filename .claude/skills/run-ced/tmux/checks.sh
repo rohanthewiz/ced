@@ -87,6 +87,18 @@ check "N-094 prompt alt+x does not arm the plugin leader" lacks 'Plugin' \
 check "N-095 find bar alt+Enter through tmux stays on the hit" has 'fmt.ZPrintln' \
   "$OPEN;{esc}f;400@Println;600@{esc}{enter};900@Z;500@SNAP;400@{esc}u;$QUIT"
 
+# N-152 · inside a DIALOG the same ESC CR is dropped unread: it is either a
+# deliberate Alt+Enter or a fast "Esc, Enter", which point opposite ways.
+# The Go to line prompt (Esc j) used to type it as an "m" ("5m"); it must
+# stay up holding just "5". The ✕ quit confirm opens on YES, so a fold to
+# Enter would have quit — it must still be asking.
+check "N-152 prompt alt+Enter through tmux types nothing" lacks '5m' \
+  "$OPEN;{esc}j;500@5;400@{esc}{enter};900@SNAP;$QUIT"
+check "N-152 prompt alt+Enter through tmux leaves the prompt up" has 'Go to line' \
+  "$OPEN;{esc}j;500@5;400@{esc}{enter};900@SNAP;$QUIT"
+check "N-152 quit confirm alt+Enter through tmux does not quit" has 'Close the editor' \
+  "$OPEN;{esc}[<0{semi}32{semi}1M;60@{esc}[<0{semi}32{semi}1m;900@{esc}{enter};900@SNAP;$QUIT"
+
 # N-070 · a real click on ✕ through tmux's mouse forwarding opens the
 # quit confirm; a click on ≡ beside it opens the menu.
 check "N-070 click on the quit button asks first" has 'Close the editor' \

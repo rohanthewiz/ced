@@ -82,7 +82,12 @@ The goals, in order:
   whose it is, even in a rebase — and a Conflicts panel shows the
   operation, its progress, and Continue / Skip / Abort.
   See [Cherry-picking and merge conflicts](#cherry-picking-and-merge-conflicts).
-- **Syntax highlighting** for dozens of languages via Chroma.
+- **Syntax highlighting** for dozens of languages via Chroma. Files over
+  32KB are coloured in the background, so typing never waits on the
+  lexer, and edits keep their colours while it catches up. Files up to
+  2MB are highlighted; a bigger one opens as plain text, and the status
+  bar says `no syntax (large file)` so you know the plain text is on
+  purpose.
 - **Code intelligence from the language servers you already have** —
   diagnostics, go to definition, references, rename, code actions,
   completions, inlay hints and more, for Go, TypeScript/JavaScript, Rust,
@@ -104,6 +109,8 @@ The goals, in order:
 - **External change detection** — if a file on disk changes underneath
   an open clean buffer, the editor reloads it; if your buffer is dirty,
   you get a heads-up; if the file is deleted, the tab is flagged once.
+  If a deleted file comes back (you switch to another branch and back)
+  and you haven't typed in its tab, the tab reloads without asking.
 - **Toggleable, draggable sidebar** — show/hide the file tree from the
   menu or its own `✕`, drag the splitter to resize it, or move it to
   another edge entirely.
@@ -161,6 +168,16 @@ The goals, in order:
   Undo history survives all of it.
   Toggle it in `≡`; change the pause with `"autosavedelay": "10s"` in
   `~/.config/ced/config.json`.
+- **Saving leaves the file as it was, apart from your edits** — line
+  endings (CRLF stays CRLF), a BOM, permissions including setgid, owner
+  and group, and extended attributes (Linux ACLs too) all carry over.
+  The new text is written to a temporary file in the same folder and
+  renamed over the old one, so a full disk or a crash during the write
+  leaves the original intact. Two cases are written in place instead,
+  because a rename would break them: hard-linked files, and files whose
+  owner, group or attributes a new file can't take. A file without
+  write permission for its owner is never saved over. ced reports it
+  as read-only, and auto-save skips it without a message.
 - **Crashes and killed panes don't lose your edits** — if ced crashes,
   gets `SIGTERM`, or loses its terminal (a killed tmux pane, a dropped
   SSH session), it hands the terminal back in a usable state and writes
@@ -269,6 +286,10 @@ ced app/main.go  # opens a file; the project root is its git repository
                  #   (its parent dir outside one; --root <dir> to choose)
 ced new-file.go  # creates the file on first save (vim-style)
 ced --last       # reopen the most recently edited folder
+ced --remote app/main.go  # open it in the ced already running on its project, then exit
+                          #   (starts a normal editor when none is running)
+ced --wait app/main.go    # the same, but block until that editor is done with the file;
+                          #   use it as $EDITOR: git config --global core.editor "ced --wait"
 ced fav plans    # open the project and reveal a named location (see below)
 ced --version    # print version and exit
 ced --help       # print short usage
@@ -884,7 +905,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 
 | Row | Key | What it does |
 | --- | --- | --- |
-| `Undo` | `esc u` | Undo. |
+| `Undo` | `esc u` | Undo. Each tab keeps its last 500 steps (up to 32MB); the first time a tab starts dropping its oldest ones, the status bar says so. |
 | `Redo` | `esc r` | Redo. |
 | `Copy selection` | `cmd+c` | Copy the selection (OSC 52, so it reaches your laptop's clipboard over ssh). |
 | `Cut selection` | | Copy the selection, then delete it. |
@@ -1002,7 +1023,7 @@ Needs a language server for the file — see
 | `Next change` | `esc h` | Jump to the next changed block in this file. |
 | `Previous change` | `esc H` | Jump to the previous one. |
 | `Show change at caret…` | | The change view: the block's diff, the original, and **Revert change**. |
-| `Show blame` / `Hide blame` | `esc A` | The blame column. On a very long file (over 5,000 lines) the screens around you come first and the rest fills in — lines still waiting show `…`. |
+| `Show blame` / `Hide blame` | `esc A` | The blame column. When git takes a while (a long file, or a short one with deep history), the lines on screen are answered first and the rest fills in. Lines still waiting show `…`, and scrolling to them asks for them next. |
 | `Blame this line…` | | The commit that last touched the caret's line. |
 | `Show file's uncommitted changes` | | The git panel, on this file's diff. |
 | `Show file's git history` | | The git log, filtered to this file. |
@@ -1123,7 +1144,7 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 | `Find all in folder…` / `Find in project…` | folders, the project | Search the text of every file under this folder (the project, on its root row). |
 | `Find files in folder…` / `Find file in project…` | folders, the project | The file finder, limited to this folder. |
 | `Rename` | not the project | Rename the file or folder. |
-| `Delete` | not the project | Delete it (asks first). |
+| `Delete` | not the project | Delete it (asks first, naming any open tab with unsaved edits that the delete would close). |
 | `Git restore…` | a file in a git repository | Throw away its uncommitted changes, back to `HEAD` (asks first, and says how much is lost). |
 | `Copy` | not the project | Put it on ced's file clipboard for **Paste**. |
 | `Copy to…` | everywhere | Copy it into a folder you type, anywhere on disk. |
@@ -2693,6 +2714,12 @@ your files, and **you approve each request**.
 - **Writes land on disk**, then the tree refreshes: a clean tab reloads
   itself, a dirty tab warns you. Each write leaves a `✎ wrote <path>`
   receipt in the transcript.
+- **A write keeps the file's format.** It is saved the way ced saves
+  the file itself, with the same line endings, BOM and
+  [encoding](#files-that-arent-utf-8). If the agent's text has a
+  character a Windows-1252 file can't hold, the write is refused and
+  the agent is told why. The file is never converted to UTF-8 behind
+  your back.
 - **Everything is confined to the project root.** A path outside it gets
   an error the agent can read, not silence.
 
@@ -3100,7 +3127,8 @@ ced doesn't know is kept untouched when a ≡ row rewrites the file.
 Other files beside it each hold one thing ced can't know for you:
 `mcp.json` ([MCP servers](#8-mcp-servers-more-tools-for-your-agent)),
 `favorites.json` ([favorites](#favorite-locations)), `state.json`
-(recent folders, per-project tabs and layout), `themes/`, `skills/`,
+(recent folders, per-project tabs and layout), `dictionary.txt` (your
+words for [struct-tag spelling](#spelling-in-struct-tags)), `themes/`, `skills/`,
 `plugins/`, `chats/`, `recover/` (unsaved edits rescued when ced crashed
 or was killed, one folder per rescue),
 `actions.json` ([custom actions](#custom-actions-open-remote-files-on-your-laptop))
@@ -3110,23 +3138,38 @@ and `rc.grsh` (sourced by the terminal panel).
 
 ```
 .
-├── main.go                   # Entry point — parses optional rootDir arg
+├── main.go                   # Command line (urfave/cli): folder / file / --last / --remote / ced fav
 ├── internal/
-│   ├── app/                  # Event loop, layout, menu modal, splitter
-│   ├── editor/               # Buffer, tab, cursor, syntax highlighting
-│   ├── filetree/             # Lazy directory tree with identity-preserving refresh
-│   ├── lsp/                  # JSON-RPC client (gopls, Copilot sidecar, ACP chat, MCP)
+│   ├── app/                  # Event loop, layout, menus, modals, panels, every user-facing verb
+│   ├── editor/               # Buffer, tab, undo, file IO + safe saves, syntax, find/replace, soft wrap
+│   ├── diff/                 # Patience line differ + word-level diff for side-by-side views
+│   ├── search/               # Find in project over the file index
+│   ├── finder/               # Project file index + fuzzy matcher
+│   ├── filetree/             # Lazy directory tree with identity-preserving refresh + type-to-find
+│   ├── format/               # Formatters, trust store, JSON/SQL/CSV checks, in-process JSON + SQL formatters
+│   ├── spell/                # Struct-tag spell check (dictionary from github.com/rohanthewiz/spell)
+│   ├── lsp/                  # JSON-RPC client (language servers, Copilot sidecar, ACP chat, MCP)
 │   ├── mcp/                  # MCP inventory (mcp.json) + stdio client
 │   ├── skills/               # SKILL.md inventory (~/.claude/skills et al)
+│   ├── plugins/              # Plugin manifests + compiler-output parser
+│   ├── chatstore/            # Saved chat conversations, one JSON file each
 │   ├── gonotes/              # GoNotes REST client (send a selection as a note)
-│   ├── clipboard/            # OSC 52 clipboard with tmux passthrough
 │   ├── customactions/        # Loader for ~/.config/ced/actions.json
-│   ├── format/               # Format-on-save config + trust store
-│   ├── finder/               # Project file index + fuzzy matcher
-│   ├── theme/                # Named themes: palette derivation + registry
+│   ├── session/              # state.json: recent folders, per-project tabs and layout
+│   ├── history/              # .ced/history.bytdb: recent files and locations, bookmarks, search history
+│   ├── favorites/            # favorites.json: named locations for `ced fav`
+│   ├── remote/               # `ced --remote` / `--wait`: hand a file to a running ced
+│   ├── userconfig/           # config.json, read key by key
+│   ├── theme/                # Named themes: palette derivation, contrast, registry
+│   ├── cats/                 # cats host detection, control socket, event stream, hooks
+│   ├── crash/                # Panic guard for goroutines + rescue of unsaved buffers
+│   ├── child/                # Detached child processes (git, formatters, plugins)
+│   ├── clipboard/            # OSC 52, plus `tmux load-buffer` inside tmux
+│   ├── icons/                # Nerd Font detection + glyphs
 │   ├── readme/               # Reads this README's tables so tests can pin it to the code
 │   └── version/              # Single-line version constant
-├── .github/workflows/        # Test workflow (test.yml)
+├── cats-plugin.toml          # How the cats plugin host builds and runs ced
+├── .github/workflows/        # Test workflow (test.yml; not enabled on this repository)
 └── Makefile
 ```
 
@@ -3135,21 +3178,31 @@ and `rc.grsh` (sourced by the terminal panel).
 ```sh
 make run          # build and run against the current directory
 make build        # build to ./bin/ced
-make build-linux  # cross-compile a linux/amd64 binary
-make test         # full suite with -race (same as CI)
+make alt          # build, then install to ~/bin as `ce` (beside the cats plugin's ced)
+make build-linux  # cross-compile a static linux/amd64 binary
+make test         # full suite with -race
 make test-short   # quick iteration loop (-short, no race)
 make coverage     # writes coverage.out + a browsable coverage.html
 make tidy         # go mod tidy
 make clean        # rm -rf bin + coverage artifacts
 ```
 
-Every push and PR runs `go test ./...` on Linux + macOS via
-[`.github/workflows/test.yml`](.github/workflows/test.yml). New code
-needs a corresponding `_test.go` — see CLAUDE.md for the bar.
+Run the tests locally before you push. There is a GitHub Actions
+workflow ([`.github/workflows/test.yml`](.github/workflows/test.yml),
+`go test -race ./...` on Linux and macOS), but Actions aren't enabled on
+this repository, so nothing runs on push. New code needs a corresponding
+`_test.go` — see CLAUDE.md for the bar. Behaviour that belongs to tmux
+(Esc arriving as Alt, mouse forwarding, clipboard passthrough) is
+checked inside tmux in a Linux container by
+`.claude/skills/run-ced/tmux/checks.sh`.
 
 This README is pinned to the code by tests, so a feature can't land
-without its row: the hotkey tables (`leader_test.go`), the
-[≡ menu reference](#the--menu-row-by-row) (`app_test.go`), the
+without its row: the [hotkey tables](#hotkeys) (`leader_test.go`), the
+[Command-key accelerators](#command-key-accelerators) (`metakeys_test.go`),
+the [Alt chords inside dialogs](#alt-chords-inside-dialogs)
+(`altchords_test.go`), the [≡ menu reference](#the--menu-row-by-row)
+(`app_test.go`), the [right-click menus](#right-click-menus)
+(`modals_test.go`, `tabcontext_test.go`, `contextmenu_test.go`), the
 [tool-window table](#tool-windows) (`toolwindow_test.go`) and the
 [config.json table](#configuration-configjson) (`userconfig_test.go`).
 Each fails both ways — a row missing, or a row naming something gone.

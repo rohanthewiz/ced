@@ -515,7 +515,10 @@ and `raised`.
   ever run on the macOS dev machine. Enable Actions, push, and read
   the first run: a Linux-only failure is raised as a new Open item.
   For scale, the suite takes 2m40s locally WITHOUT -race, 153s of it
-  in `internal/app`.
+  in `internal/app`. README's Development section (and the Project
+  layout's `.github/workflows/` line) now says Actions isn't enabled and
+  nothing runs on push (`2026-1201-1041-readme-update`). Reword both
+  once the first run is green.
 
 - **N-141** · raised `2026-1110-1909-n127-git-status-off-loop` · value low
   **Focus pacing in a real cats and tmux.** The tick slows to 30s after

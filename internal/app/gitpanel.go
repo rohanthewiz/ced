@@ -192,6 +192,11 @@ type gitPanelState struct {
 	diffWS bool
 	// pane is diffview.go's layout cache and change cursor.
 	pane diffPane
+	// revealLine, when non-zero, is 1 + the buffer line the next diff to
+	// arrive should be scrolled to: set when in-place editing ends
+	// (diffeditgit.go), so the review comes back on the hunk the caret
+	// was in rather than at the top. Consumed by handleGitPanelDiff.
+	revealLine int
 }
 
 // gitPanelDiffEvent carries one file's freshly-fetched diff text from
@@ -293,10 +298,18 @@ func (a *App) setGitPanelFiles(files []gitPanelFile) {
 		// that's no longer listed. The survey ends with it: there is
 		// nothing left to walk, and a walk flag outliving its list
 		// would leave the keyboard captured by an empty panel.
-		a.gitPanel.diffPath = ""
-		a.gitPanel.diffLines = nil
-		a.gitPanel.diffSide = sideNone
-		a.gitPanel.diffScroll = 0
+		//
+		// A pane being EDITED keeps its text: the list empties the moment
+		// the edit reverts the file to HEAD and auto-save lands it, and
+		// throwing the user out mid-keystroke for that would punish the
+		// very edit that produced it. Editing ends by its own rules
+		// (diffedit.go), and git's diff is asked for then.
+		if !a.diffEditOn(diffSurfGit) {
+			a.gitPanel.diffPath = ""
+			a.gitPanel.diffLines = nil
+			a.gitPanel.diffSide = sideNone
+			a.gitPanel.diffScroll = 0
+		}
 		a.stopGitPanelWalk()
 	}
 }
@@ -568,6 +581,12 @@ func (a *App) handleGitPanelDiff(e *gitPanelDiffEvent) {
 	if e.ws != a.diffIgnoreWS {
 		return
 	}
+	// While the pane is being edited it shows ced's own live diff of the
+	// BUFFER; git's answer describes the disk and would end the session.
+	// Leaving asks git again (gitPanelLeaveEdit).
+	if a.diffEditOn(diffSurfGit) {
+		return
+	}
 	if a.gitPanel.diffPath != e.path {
 		a.gitPanel.diffScroll = 0
 	}
@@ -575,6 +594,16 @@ func (a *App) handleGitPanelDiff(e *gitPanelDiffEvent) {
 	a.gitPanel.diffLines = e.lines
 	a.gitPanel.diffSide = e.side
 	a.gitPanel.diffWS = e.ws
+	// Back from editing: land on the hunk the caret was in.
+	if a.gitPanel.revealLine > 0 {
+		k := a.gitPanel.revealLine - 1
+		a.gitPanel.revealLine = 0
+		a.gitPanelDiffRows()
+		if r := diffRowNearNewLine(&a.gitPanel.pane, e.lines, k); r >= 0 {
+			_, _, _, ph := a.gitPanelRect()
+			a.gitPanel.diffScroll = r - (ph-1)/2
+		}
+	}
 	a.gitPanelClampScrolls()
 }
 
@@ -780,7 +809,7 @@ func (a *App) gitPanelToolbar() []diffToolBtn {
 	if review := a.gitPanelReviewRect(); review.w > 0 {
 		minX = review.x + review.w + 1
 	}
-	return diffToolbar(minX, a.gitPanelCloseRect().x-1, actions.y)
+	return diffToolbarEdit(minX, a.gitPanelCloseRect().x-1, actions.y, a.diffEditOn(diffSurfGit))
 }
 
 // gitPanelEnsureSelectedVisible snaps the list scroll so the selected
@@ -843,9 +872,29 @@ func (a *App) gitPanelPress(x, y int) (dragMode string) {
 		a.dragSplitOffset = x - a.gitPanelDividerX()
 		return "gitlistdiv"
 	}
+	// The diff pane being edited belongs to the edit session: caret,
+	// selection drag, per-change chips (diffedit.go). The file list
+	// beside it keeps its own clicks.
+	if a.diffEditOn(diffSurfGit) && y > py && x > a.gitPanelDividerX() {
+		return a.diffEditPress(x, y)
+	}
 	// A hunk chip's press is the chip's alone: asked BEFORE the click
 	// runs it (a verb may replace the diff), and it starts no selection.
 	onChip := a.gitPanelHunkChipHit(x, y)
+	// A press on the new side's text starts editing the file right there
+	// (diffeditgit.go) — after the chips, which sit on "@@" rows and so
+	// never on text this would claim. The click is recorded so a quick
+	// second one selects the word once the session is up.
+	if !onChip && y > py && x > a.gitPanelDividerX() && a.gitEditable() {
+		if at, ok := a.gitEditTargetAt(x, y); ok {
+			a.gitEditStart(at, y-py-1)
+			a.lastClick = clickRecord{x: x, y: y, when: time.Now()}
+			if a.diffEditOn(diffSurfGit) {
+				return diffEditDragMode
+			}
+			return ""
+		}
+	}
 	a.gitPanelClick(x, y)
 	// A press on the diff text also arms a drag-select (N-087), after
 	// the click so the double-click jump keeps working — the git log's
@@ -1176,6 +1225,8 @@ func (a *App) drawGitPanelDiff() {
 	for row := 0; row < d.n; row++ {
 		a.drawGitPanelHunkChips(a.gitPanel.diffScroll + row)
 	}
+	// Editing adds the tab's selection and the per-change chips.
+	a.drawDiffEditOverlay(diffSurfGit)
 }
 
 // gitPanelDiffPaint is the diff pane's paint geometry — the ONE source
@@ -1186,11 +1237,11 @@ func (a *App) gitPanelDiffPaint() diffPaint {
 	px, py, pw, ph := a.gitPanelRect()
 	listW := a.gitPanelListW(pw)
 	th := a.theme
-	return diffPaint{
+	return a.diffEditNarrow(diffSurfGit, diffPaint{
 		x: px + listW + 2, y: py + 1, w: pw - listW - 3, n: ph - 1, scroll: a.gitPanel.diffScroll,
 		style: func(line string) tcell.Style { return gitPanelDiffStyle(line, th) },
 		bg:    th.BG,
-	}
+	})
 }
 
 // drawGitPanelListRow paints one file-list row: status code + relative

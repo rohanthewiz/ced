@@ -239,6 +239,11 @@ func (a *App) gitPanelSelect(idx int) {
 		return
 	}
 	a.gitPanel.selected = idx
+	// Selecting another file ends an edit of this one (diffeditgit.go):
+	// the pane is about to show the other file's diff.
+	if s := a.diffEdit.s; s != nil && s.surf == diffSurfGit && s.tab.Path != a.gitPanel.files[idx].Path {
+		a.diffEditEnd(true)
+	}
 	a.gitPanel.diffScroll = 0
 	a.gitPanelEnsureSelectedVisible()
 	a.requestGitPanelDiff(a.gitPanel.files[idx])

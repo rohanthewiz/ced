@@ -235,6 +235,16 @@ func combinedChange(ln string) bool {
 // diffLayout builds the display rows for lines. Unified is one full row
 // per line; split pairs each hunk's runs of removed and added lines.
 func diffLayout(lines []string, split bool) []diffRow {
+	rows, _ := diffLayoutKinds(lines, split)
+	return rows
+}
+
+// diffLayoutKinds is diffLayout that also hands back the per-line
+// classification it computed on the way. The pane cache keeps the kinds
+// (diffPane.kinds) because the painter needs to tell a hunk BODY row from
+// a header when it scrolls text sideways (diffPaint.hscroll), and
+// classifying the document a second time per frame would be waste.
+func diffLayoutKinds(lines []string, split bool) ([]diffRow, []diffLineKind) {
 	kinds, oldNos, newNos, combined := classifyDiffLines(lines)
 	rows := make([]diffRow, 0, len(lines))
 	if !split {
@@ -246,7 +256,7 @@ func diffLayout(lines []string, split bool) []diffRow {
 			}
 			rows = append(rows, diffRow{full: true, left: i, right: i, change: ch})
 		}
-		return rows
+		return rows, kinds
 	}
 
 	// Pending run: the removed lines seen since the last context line,
@@ -290,7 +300,15 @@ func diffLayout(lines []string, split bool) []diffRow {
 		}
 	}
 	flush()
-	return rows
+	return rows, kinds
+}
+
+// diffKindIsBody reports whether a classified line is hunk body text —
+// context, a removal or an addition — the rows that carry CODE and so
+// the only ones a sideways scroll moves (headers stay put, the way an
+// editor's tab bar does not scroll with its text).
+func diffKindIsBody(k diffLineKind) bool {
+	return k == diffLineContext || k == diffLineDel || k == diffLineAdd
 }
 
 // diffChangeStarts lists the display rows where a change begins: a
@@ -331,6 +349,9 @@ type diffPane struct {
 	rows   []diffRow
 	starts []int
 	numW   int
+	// kinds is the per-UNIFIED-line classification the layout was built
+	// from (diffLayoutKinds), indexed like lines.
+	kinds []diffLineKind
 	// cur is the index into starts of the change the stepper last landed
 	// on; -1 for none.
 	cur int
@@ -369,7 +390,7 @@ func (p *diffPane) layout(lines []string, split bool) []diffRow {
 		return p.rows
 	}
 	p.key, p.split, p.built = lines, split, true
-	p.rows = diffLayout(lines, split)
+	p.rows, p.kinds = diffLayoutKinds(lines, split)
 	p.starts = diffChangeStarts(p.rows)
 	p.numW = diffNumWidth(p.rows)
 	p.cur = -1
@@ -494,6 +515,12 @@ func (p *diffPane) rowOfLine(i int) int {
 		}
 	}
 	return -1
+}
+
+// isBody reports whether unified line i is hunk body text under the
+// cached layout (diffKindIsBody); false outside it.
+func (p *diffPane) isBody(i int) bool {
+	return i >= 0 && i < len(p.kinds) && diffKindIsBody(p.kinds[i])
 }
 
 // lineAt is the unified line behind display row k (new side first), or
@@ -798,12 +825,20 @@ const (
 	diffToolNext
 	diffToolSplit
 	diffToolWS
+	// diffToolEdit is the live-edit toggle (diffedit.go). Only the two
+	// surfaces whose new side is a working file carry it — the compare
+	// panel and the git panel; a commit in the git log has nothing to edit.
+	diffToolEdit
 )
 
-// diffToolBtn is one laid-out toolbar button.
+// diffToolBtn is one laid-out toolbar button. on is the edit toggle's
+// lit state, captured when the surface lays its toolbar out: unlike split
+// and ws, which are app-wide and read at paint time, "editing" belongs to
+// one surface, and only the surface knows which one it is.
 type diffToolBtn struct {
 	kind diffToolKind
 	rect btnRect
+	on   bool
 }
 
 // diffToolLabel is a button's text, which is also its click width (the
@@ -817,6 +852,8 @@ func diffToolLabel(k diffToolKind) string {
 		return " ▼ "
 	case diffToolSplit:
 		return " split "
+	case diffToolEdit:
+		return " edit "
 	}
 	return " ws "
 }
@@ -827,11 +864,32 @@ func diffToolLabel(k diffToolKind) string {
 // a pair: the ≡ View rows still reach whatever was shed, and a control
 // half-drawn over a title is worse than one that isn't there.
 func diffToolbar(minX, right, y int) []diffToolBtn {
-	sets := [][]diffToolKind{
+	return diffToolbarSets(minX, right, y, [][]diffToolKind{
 		{diffToolPrev, diffToolNext, diffToolSplit, diffToolWS},
 		{diffToolPrev, diffToolNext, diffToolSplit},
 		{diffToolPrev, diffToolNext},
-	}
+	}, false)
+}
+
+// diffToolbarEdit is diffToolbar for a surface that can be edited in
+// place (diffedit.go): the same buttons with " edit " leading them, lit
+// while editing is on. It is shed AFTER the two toggles and BEFORE the
+// stepper pair — the toggles are the ≡ View rows' business on a narrow
+// header, but editing is the one verb a click on the text also reaches,
+// so it can go before the steppers do.
+func diffToolbarEdit(minX, right, y int, editing bool) []diffToolBtn {
+	return diffToolbarSets(minX, right, y, [][]diffToolKind{
+		{diffToolEdit, diffToolPrev, diffToolNext, diffToolSplit, diffToolWS},
+		{diffToolEdit, diffToolPrev, diffToolNext, diffToolSplit},
+		{diffToolEdit, diffToolPrev, diffToolNext},
+		{diffToolPrev, diffToolNext},
+	}, editing)
+}
+
+// diffToolbarSets lays out the first of sets (widest first) that fits
+// between minX and right, right-aligned. on is stamped onto the edit
+// button, the only one whose state the layout has to carry.
+func diffToolbarSets(minX, right, y int, sets [][]diffToolKind, on bool) []diffToolBtn {
 	for _, set := range sets {
 		w := len(set) - 1 // one-cell gaps
 		for _, k := range set {
@@ -844,7 +902,7 @@ func diffToolbar(minX, right, y int) []diffToolBtn {
 		btns := make([]diffToolBtn, 0, len(set))
 		for _, k := range set {
 			lw := runeLen(diffToolLabel(k))
-			btns = append(btns, diffToolBtn{kind: k, rect: btnRect{x: x, y: y, w: lw}})
+			btns = append(btns, diffToolBtn{kind: k, rect: btnRect{x: x, y: y, w: lw}, on: on && k == diffToolEdit})
 			x += lw + 1
 		}
 		return btns
@@ -879,6 +937,10 @@ func (a *App) drawDiffToolbar(btns []diffToolBtn) {
 			if !a.diffIgnoreWS {
 				st = off
 			}
+		case diffToolEdit:
+			if !b.on {
+				st = off
+			}
 		}
 		drawAt(a.screen, b.rect.x, b.rect.y, diffToolLabel(b.kind), st)
 	}
@@ -901,6 +963,8 @@ func (a *App) diffToolbarPress(s diffSurface, btns []diffToolBtn, x, y int) bool
 			a.setDiffSplit(!a.diffSplit)
 		case diffToolWS:
 			a.setDiffIgnoreWS(!a.diffIgnoreWS)
+		case diffToolEdit:
+			a.diffEditToggle(s)
 		}
 		return true
 	}
@@ -929,6 +993,12 @@ func (a *App) diffToolbarTips(btns []diffToolBtn) []buttonTip {
 			} else {
 				text = []string{"Click to ignore whitespace changes"}
 			}
+		case diffToolEdit:
+			if b.on {
+				text = []string{"Editing the file — click to go back to the hunks"}
+			} else {
+				text = []string{"Edit the file here, the whole file shown", "(a click on its text does it too)"}
+			}
 		}
 		tips = append(tips, buttonTip{rect: b.rect, text: text})
 	}
@@ -947,6 +1017,13 @@ type diffPaint struct {
 	scroll     int
 	style      func(line string) tcell.Style
 	bg         tcell.Color
+	// hscroll is how many display cells of every hunk BODY row's text are
+	// scrolled off to the left. Zero on a review pane, which clips long
+	// lines with … instead; only a pane being edited (diffedit.go) sets
+	// it, because a caret must be able to reach the end of any line.
+	// Headers never move: the prefix column and the @@ / file rows stay
+	// put, like an editor's gutter.
+	hscroll int
 }
 
 // drawDiffRows paints the visible rows of a pane. Full rows go through
@@ -977,17 +1054,51 @@ func (a *App) drawDiffRows(lines []string, p *diffPane, rows []diffRow, d diffPa
 			} else {
 				line = diffDisplayLine(line)
 			}
+			if d.hscroll > 0 && p.isBody(r.left) {
+				line = diffShiftBody(line, d.hscroll)
+			}
 			drawAt(a.screen, d.x, ry, clipRunes(line, d.w), st)
 			continue
 		}
 		lw := (d.w - 1) / 2
 		emL, emR := p.emphasisAt(lines, i, a.diffIgnoreWS)
-		a.drawDiffSide(lines, r.left, r.oldNo, p.numW, d.x, ry, lw, d.bg, emL)
+		a.drawDiffSide(lines, r.left, r.oldNo, p.numW, d.x, ry, lw, d.bg, emL, d.hscroll)
 		a.screen.SetContent(d.x+lw, ry, '│', nil,
 			tcell.StyleDefault.Background(d.bg).Foreground(a.theme.Subtle))
-		a.drawDiffSide(lines, r.right, r.newNo, p.numW, d.x+lw+1, ry, d.w-lw-1, d.bg, emR)
+		a.drawDiffSide(lines, r.right, r.newNo, p.numW, d.x+lw+1, ry, d.w-lw-1, d.bg, emR, d.hscroll)
 	}
 	a.paintDiffSelection(lines, p, rows, d)
+}
+
+// diffShiftBody drops n display cells of a body line's text, keeping its
+// one-cell +/-/space prefix where it was: the horizontal scroll of a
+// unified row. A line shorter than the scroll keeps only its prefix, so
+// the colour of the row still says what kind of line it is.
+func diffShiftBody(line string, n int) string {
+	if n <= 0 || line == "" {
+		return line
+	}
+	rs := []rune(line)
+	if n >= len(rs)-1 {
+		return string(rs[:1])
+	}
+	return string(rs[:1]) + string(rs[1+n:])
+}
+
+// diffShiftSpans moves display-rune spans n cells left, dropping what
+// falls off the start — the emphasis of a split side under hscroll.
+func diffShiftSpans(spans []diff.Span, n int) []diff.Span {
+	if n <= 0 || len(spans) == 0 {
+		return spans
+	}
+	out := make([]diff.Span, 0, len(spans))
+	for _, sp := range spans {
+		if sp.To <= n {
+			continue
+		}
+		out = append(out, diff.Span{From: max(sp.From-n, 0), To: sp.To - n})
+	}
+	return out
 }
 
 // drawDiffSide paints one half of a paired row: the line number in a
@@ -995,8 +1106,10 @@ func (a *App) drawDiffRows(lines []string, p *diffPane, rows []diffRow, d diffPa
 // that prefix. A blank side is filled with the sidebar tone so "no line
 // here" reads as a hole rather than as an empty line of the file. The
 // runes inside emph (display offsets, from emphasisAt) are painted with
-// diffEmphasisStyle — the changed words of a paired row.
-func (a *App) drawDiffSide(lines []string, idx, no, numW, x, y, w int, bg tcell.Color, emph []diff.Span) {
+// diffEmphasisStyle — the changed words of a paired row. hscroll cells
+// of the text are scrolled off to the left (diffPaint.hscroll); the
+// line-number gutter never scrolls.
+func (a *App) drawDiffSide(lines []string, idx, no, numW, x, y, w int, bg tcell.Color, emph []diff.Span, hscroll int) {
 	if w <= 0 {
 		return
 	}
@@ -1015,6 +1128,14 @@ func (a *App) drawDiffSide(lines []string, idx, no, numW, x, y, w int, bg tcell.
 			fg = th.GitAdded
 		}
 		line = line[1:] // the prefix is one ASCII byte
+	}
+	if hscroll > 0 {
+		if rs := []rune(line); hscroll < len(rs) {
+			line = string(rs[hscroll:])
+		} else {
+			line = ""
+		}
+		emph = diffShiftSpans(emph, hscroll)
 	}
 	text := tcell.StyleDefault.Background(bg).Foreground(fg)
 	// The gutter only when there's room for it AND a readable stub of

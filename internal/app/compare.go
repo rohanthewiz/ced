@@ -370,6 +370,12 @@ func (a *App) compareRediff() {
 	if a.compare.awaitPaste || (a.compare.sideOld == nil && a.compare.sideNew == nil) {
 		return
 	}
+	// While the pane is being edited its listing is the edit session's
+	// (diffedit.go), which notices the switch itself and re-diffs the
+	// whole file; installing hunks here would end the session.
+	if a.diffEditOn(diffSurfCompare) {
+		return
+	}
 	a.compareInstall(a.compare.sideOld, a.compare.sideNew)
 	a.compareClampScroll()
 }
@@ -387,7 +393,13 @@ func (a *App) compareIdenticalText() string {
 // the tab's display name for an untitled buffer, marked when it carries
 // unsaved edits — which is the difference the diff is often about.
 func (a *App) compareNewLabel() string {
-	tab := a.activeTabPtr()
+	return a.compareLabelFor(a.activeTabPtr())
+}
+
+// compareLabelFor is compareNewLabel for a given tab — leaving an edit
+// relabels the tab that WAS edited, which need not be the active one by
+// then (the session may have ended because the user switched tabs).
+func (a *App) compareLabelFor(tab *editor.Tab) string {
 	if tab == nil {
 		return "(nothing)"
 	}
@@ -664,11 +676,33 @@ func (a *App) comparePanelPress(x, y int) (dragMode string) {
 		return "comparepanel"
 	}
 	row := a.compare.scroll + (y - py - 1)
+	// A pane being edited is the edit session's: caret, selection drag,
+	// per-change chips (diffedit.go).
+	if a.diffEditOn(diffSurfCompare) {
+		return a.diffEditPress(x, y)
+	}
 	// A revert chip claims its press before the double-click record
 	// sees it, so a verb click never doubles as half a jump.
 	if chip, ok := a.compareRevertChipAt(row); ok && chip.contains(x, y) {
 		a.compareRevertHunk(a.compare.pane.lineAt(row))
 		return ""
+	}
+	// A press on the NEW side's text of an editable comparison puts the
+	// caret there and starts editing — IntelliJ's diff, where the right
+	// side is simply an editor. The clicked line stays on the row it was
+	// clicked on while the pane re-lays to the whole file, and the click
+	// is recorded so a quick second one selects the word. The old side
+	// and the headers keep their review gestures below.
+	if a.compareEditBlocked() == "" {
+		rows := a.compareRows()
+		if at, ok := diffEditTargetAt(a.compare.lines, &a.compare.pane, rows, a.comparePaint(), row, x); ok {
+			a.compareEditStart(at, y-py-1)
+			a.lastClick = clickRecord{x: x, y: y, when: time.Now()}
+			if a.diffEditOn(diffSurfCompare) {
+				return diffEditDragMode
+			}
+			return ""
+		}
 	}
 	// Body: single clicks are inert, a double-click jumps — the same
 	// gesture (and the same lastClick record) as the git panel's diff.
@@ -698,6 +732,10 @@ func (a *App) comparePanelPress(x, y int) (dragMode string) {
 // to read it from again. A conflict compare re-reads its BLOCK — both
 // sides are buffer text, and either may have been edited since.
 func (a *App) compareRefresh() {
+	if a.diffEditOn(diffSurfCompare) {
+		a.compareEditRefresh()
+		return
+	}
 	switch {
 	case a.compare.conflict != nil:
 		a.compareConflictRefresh()
@@ -803,20 +841,24 @@ func (a *App) drawComparePanel() {
 			drawAt(a.screen, chip.x, chip.y, gitHunkChipLabel(hunkRevert), a.compareRevertChipStyle())
 		}
 	}
+	// Editing adds the tab's selection and the per-change chips.
+	a.drawDiffEditOverlay(diffSurfCompare)
 }
 
 // comparePaint is the panel body's paint geometry — the ONE source for the
 // painter and the drag-select hit-test (diffSelSurfaces), so a drag lands
 // on the cell it was drawn in. Text starts two columns in (the gap
-// carries the ▸ change marker) and stops one short of the edge.
+// carries the ▸ change marker) and stops one short of the edge. While
+// the pane is being edited the chip lane comes off the width and the
+// body scrolls sideways (diffEditNarrow).
 func (a *App) comparePaint() diffPaint {
 	px, py, pw, ph := a.comparePanelRect()
 	th := a.theme
-	return diffPaint{
+	return a.diffEditNarrow(diffSurfCompare, diffPaint{
 		x: px + 2, y: py + 1, w: pw - 3, n: ph - 1, scroll: a.compare.scroll,
 		style: func(line string) tcell.Style { return gitPanelDiffStyle(line, th) },
 		bg:    th.BG,
-	}
+	})
 }
 
 // compareToolbar lays out the shared diff toolbar (▲ ▼ split ws) in the
@@ -824,7 +866,7 @@ func (a *App) comparePaint() diffPaint {
 // header's first cell; the title yields to it.
 func (a *App) compareToolbar() []diffToolBtn {
 	px, py, _, _ := a.comparePanelRect()
-	return diffToolbar(px+1, a.compareRefreshRect().x-1, py)
+	return diffToolbarEdit(px+1, a.compareRefreshRect().x-1, py, a.diffEditOn(diffSurfCompare))
 }
 
 // compareEmptyMessage is what the body says when there's no diff to
@@ -863,4 +905,86 @@ func (a *App) compareCancelPaste() bool {
 func (a *App) hasSavedCopy() bool {
 	t := a.activeTabPtr()
 	return t != nil && t.Path != "" && t.Buffer != nil && !t.IsImage()
+}
+
+// -----------------------------------------------------------------------------
+// Editing in place (diffedit.go)
+// -----------------------------------------------------------------------------
+
+// compareEditBlocked says why the comparison can't be edited in the pane,
+// or "" when it can. Editing needs what a revert needs — a new side that
+// is a whole OPEN buffer — plus a comparison that has actually run: an
+// armed paste is still waiting for its old side.
+func (a *App) compareEditBlocked() string {
+	switch {
+	case a.compare.awaitPaste:
+		return "Paste the text to compare first — then the file can be edited here"
+	case a.compare.conflict != nil:
+		return "Conflict sides are settled with the conflict buttons, not edited here"
+	case a.compare.newPath == "":
+		return "Nothing to edit — this comparison's new side isn't an open file"
+	case a.compareTabIndex() < 0:
+		return "Open " + a.relativePathFor(a.compare.newPath) + " to edit it here"
+	case len(a.compare.lines) == 0 && !a.compare.identical:
+		return "Nothing compared yet — use ≡ → Compare"
+	}
+	return ""
+}
+
+// compareEditStart starts editing the comparison's new side in the pane:
+// at the clicked place when at is set, else at the tab's own caret;
+// screenRow as diffEditBegin takes it. The old side is the one the
+// comparison holds (sideOld), so a paste or a saved copy is edited
+// against exactly what was compared.
+func (a *App) compareEditStart(at diffEditAt, screenRow int) {
+	if why := a.compareEditBlocked(); why != "" {
+		a.flash(why)
+		return
+	}
+	t := a.tabs[a.compareTabIndex()]
+	if t.IsMarkdownView() {
+		a.flash("Leave the markdown preview first (Esc v) — a preview has no caret")
+		return
+	}
+	label := a.compare.oldLabel + " ↔ " + a.relativePathFor(t.Path)
+	a.diffEditBegin(diffSurfCompare, t, a.compare.sideOld, label, at.pos(t), screenRow)
+}
+
+// compareEditRefresh is ⟳ while editing: the new side is already live,
+// so only the OLD side can have moved — a file-backed one is re-read (a
+// file compared with itself from its saved copy, as compareWithFile
+// does) and the listing re-diffs. A pasted old side has nothing to read
+// again; the re-diff is the whole answer.
+func (a *App) compareEditRefresh() {
+	s := a.diffEdit.s
+	if p := a.compare.oldPath; p != "" {
+		text, err := a.compareSideText(p)
+		if p == s.tab.Path {
+			text, err = readCompareFile(p)
+		}
+		if err != nil {
+			a.flash("Compare: " + err.Error())
+			return
+		}
+		lines := diff.SplitLines(text)
+		a.compare.sideOld, a.compare.oldLines, s.old = lines, lines, lines
+	}
+	s.rev = -1 // stale: the next frame re-diffs
+	a.flash("Re-read " + a.compare.oldLabel)
+}
+
+// compareLeaveEdit puts the pane back to hunks when editing ends: the
+// same comparison, diffed against the buffer as it is NOW (the review
+// pane would otherwise show the text from before the edit), scrolled to
+// the hunk the caret was in.
+func (a *App) compareLeaveEdit(t *editor.Tab) {
+	a.compare.newLabel = a.compareLabelFor(t)
+	a.compareInstall(a.compare.sideOld, diff.SplitLines(t.Buffer.String()))
+	a.compare.scroll = 0
+	a.compareRows()
+	if r := diffRowNearNewLine(&a.compare.pane, a.compare.lines, t.Cursor.Line); r >= 0 {
+		_, _, _, ph := a.comparePanelRect()
+		a.compare.scroll = r - (ph-1)/2
+	}
+	a.compareClampScroll()
 }

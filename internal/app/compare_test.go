@@ -363,3 +363,95 @@ func TestCompareRediff_LeavesAnArmedPasteAlone(t *testing.T) {
 		t.Fatalf("armed paste disturbed: lines=%d await=%v", len(a.compare.lines), a.compare.awaitPaste)
 	}
 }
+
+// TestCompareEditBlocked_SaysWhy: in-place editing needs an open file as
+// the new side and a comparison that has run; each other case is named.
+func TestCompareEditBlocked_SaysWhy(t *testing.T) {
+	a := seedDiffApp(t)
+	if why := a.compareEditBlocked(); why != "" {
+		t.Fatalf("file comparison blocked: %q", why)
+	}
+
+	a.compare.awaitPaste = true
+	if why := a.compareEditBlocked(); !strings.Contains(why, "Paste") {
+		t.Errorf("armed paste: %q", why)
+	}
+	a.compare.awaitPaste = false
+
+	a.compare.conflict = &compareConflict{}
+	if why := a.compareEditBlocked(); !strings.Contains(why, "Conflict") {
+		t.Errorf("conflict sides: %q", why)
+	}
+	a.compare.conflict = nil
+
+	a.compareTexts("left", []string{"a"}, "right", []string{"b"})
+	if why := a.compareEditBlocked(); !strings.Contains(why, "isn't an open file") {
+		t.Errorf("text snapshot: %q", why)
+	}
+
+	a = seedDiffApp(t)
+	a.closeTab(a.compareTabIndex())
+	if why := a.compareEditBlocked(); !strings.Contains(why, "Open mine.txt") {
+		t.Errorf("closed tab: %q", why)
+	}
+}
+
+// TestCompareEditRefresh_ReReadsTheOldSideAndKeepsEditing: ⟳ while
+// editing re-reads the old file and re-diffs, without leaving the edit.
+func TestCompareEditRefresh_ReReadsTheOldSideAndKeepsEditing(t *testing.T) {
+	a := seedDiffApp(t)
+	a.draw()
+	a.compareEditStart(diffEditAt{}, -1)
+	if !a.diffEditOn(diffSurfCompare) {
+		t.Fatalf("no session; flash %q", a.statusMsg)
+	}
+	other := filepath.Join(a.rootDir, "other.txt")
+	if err := os.WriteFile(other, []byte(a.activeTabPtr().Buffer.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.compareRefresh()
+	a.draw()
+	if !a.diffEditOn(diffSurfCompare) {
+		t.Fatal("⟳ ended editing")
+	}
+	if a.compare.added != 0 || a.compare.remove != 0 {
+		t.Fatalf("after re-reading an identical old side: +%d −%d\n%s",
+			a.compare.added, a.compare.remove, strings.Join(a.compare.lines, "\n"))
+	}
+}
+
+// TestCompareLeaveEdit_HunksOfTheBufferNearTheCaret: ending an edit
+// installs hunks of the buffer as it is now and scrolls them to the
+// caret's change, not the top.
+func TestCompareLeaveEdit_HunksOfTheBufferNearTheCaret(t *testing.T) {
+	var mine, other strings.Builder
+	for i := 0; i < 200; i++ {
+		mine.WriteString("line " + itoa(i) + "\n")
+		other.WriteString("line " + itoa(i) + "\n")
+	}
+	a := seedCompareApp(t, map[string]string{"mine.txt": mine.String(), "other.txt": other.String()}, "mine.txt")
+	a.compareWithFile(filepath.Join(a.rootDir, "other.txt"))
+	a.draw()
+	a.compareEditStart(diffEditAt{line: 150, set: true}, -1)
+	if !a.diffEditOn(diffSurfCompare) {
+		t.Fatalf("no session; flash %q", a.statusMsg)
+	}
+	a.handleEvent(keyEvent(tcell.KeyRune, 'Q'))
+	a.diffEditEnd(true)
+	if !strings.HasPrefix(a.compare.lines[0], "--- ") {
+		t.Fatalf("not hunks: %q", a.compare.lines[:min(3, len(a.compare.lines))])
+	}
+	r := -1
+	for i, row := range a.compareRows() {
+		if row.full && a.compare.lines[row.left] == "+Qline 150" {
+			r = i
+		}
+	}
+	_, _, _, ph := a.comparePanelRect()
+	if r < a.compare.scroll || r >= a.compare.scroll+ph-1 {
+		t.Fatalf("the edited line's row %d is off screen (scroll %d, %d rows)", r, a.compare.scroll, ph-1)
+	}
+	if a.compare.newLabel != "mine.txt (unsaved)" {
+		t.Errorf("newLabel = %q, want the buffer's state", a.compare.newLabel)
+	}
+}

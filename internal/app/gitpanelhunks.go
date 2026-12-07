@@ -240,7 +240,9 @@ type gitHunkChip struct {
 // Both the drawer and the click router call this, so the chips cannot
 // be painted somewhere they can't be clicked (the btnRect house rule).
 func (a *App) gitPanelHunkChipsAt(row int) []gitHunkChip {
-	if !a.gitPanel.open || a.gitPanel.diffWS {
+	// A pane being edited shows ced's diff of the unsaved BUFFER, whose
+	// hunks no `git apply` can address (diffeditgit.go).
+	if !a.gitPanel.open || a.gitPanel.diffWS || a.diffEditOn(diffSurfGit) {
 		return nil
 	}
 	rows := a.gitPanelDiffRows()

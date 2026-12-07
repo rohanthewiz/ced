@@ -288,7 +288,8 @@ func TestDiffToolbar_CompareDrawAndClickAgree(t *testing.T) {
 	a := seedDiffApp(t)
 	a.draw()
 	btns := a.compareToolbar()
-	if len(btns) != 4 {
+	// The compare panel's toolbar leads with " edit " (diffedit.go).
+	if len(btns) != 5 || btns[0].kind != diffToolEdit {
 		t.Fatalf("toolbar = %+v", btns)
 	}
 	for _, b := range btns {
@@ -296,7 +297,7 @@ func TestDiffToolbar_CompareDrawAndClickAgree(t *testing.T) {
 			t.Fatalf("drawn %q at %+v, want %q", got, b.rect, diffToolLabel(b.kind))
 		}
 	}
-	split := btns[2]
+	split := btns[3]
 	a.handleMouse(tcell.NewEventMouse(split.rect.x+1, split.rect.y, tcell.Button1, 0))
 	a.handleMouse(tcell.NewEventMouse(split.rect.x+1, split.rect.y, tcell.ButtonNone, 0))
 	if !a.diffSplit {
@@ -520,5 +521,118 @@ func TestDiffEmphasisStyle_VisibleOnEveryBuiltin(t *testing.T) {
 	// No RGB to tint with → reverse video, never an invisible style.
 	if _, _, attr := diffEmphasisStyle(tcell.ColorDefault, tcell.ColorRed).Decompose(); attr&tcell.AttrReverse == 0 {
 		t.Fatal("a default background got no visible emphasis")
+	}
+}
+
+// TestDiffToolbarEdit_ShedsEditBeforeTheSteppers pins the editable panes'
+// toolbar: " edit " leads, the two toggles go first on a narrow header,
+// then edit, and the stepper pair is the last to go. Only edit is lit.
+func TestDiffToolbarEdit_ShedsEditBeforeTheSteppers(t *testing.T) {
+	kinds := func(btns []diffToolBtn) []diffToolKind {
+		var out []diffToolKind
+		for _, b := range btns {
+			out = append(out, b.kind)
+		}
+		return out
+	}
+	full := diffToolbarEdit(0, 200, 0, true)
+	if want := []diffToolKind{diffToolEdit, diffToolPrev, diffToolNext, diffToolSplit, diffToolWS}; !reflect.DeepEqual(kinds(full), want) {
+		t.Fatalf("wide: %v, want %v", kinds(full), want)
+	}
+	for _, b := range full {
+		if b.on != (b.kind == diffToolEdit) {
+			t.Errorf("%v lit=%v", b.kind, b.on)
+		}
+	}
+	if b := full[len(full)-1]; b.rect.x+b.rect.w != 200 {
+		t.Errorf("not right-aligned: ends at %d", b.rect.x+b.rect.w)
+	}
+	// Width of each set: labels plus one-cell gaps.
+	width := func(set ...diffToolKind) int {
+		w := len(set) - 1
+		for _, k := range set {
+			w += runeLen(diffToolLabel(k))
+		}
+		return w
+	}
+	steps := []struct {
+		w    int
+		want []diffToolKind
+	}{
+		{width(diffToolEdit, diffToolPrev, diffToolNext, diffToolSplit), []diffToolKind{diffToolEdit, diffToolPrev, diffToolNext, diffToolSplit}},
+		{width(diffToolEdit, diffToolPrev, diffToolNext), []diffToolKind{diffToolEdit, diffToolPrev, diffToolNext}},
+		{width(diffToolPrev, diffToolNext), []diffToolKind{diffToolPrev, diffToolNext}},
+	}
+	for _, st := range steps {
+		if got := kinds(diffToolbarEdit(0, st.w, 0, false)); !reflect.DeepEqual(got, st.want) {
+			t.Errorf("width %d: %v, want %v", st.w, got, st.want)
+		}
+	}
+	if got := diffToolbarEdit(0, 2, 0, false); got != nil {
+		t.Errorf("too narrow for anything: %v", kinds(got))
+	}
+	if diffToolbarEdit(0, 200, 0, false)[0].on {
+		t.Error("edit lit while not editing")
+	}
+}
+
+// TestDiffShiftBody keeps the prefix cell and drops n cells of text; a
+// line shorter than the scroll keeps only its prefix.
+func TestDiffShiftBody(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		n    int
+		want string
+	}{
+		{"+abcdef", 0, "+abcdef"},
+		{"+abcdef", 2, "+cdef"},
+		{" ab", 5, " "},
+		{"-ébc", 1, "-bc"},
+		{"", 3, ""},
+	} {
+		if got := diffShiftBody(tc.line, tc.n); got != tc.want {
+			t.Errorf("diffShiftBody(%q, %d) = %q, want %q", tc.line, tc.n, got, tc.want)
+		}
+	}
+}
+
+// TestDiffShiftSpans moves emphasis left with the text, clipping a span
+// that straddles the edge and dropping one wholly scrolled off.
+func TestDiffShiftSpans(t *testing.T) {
+	in := []diff.Span{{From: 0, To: 2}, {From: 3, To: 6}, {From: 8, To: 9}}
+	want := []diff.Span{{From: 0, To: 2}, {From: 4, To: 5}}
+	if got := diffShiftSpans(in, 4); !reflect.DeepEqual(got, want) {
+		t.Fatalf("shifted = %v, want %v", got, want)
+	}
+	if got := diffShiftSpans(in, 0); !reflect.DeepEqual(got, in) {
+		t.Fatalf("no shift changed the spans: %v", got)
+	}
+}
+
+// TestDiffLayoutKinds_MarksTheBodyRows: the kinds slice runs beside the
+// unified lines, and only hunk lines (context, -, +) count as body — the
+// rows the editing pane scrolls sideways.
+func TestDiffLayoutKinds_MarksTheBodyRows(t *testing.T) {
+	lines := []string{"--- a", "+++ b", "@@ -1,2 +1,2 @@", " x", "-y", "+Y", `\ No newline at end of file`}
+	rows, kinds := diffLayoutKinds(lines, false)
+	if !reflect.DeepEqual(rows, diffLayout(lines, false)) {
+		t.Fatal("diffLayoutKinds' rows differ from diffLayout's")
+	}
+	if len(kinds) != len(lines) {
+		t.Fatalf("%d kinds for %d lines", len(kinds), len(lines))
+	}
+	want := []bool{false, false, false, true, true, true, false}
+	var p diffPane
+	p.layout(lines, false)
+	for i, w := range want {
+		if got := diffKindIsBody(kinds[i]); got != w {
+			t.Errorf("line %d %q: body=%v, want %v", i, lines[i], got, w)
+		}
+		if got := p.isBody(i); got != w {
+			t.Errorf("pane.isBody(%d) = %v, want %v", i, got, w)
+		}
+	}
+	if p.isBody(-1) || p.isBody(len(lines)) {
+		t.Error("out-of-range index read as body")
 	}
 }

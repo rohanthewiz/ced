@@ -597,6 +597,11 @@ func builtinMenuGroups() []menuGroup {
 			{action: (*App).menuToggleDiffIgnoreWS, enabled: alwaysTrue, labelFor: (*App).diffIgnoreWSToggleLabel},
 			{label: "Diff view: next change", action: (*App).menuDiffNextChange, enabled: alwaysTrue},
 			{label: "Diff view: previous change", action: (*App).menuDiffPrevChange, enabled: alwaysTrue},
+			// In-place editing of the compare panel / the git panel's diff
+			// (diffedit.go) — the keyboard's door beside the click and the
+			// header's " edit " button. Acts on the pane last touched, and
+			// explains itself when there is none.
+			{action: (*App).menuDiffEdit, enabled: alwaysTrue, labelFor: (*App).diffEditMenuLabel},
 			// Color themes (theme.go). They live in View rather than in a
 			// group of their own for the same above-the-fold reason the
 			// terminal rows do: the menu scrolls on short windows, and a
@@ -1973,6 +1978,12 @@ type App struct {
 	diffIgnoreWS bool
 	lastDiffSurf diffSurface
 
+	// diffEdit is in-place editing of a diff pane — the compare panel or
+	// the git panel's diff, IntelliJ's editable diff: the live session
+	// (one at a time, there being one keyboard) and the git panel's
+	// pending start. See diffedit.go and diffeditgit.go.
+	diffEdit diffEditState
+
 	// term is the embedded grsh terminal panel. It shares the bottom
 	// strip with the git panel (exactly one may be open) and is the
 	// only surface besides modals that takes the keyboard — via its
@@ -2647,6 +2658,8 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.handleGitStatusReport(e)
 	case *gitPanelDiffEvent:
 		a.handleGitPanelDiff(e)
+	case *diffEditHeadEvent:
+		a.handleDiffEditHead(e)
 	case *gitLogShowEvent:
 		a.handleGitLogShow(e)
 	case *gitLogFilterTickEvent:
@@ -2765,6 +2778,12 @@ func (a *App) handleEvent(ev tcell.Event) {
 	case *catsEvent:
 		a.handleCatsEvent(e)
 	}
+	// First after every dispatch: end an in-place diff edit the event
+	// made impossible (its pane closed, its tab switched away, the
+	// keyboard taken by another surface). First, because ending it may
+	// flush the buffer to disk — which the hooks below then see as the
+	// save it is. See diffedit.go.
+	a.diffEditAfterEvent()
 	// After every dispatch, let the LSP layer notice buffer edits and
 	// (re-)arm its didChange debounce. Runs unconditionally because
 	// edits arrive through many paths (keys, paste, modals, reloads on
@@ -4203,6 +4222,12 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	if leftDown && a.diffSelDrag(x, y) {
 		return
 	}
+	// A drag on a diff pane being edited extends the TAB's selection, the
+	// editor's drag in the pane's geometry (diffedit.go).
+	if leftDown && a.dragMode == diffEditDragMode {
+		a.diffEditDrag(x, y)
+		return
+	}
 
 	// Compare panel resize drag — same gesture, other bottom panel.
 	if leftDown && a.dragMode == "comparepanel" {
@@ -4265,6 +4290,18 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			a.gitLog.pane.clearSel()
 		}
 		a.diffSelClearOutside(x, y)
+		// An edited diff pane follows the same rule: a press anywhere
+		// else is the user going to type somewhere else, so the pane goes
+		// back to its hunks (diffedit.go). Three places are exempt, being
+		// chrome rather than somewhere to type: a dock seam (resizing the
+		// pane being edited), the ≡ button (the menu is how a keyboard
+		// user reaches Undo or "stop editing") and the status bar.
+		if a.diffEdit.s != nil && !a.diffEditContains(x, y) && y != a.height-1 &&
+			!a.menuButtonRectContains(x, y) {
+			if _, seam := a.dockSplitterAt(x, y); !seam {
+				a.diffEditEnd(true)
+			}
+		}
 		// The tree follows the same click-where-you-want-to-type rule:
 		// a press outside the sidebar hands the keyboard back; a press
 		// on a tree row (sidebarClick) takes it, and moves the cursor.
@@ -4576,6 +4613,11 @@ func (a *App) scrollAt(x, y, delta int) {
 // underneath it. That is the "no call site may assume the editor starts
 // at row 1 or runs to the right edge of its band" rule; this one did.
 func (a *App) scrollAtH(x, y, delta int) {
+	// An edited diff pane scrolls its text sideways (diffedit.go); every
+	// other pane has nothing to its sides.
+	if a.diffEditScrollH(x, y, delta) {
+		return
+	}
 	ex, ey, ew, eh := a.editorRect()
 	if ew <= 0 || eh <= 0 || x < ex || x >= ex+ew || y < ey || y >= ey+eh {
 		return
@@ -6030,6 +6072,10 @@ func (a *App) draw() {
 		a.drawEmptyEditor()
 	}
 
+	// An edited diff pane re-diffs here, once per frame however many
+	// keys the frame covers, and scrolls to the caret if it moved
+	// (diffedit.go). Before the panels, whose rows it installs.
+	a.diffEditPrepare()
 	if a.gitPanel.open {
 		a.drawGitPanel()
 	}
@@ -6051,6 +6097,11 @@ func (a *App) draw() {
 	if a.chat.open {
 		a.drawChatPanel()
 	}
+	// The caret of an edited diff pane is the terminal's cursor, moved off
+	// the editor (whose Render placed it) onto the pane. After every
+	// panel; the find bar and the overlays below still take it back when
+	// they own the keyboard.
+	a.drawDiffEditCursor()
 	// The generic dock header, for the tools that do not paint their
 	// own. After the panels, so a rule is never covered by the content
 	// it labels. See toolheader.go.

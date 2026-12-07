@@ -199,7 +199,10 @@ func (a *App) compareRevertHunk(header int) {
 // readable stub of the header beside the chip. Draw and the click router
 // both ask here (the btnRect rule).
 func (a *App) compareRevertChipAt(row int) (btnRect, bool) {
-	if !a.compare.open || a.compareRevertBlocked() != "" {
+	// While the pane is edited its one "@@" header spans the whole file,
+	// so a hunk chip there would revert everything: editing carries its
+	// own per-change chips instead (diffedit.go).
+	if !a.compare.open || a.compareRevertBlocked() != "" || a.diffEditOn(diffSurfCompare) {
 		return btnRect{}, false
 	}
 	rows := a.compareRows()
@@ -242,6 +245,12 @@ func (a *App) compareRevertChipTips() []buttonTip {
 // survives a terminal that eats clicks).
 func (a *App) menuCompareRevertPick() {
 	a.closeMenu()
+	// Editing: the picker lists the live listing's CHANGES, the same
+	// units the pane's chips revert (diffedit.go).
+	if a.diffEditOn(diffSurfCompare) {
+		a.diffEditRevertPick()
+		return
+	}
 	if why := a.compareRevertBlocked(); why != "" {
 		a.flash(why)
 		return

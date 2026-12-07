@@ -127,6 +127,7 @@ internal/app/
   gitexec.go                  Git child deadlines + lifetimes (reads end at Close, writes finish)
   postresult.go               Reliable delivery for completion events (retry while the queue is full)
   diffview.go comparerevert.go  Shared diff layer (split/ws/steppers); compare hunk revert
+  diffedit.go diffeditgit.go  Editing in a diff pane (compare / git panel): live whole-file listing over the tab
   gitrestore.go               Restore one file to HEAD (tree/tab/≡ Git rows)
   gitconflict.go gitopstate.go  Conflict picker + stop hook; parked-op / unmerged reads
   conflictview.go conflictpanel.go  In-editor conflict washes/lens/verbs; Conflicts tool window
@@ -1373,6 +1374,51 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   against the buffer, then the comparison re-runs (scroll kept).
   ≡ Compare "Revert a change in the compare view…" is the picker twin.
 
+### Diff editing (app/diffedit.go, diffeditgit.go)
+- The compare panel and the git panel's diff are EDITABLE in place
+  (IntelliJ's diff). The TAB is the editor: a session binds a pane to an
+  open `*editor.Tab`, makes it active, and keys go through handleKey's
+  normal editing switch — never a second key path, caret or undo. The
+  pane only maps caret ↔ rows, paints the selection + terminal cursor
+  (`drawDiffEditCursor`, after every panel) and turns presses into
+  `MoveCursorTo`. ONE session (`App.diffEdit.s`).
+- While editing the pane shows a WHOLE-FILE listing (`diffEditListing`:
+  one `@@ … ✎ label` header, every line), written INTO the surface's own
+  lines field so layout / steppers / split / ws / markers work
+  untouched. `lineRow` / `bufLine` map both ways; never `scroll + y`.
+  The old side gains `""` only when the buffer ends in one
+  (`diffEditSides`, full-slice expression — never write a held slice).
+- Re-diff is LAZY, once per frame (`diffEditPrepare` at draw and in the
+  pane's press handlers) on EditRev / ws; the view keeps its top buffer
+  line on its row (`diffEditTopAnchor`); the caret is revealed only when
+  it MOVED (`seenCur`/`seenRev`), so the wheel never snaps back.
+  Horizontal scroll (`diffPaint.hscroll`) exists only while editing,
+  body rows only.
+- Ending is decided in `diffEditAfterEvent` (FIRST after-event hook —
+  ending may save), never in draw: pane closed, tab not active / gone /
+  previewed / image, tree/terminal/chat focus, git walk, or the
+  surface's lines no longer the session's slice (a new comparison —
+  then NO restore). A press outside ends it EXCEPT dock seams, ≡ and the
+  status bar. Esc does NOT end it (`Esc s` must save). Doors: a press on
+  new-side text (context / `+`, the right half split) — old side and
+  headers keep drag-copy; header ` edit ` (`diffToolbarEdit`: shed after
+  the toggles, before the steppers); ≡ View "Diff view: edit the file".
+- Revert = per-CHANGE `[↺]` in a reserved `diffEditLane` right of the
+  text (`diffEditRevertEdit`: VERIFIED against the buffer, one
+  `ApplyMultiEdit`, unsaved); the old whole-hunk compare chip stands
+  down while editing; the ≡ Compare revert picker lists the changes.
+- Compare: editable only when `compareEditBlocked` is "" (same as revert
+  + a comparison that ran); old side = `sideOld`; ⟳ re-reads only the
+  old side; leaving re-installs hunks of the buffer NOW
+  (`compareLeaveEdit`).
+- Git panel: old side = `git show HEAD:./rel` (`diffEditReadHead` seam),
+  OFF the loop, seq + pending-path checked; decoded via
+  `editor.DecodeBytes`; not-in-HEAD codes (`?`, `A`, `R`, `C`) → empty
+  side. While editing: git's diff answers are DROPPED, hunk chips off
+  (`gitPanelHunkChipsAt`), an emptied file list keeps the pane. Leaving
+  flushes via `autoSaveDepartingTab`, then `requestGitPanelDiff`,
+  scrolled by `gitPanel.revealLine`. Selecting another file ends it.
+
 ### Tool windows + layout (app/toolwindow.go, tool*.go, splitter.go)
 - Every panel (tree, git panels, conflicts, problems, compare, terminal, chat) is a
   tool window on one of three edges; ONE visible per edge
@@ -1733,9 +1779,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   terminal rows spends the above-the-fold budget.
 - **Adding a menu row means updating the pins** — a README menu-reference
   row first, then the layout counts:
-  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 201 group
-  actions + 16 headers (219), 36 splits, height 261, dividers
-  `[2, 5, 258]`; also the Git fold height (37 rows + 8 splits = 45) in
+  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 202 group
+  actions + 16 headers (220), 36 splits, height 262, dividers
+  `[2, 5, 259]`; also the Git fold height (37 rows + 8 splits = 45) in
   `TestMenuLayout_CollapseHidesSectionRows`,
   `TestMenuLayout_WithCustomActions`, the two tall-window heights in
   `TestMenuModalRect_*`, and `TestMenuLayout_TerminalRowsAboveTheFold`.

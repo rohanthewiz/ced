@@ -74,6 +74,10 @@ The goals, in order:
   the compare panel, the git panel, the git log and the cherry-pick
   preview all switch between unified and side-by-side, and step change by
   change. See [Diff views](#diff-views).
+- **Edit inside the diff** — click the new side of the compare panel or
+  the git panel's diff and type there, as in IntelliJ's diff viewer: the
+  pane shows the whole file, re-diffs as you type, and offers a `[↺]` to
+  revert each change. See [Editing in a diff](#editing-in-a-diff).
 - **Cherry-picking and merge conflicts** — pick several commits from
   another branch in one dialog (already-applied ones marked, likely
   conflicts flagged `⚠`). When a cherry-pick, merge, revert or rebase
@@ -899,7 +903,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Compare with clipboard` | | Diff against the clipboard: at once inside cats, else the panel waits for `⌘V`. |
 | `Compare with pasted text` | | Open the compare panel waiting for text you paste. |
 | `Show compare panel` / `Hide compare panel` | | Bring the last comparison back, or put it away. |
-| `Revert a change in the compare view…` | | Pick one change from the comparison and undo it in the buffer. |
+| `Revert a change in the compare view…` | | Pick one change from the comparison and undo it in the buffer (while editing in the pane: one of its changes). |
 
 #### Edit
 
@@ -946,6 +950,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Diff view: ignore whitespace` / `Diff view: show whitespace changes` | | Hide whitespace-only changes in diff panes (this session only). |
 | `Diff view: next change` | | Step the last-used diff pane to its next change. |
 | `Diff view: previous change` | | Step it back. |
+| `Diff view: edit the file` / `Diff view: stop editing` | | Edit the file in the last-used diff pane (compare panel or git panel), or go back to its hunks. See [Editing in a diff](#editing-in-a-diff). |
 | `Theme: <name>…` | | Pick a colour theme; the row names the current one. See [Themes](#themes). |
 | `Customize theme…` | | Write the current theme out as an editable `-custom` file and open it. |
 | `Reload themes` | | Re-read `~/.config/ced/themes/`. |
@@ -1310,7 +1315,8 @@ do.
 
 Every panel that shows a diff — the **compare panel**, the **git panel**'s
 diff pane, the **git log**'s commit detail — carries the same four buttons
-at the right of its header:
+at the right of its header (the compare and git panels lead with a fifth,
+**edit** — see [Editing in a diff](#editing-in-a-diff)):
 
 ```
 ─ Compare · other.go ↔ main.go ────────────── +3 −2 ─ ▲ ─ ▼ ─ split ─ ws ─ ⟳ ─ ✕ ─
@@ -1372,6 +1378,61 @@ Not everywhere: the change-bar hover popup is too small for any of it
 doesn't ignore whitespace (it shows exactly what a pick would apply), and
 the git log offers no hunk revert (reverting history is the commit's
 *Revert* action).
+
+### Editing in a diff
+
+The compare panel and the git panel's diff pane are editable, the way
+IntelliJ's diff viewer is: **click the new side's text** (a context or `+`
+line in unified view, the right half side by side) and the caret lands
+there. Type, and the diff follows as you go.
+
+```
+─ Compare · main.go (saved) ↔ main.go ─────── +2 −1 ─ edit ─ ▲ ─ ▼ ─ split ─ ws ─ ⟳ ─ ✕ ─
+  @@ -1,40 +1,41 @@ ✎ main.go (saved) ↔ main.go
+   package main
+   …
+  -	timeout := 5                                                           [↺]
+  +	timeout := 30█
+  +	retries := 3
+```
+
+- **The whole file.** While editing, the pane shows every line of the
+  file, not just the hunks, so the caret can go anywhere; changes stay
+  coloured and **▲ / ▼** still jump between them. Long lines scroll
+  sideways with the caret (or `Shift`+wheel over the pane).
+- **It is the open file you're editing.** Keys go to the file's tab — the
+  same buffer the editor shows, which follows the caret — so `Undo`,
+  paste, `⌘` chords, `Esc s` and auto-save all work as usual. Nothing is
+  saved that wouldn't be saved from the editor.
+- **`[↺]` reverts one change** — the lines of that change go back to the
+  old side, as one `Undo` step, unsaved. The chips sit in a lane of their
+  own right of the text. ≡ File → Compare → *Revert a change in the
+  compare view…* lists them for the keyboard.
+- **Getting out.** Click anywhere outside the pane (the editor, the tree,
+  another panel), press **edit** again, close the pane, or switch tabs.
+  The pane goes back to its hunks, diffed against the file as it is
+  now and scrolled to where you were. `Esc` does **not** end it — `Esc s`
+  still saves and `Esc u` still undoes while you edit.
+
+**Compare panel.** Any comparison whose new side is an open file
+(compare with a file, the saved copy, the clipboard or pasted text) can
+be edited, against the old side it was compared with; **⟳** re-reads that
+old side. A selection snapshot and conflict sides can't — the pane says
+why.
+
+**Git panel.** Clicking the selected file's diff opens the file (if it
+isn't already) and compares it with **HEAD** — the same "what a commit
+would include" the panel shows, staged and unstaged together. A file
+that isn't in HEAD yet (untracked, newly added) shows every line as
+added. While you edit, the panel shows ced's own diff of the *buffer*,
+so the per-hunk **stage / revert** chips stand down (git can't apply
+hunks of text that isn't saved); when you leave, the buffer is
+auto-saved (if auto-save is on) and git's diff comes back with your
+edit in it.
+
+**Keyboard.** ≡ View → *Diff view: edit the file* starts editing the
+diff pane you last used, at the file's caret; the same row reads *Diff
+view: stop editing* while you are.
 
 ### Button labels
 

@@ -545,6 +545,9 @@ func (a *App) toolButtonTips() []buttonTip {
 			buttonTip{rect: a.gitPanelReviewRect(), text: []string{"Review the changes one file at a time"}},
 		)
 		tips = append(tips, a.diffToolbarTips(a.gitPanelToolbar())...)
+		if a.diffEditOn(diffSurfGit) {
+			tips = append(tips, a.diffEditChipTips()...)
+		}
 	}
 	if a.toolOpen(toolGitLog) {
 		tips = append(tips,
@@ -605,6 +608,9 @@ func (a *App) toolButtonTips() []buttonTip {
 		)
 		tips = append(tips, a.diffToolbarTips(a.compareToolbar())...)
 		tips = append(tips, a.compareRevertChipTips()...)
+		if a.diffEditOn(diffSurfCompare) {
+			tips = append(tips, a.diffEditChipTips()...)
+		}
 	}
 	if a.toolOpen(toolTerminal) {
 		tips = append(tips, buttonTip{rect: a.termCloseRect(), text: []string{"Close the terminal"},

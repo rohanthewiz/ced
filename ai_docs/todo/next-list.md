@@ -37,9 +37,20 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-153**
+**Next ID: N-155**
 
 ## Open
+
+- **N-153** · raised `2026-1207-1742-diff-editing` · value low
+  **Leaving a git-panel edit with auto-save OFF drops the edit from the
+  review.** Ending an edit flushes the buffer only through
+  `autoSaveDepartingTab` (gated on the toggle), then asks git for its
+  diff — which reads the DISK. With auto-save off, the hunks that come
+  back don't show what was just typed, although the tab is still dirty.
+  Documented in the README ("if auto-save is on"). Options: keep the pane
+  on ced's buffer-vs-HEAD listing (read-only, no chips) while the tab is
+  dirty, or flash that the review shows the saved file. Not hit by
+  anyone yet; auto-save is on by default.
 
 ## Validate
 
@@ -561,6 +572,16 @@ and `raised`.
   from its source (`catway/web/js/18-render.js`): SGR 4 paints a 1px line
   under each glyph in the glyph's own ink. Still by hand: cats, and the
   gold-in-green by eye in both themes.
+
+- **N-154** · raised `2026-1207-1742-diff-editing` · value low
+  **Editing in a diff pane, by hand in tmux and cats.** Seen only through
+  run-ced's PTY (compare: click a `+` line, type, `[↺]`, ` edit ` lit;
+  git panel: whole file vs HEAD, leave → flushed, hunks back near the
+  caret). Check in a real tmux and in cats: the terminal caret shows in
+  the pane (not left in the editor) and blinks there; a drag selects in
+  the pane; Shift+wheel / a sideways swipe scrolls it; `Esc s` saves and
+  `Esc u` undoes while editing; ⌘ chords reach the tab. Also by eye: the
+  `[↺]` lane and the `✎` header on a light theme.
 
 ## Roadmap
 

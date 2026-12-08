@@ -186,6 +186,10 @@ func (a *App) openDiagTipAt(x, y int) bool {
 	// symbol's docs; two boxes stacked over one identifier is noise, and
 	// "this is broken" is the more urgent of the two things to say.
 	a.closeHoverDwell()
+	// A change popup may still be up in its leave grace (hunktip.go). The
+	// pointer rested here long enough to ask about this cell instead, so
+	// it has moved on: newest box wins.
+	a.closeHunkTip()
 	return true
 }
 

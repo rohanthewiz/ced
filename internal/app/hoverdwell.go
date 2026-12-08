@@ -306,6 +306,9 @@ func (a *App) handleHoverDwellResult(e *lspHoverEvent) {
 	a.hoverDwell.lines = lines
 	a.hoverDwell.path = e.path
 	a.hoverDwell.ax, a.hoverDwell.ay = e.ax, e.ay
+	// One box at a time: a change popup lingering in its leave grace
+	// (hunktip.go) gives way to the box the pointer rested here to get.
+	a.closeHunkTip()
 }
 
 // hoverDwellVisible reports whether the tooltip should be on screen.

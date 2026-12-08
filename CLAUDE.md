@@ -927,8 +927,14 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   `diagGutterPress`; second click closes via `pressClosed`).
 - The one ENTERABLE passive popup: `noteHunkTipPointer` runs FIRST among
   the pointer hooks and claims motion/wheel inside its box (keeps the
-  dwell layers off the code under it). Wheel inside scrolls the box
-  only, even when it fits; wheel elsewhere closes and falls through.
+  dwell layers off the code under it). Leaving bar + box does NOT close
+  it at once — a pointer rarely goes straight down into the box: a GRACE
+  (`hunkTipLeaveGrace` 400ms, from the FIRST step off, never restarted;
+  tick + a late motion as backstop), cancelled by the box or the bar.
+  Grace motion is NOT claimed; another tooltip opening closes the popup
+  (diag / hover / overflow openers call `closeHunkTip`); entering the
+  box cancels their pending dwell. Wheel inside scrolls the box only,
+  even when it fits; wheel elsewhere closes and falls through.
   Keys, presses, resize, `openModal` close it; draw hides it for another
   tab (`hunkTip.path`).
 - Code clipped (`clipRunes`), never wrapped; tabs → 4 cells; body capped

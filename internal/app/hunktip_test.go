@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -199,8 +200,9 @@ func TestHunkTip_Lifecycle(t *testing.T) {
 	}
 }
 
-// TestHunkTip_MotionOffCloses: leaving both the bar and the box closes
-// the popup at once, without claiming the motion.
+// TestHunkTip_MotionOffCloses: leaving both the bar and the box does not
+// close the popup at once — it starts the leave grace, without claiming
+// the motion — and the grace's tick closes it. A stale tick does not.
 func TestHunkTip_MotionOffCloses(t *testing.T) {
 	a, barX, barY := hunkTipTestApp(t)
 	a.openHunkTipAt(barX, barY)
@@ -208,8 +210,215 @@ func TestHunkTip_MotionOffCloses(t *testing.T) {
 	if a.noteHunkTipPointer(barX+3, barY, tcell.ButtonNone) {
 		t.Error("motion off the popup was claimed")
 	}
+	if !a.hunkTip.open || !a.hunkTip.leaving {
+		t.Fatalf("the first step off closed the popup (open=%v leaving=%v)",
+			a.hunkTip.open, a.hunkTip.leaving)
+	}
+	a.handleHunkTipLeaveTick(&hunkTipLeaveEvent{seq: a.hunkTip.leaveSeq - 1})
+	if !a.hunkTip.open {
+		t.Error("a stale grace tick closed the popup")
+	}
+	a.handleHunkTipLeaveTick(&hunkTipLeaveEvent{seq: a.hunkTip.leaveSeq})
 	if a.hunkTip.open {
-		t.Error("motion off the bar and box left it open")
+		t.Error("the grace ran out with the pointer away and the popup stayed")
+	}
+}
+
+// TestHunkTip_CurvedTripReachesTheBox is the reported bug: a pointer
+// heading for the popup's text first lands on the code to the bar's
+// right, or wobbles onto the next line's number left of the box, and the
+// popup used to close on that first cell — so the click into the change
+// view (Revert) could never land. Driven through the real router: the
+// popup survives the trip, the grace armed on the way is stale once the
+// box is reached, and a left click inside opens the change view.
+func TestHunkTip_CurvedTripReachesTheBox(t *testing.T) {
+	a, barX, barY := hunkTipTestApp(t)
+	a.openHunkTipAt(barX, barY)
+	a.draw()
+	move := func(x, y int) {
+		a.handleEvent(tcell.NewEventMouse(x, y, tcell.ButtonNone, tcell.ModNone))
+	}
+	inX, inY := barX+2, barY+3
+	if !a.hunkTipContains(inX, inY) || a.hunkTipContains(barX-1, barY+1) {
+		t.Fatalf("fixture: box %+v vs the path cells", a.hunkTip.box)
+	}
+
+	move(barX+2, barY) // right along the changed line, toward the text
+	armed := a.hunkTip.leaveSeq
+	move(barX-1, barY+1) // a wobble onto the next line's number
+	if !a.hunkTip.open {
+		t.Fatal("the popup closed on the way to it")
+	}
+	move(inX, inY)
+	if !a.hunkTip.open || a.hunkTip.leaving {
+		t.Fatalf("in the box: open=%v leaving=%v", a.hunkTip.open, a.hunkTip.leaving)
+	}
+	a.handleHunkTipLeaveTick(&hunkTipLeaveEvent{seq: armed})
+	if !a.hunkTip.open {
+		t.Fatal("the grace armed on the way in closed the popup being read")
+	}
+
+	a.handleEvent(tcell.NewEventMouse(inX, inY, tcell.Button1, tcell.ModNone))
+	if _, ok := a.modal.(*hunkViewModal); !ok {
+		t.Fatalf("a click inside the popup opened %T, want the change view", a.modal)
+	}
+}
+
+// TestHunkTip_BackOnTheBarCancelsTheGrace: a wobble off the bar and back
+// is not a departure. The wobble's tick is stale, and the next departure
+// starts a grace of its own.
+func TestHunkTip_BackOnTheBarCancelsTheGrace(t *testing.T) {
+	a, barX, barY := hunkTipTestApp(t)
+	a.openHunkTipAt(barX, barY)
+	a.draw()
+	a.noteHunkTipPointer(barX-1, barY, tcell.ButtonNone)
+	wobble := a.hunkTip.leaveSeq
+	a.noteHunkTipPointer(barX, barY, tcell.ButtonNone)
+	if a.hunkTip.leaving {
+		t.Error("back on the bar, the grace is still running")
+	}
+	a.handleHunkTipLeaveTick(&hunkTipLeaveEvent{seq: wobble})
+	if !a.hunkTip.open {
+		t.Fatal("the wobble's tick closed a popup the pointer came back to")
+	}
+	a.noteHunkTipPointer(barX+1, barY, tcell.ButtonNone)
+	if !a.hunkTip.leaving || a.hunkTip.leaveSeq == wobble {
+		t.Errorf("a fresh departure did not start its own grace (seq %d)", a.hunkTip.leaveSeq)
+	}
+}
+
+// TestHunkTip_LateMotionClosesWithoutTheTick: the deadline runs from the
+// FIRST step off — motion inside it keeps the popup, and motion after it
+// closes the popup by itself, so a lost grace tick never leaves a popup
+// stuck open.
+func TestHunkTip_LateMotionClosesWithoutTheTick(t *testing.T) {
+	a, barX, barY := hunkTipTestApp(t)
+	a.openHunkTipAt(barX, barY)
+	a.draw()
+	a.noteHunkTipPointer(barX+3, barY, tcell.ButtonNone)
+	a.noteHunkTipPointer(barX+4, barY, tcell.ButtonNone)
+	if !a.hunkTip.open {
+		t.Fatal("motion inside the grace closed the popup")
+	}
+	a.hunkTip.leftAt = time.Now().Add(-2 * hunkTipLeaveGrace) // the tick never came
+	if a.noteHunkTipPointer(barX+5, barY, tcell.ButtonNone) {
+		t.Error("the closing motion was claimed")
+	}
+	if a.hunkTip.open {
+		t.Error("motion past the deadline left the popup open")
+	}
+}
+
+// TestHunkTip_GraceExpiryArmsTheBarItLandedOn: a pointer that left one
+// change and came to rest on another change's bar gets THAT bar's popup
+// once the first one's grace runs out — its arrival was not armed while
+// the first popup was up.
+func TestHunkTip_GraceExpiryArmsTheBarItLandedOn(t *testing.T) {
+	a, barX, barY := hunkTipTestApp(t)
+	tab := a.activeTabPtr()
+	a.fileDiffs[tab.Path] = append(a.fileDiffs[tab.Path],
+		diffHunk{Start: 30, End: 30, Kind: diffAdded, Body: []string{"+line 31"}})
+	_, ey, ew, eh := a.editorRect()
+	_, dy, ok := tab.PosScreenCell(editor.Position{Line: 30}, ew, eh)
+	if !ok {
+		t.Fatal("fixture: line 30 is not on screen")
+	}
+	otherY := ey + dy
+
+	a.openHunkTipAt(barX, barY)
+	a.draw()
+	if a.hunkTipContains(barX, otherY) {
+		t.Fatal("fixture: the popup covers the second bar")
+	}
+	a.noteHunkTipPointer(barX, otherY, tcell.ButtonNone)
+	a.handleHunkTipLeaveTick(&hunkTipLeaveEvent{seq: a.hunkTip.leaveSeq})
+	if a.hunkTip.open {
+		t.Fatal("the grace ran out and the first popup stayed")
+	}
+	a.handleHunkTipTick(&hunkTipEvent{seq: a.hunkTip.seq})
+	if !a.hunkTip.open || a.hunkTip.hunk.Start != 30 {
+		t.Errorf("after the grace the resting bar's popup did not open: %+v", a.hunkTip.hunk)
+	}
+}
+
+// TestHunkTip_AnotherTooltipTakesOverDuringTheGrace: one box at a time.
+// A diagnostic dwell armed while crossing code on the way INTO the box
+// is cancelled there, so nothing stacks on the box being read; but a
+// pointer that leaves and rests long enough for another box — the
+// diagnostic tooltip, an LSP hover answer, an overflow count — gets that
+// box, and the lingering change popup closes.
+func TestHunkTip_AnotherTooltipTakesOverDuringTheGrace(t *testing.T) {
+	a, barX, barY := hunkTipTestApp(t)
+	tab := a.activeTabPtr()
+	// A diagnostic on line 1's code, two rows above the bar: off the
+	// popup, and not on the changed line (a dot there would refuse it).
+	a.lsp.diags = map[string][]lsp.Diagnostic{tab.Path: {{
+		Range:    lsp.Range{Start: lsp.Position{Line: 0}, End: lsp.Position{Line: 0, Character: 4}},
+		Severity: lsp.SeverityError, Message: "boom",
+	}}}
+	diagX, diagY := barX+1, barY-2
+	move := func(x, y int) {
+		a.handleEvent(tcell.NewEventMouse(x, y, tcell.ButtonNone, tcell.ModNone))
+	}
+
+	a.openHunkTipAt(barX, barY)
+	a.draw()
+	before := a.diagTip.seq
+	move(diagX, diagY)
+	armed := a.diagTip.seq
+	if armed == before {
+		t.Fatal("fixture: crossing the diagnosed code armed no diagnostic dwell")
+	}
+	move(barX+2, barY+3) // into the box
+	a.handleDiagTipTick(&diagTipEvent{seq: armed})
+	if a.diagTip.open {
+		t.Error("a dwell armed on the way in stacked a box on the popup being read")
+	}
+	if !a.hunkTip.open {
+		t.Fatal("reaching the box closed it")
+	}
+
+	// Leave again and rest on the diagnostic: it takes over.
+	move(diagX, diagY)
+	a.handleDiagTipTick(&diagTipEvent{seq: a.diagTip.seq})
+	if !a.diagTip.open {
+		t.Fatal("fixture: the diagnostic tooltip did not open")
+	}
+	if a.hunkTip.open {
+		t.Error("the diagnostic tooltip opened under a lingering change popup")
+	}
+
+	// An LSP hover answer for code beside the bar.
+	a.closeDiagTip()
+	a.openHunkTipAt(barX, barY)
+	a.draw()
+	a.noteHunkTipPointer(barX+1, barY, tcell.ButtonNone)
+	a.handleHoverDwellResult(&lspHoverEvent{
+		seq: a.hoverDwell.seq, path: tab.Path, text: "func f()",
+		dwell: true, ax: barX + 1, ay: barY,
+	})
+	if !a.hoverDwell.open {
+		t.Fatal("fixture: the hover answer opened nothing")
+	}
+	if a.hunkTip.open {
+		t.Error("the LSP hover opened under a lingering change popup")
+	}
+
+	// An overflow marker's count.
+	a.closeHoverDwell()
+	a.openHunkTipAt(barX, barY)
+	a.draw()
+	markers := a.overflowMarkers()
+	if len(markers) == 0 {
+		t.Fatal("fixture: no overflow marker on a 40-line file")
+	}
+	a.overflowTip.x, a.overflowTip.y = markers[0].x, markers[0].y
+	a.handleOverflowTipTick(&overflowTipEvent{seq: a.overflowTip.seq})
+	if !a.overflowTip.open {
+		t.Fatal("fixture: the overflow popup did not open")
+	}
+	if a.hunkTip.open {
+		t.Error("the overflow popup opened under a lingering change popup")
 	}
 }
 

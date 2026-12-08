@@ -938,6 +938,9 @@ func (a *App) handleOverflowTipTick(e *overflowTipEvent) {
 	a.overflowTip.open = true
 	a.overflowTip.lines = overflowTipLines(m)
 	a.overflowTip.ax, a.overflowTip.ay = m.x, m.y
+	// One box at a time: a change popup lingering in its leave grace
+	// (hunktip.go) gives way to the box the pointer rested here to get.
+	a.closeHunkTip()
 }
 
 // overflowMarkerAt reports the marker drawn on a cell, if any — the

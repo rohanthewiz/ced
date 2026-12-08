@@ -2623,6 +2623,8 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.handleDiagTipTick(e)
 	case *hunkTipEvent:
 		a.handleHunkTipTick(e)
+	case *hunkTipLeaveEvent:
+		a.handleHunkTipLeaveTick(e)
 	case *gitDiffEvent:
 		a.handleGitDiff(e)
 	case *gitBlameEvent:

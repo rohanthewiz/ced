@@ -46,11 +46,29 @@
 //   - **Passive like every tooltip, with one difference: it can be
 //     ENTERED.** The other popups close the moment the pointer leaves
 //     its cell; this one has to survive the trip from the bar into the
-//     box, or the wheel could never reach it. tooltipPlace hangs the box
-//     on the row below (or above) the anchor starting at the anchor's
-//     column, so that trip never crosses a foreign cell. Motion inside
-//     the box is CLAIMED, so the LSP dwell tooltip does not wake up on
-//     the code underneath it and stack a second box on the first.
+//     box, or neither the wheel nor the click into the change view
+//     could ever reach it. tooltipPlace hangs the box on the row below
+//     (or above) the anchor starting at the anchor's column, so a
+//     STRAIGHT trip never crosses a foreign cell — but a hand on a mouse
+//     does not travel straight. The first report after the bar is as
+//     often the code to its right (heading for the box's text) or the
+//     line number to its left (a wobble), and closing on that made the
+//     box unreachable in practice. So leaving the bar and the box starts
+//     a GRACE (hunkTipLeaveGrace) instead of closing:
+//
+//     on bar ──off both──▶ leaving ──grace runs out──▶ closed
+//     ▲                  │     │
+//     └──back on bar─────┘     └──into the box──▶ reading (claimed)
+//
+//     The deadline runs from the FIRST step off, so sweeping the mouse
+//     around does not keep the box alive. Motion during the grace is NOT
+//     claimed: the other dwell layers arm as usual, and whichever opens
+//     first closes this popup (their openers call closeHunkTip) — a
+//     pointer that rested long enough to ask about something else has
+//     moved on. Motion inside the box is CLAIMED and cancels whatever
+//     those layers armed on the way in, so the LSP dwell tooltip does
+//     not wake up on the code underneath and stack a second box on the
+//     first.
 //   - **Wheel inside the box scrolls the box and nothing else** — even a
 //     change that fits — because the editor scrolling under a popup
 //     would slide the bar away from the box that describes it. A wheel
@@ -102,6 +120,14 @@ const (
 
 	// hunkTipClickHint names what a click inside the popup does.
 	hunkTipClickHint = "click: revert…"
+
+	// hunkTipLeaveGrace is how long the popup outlives the pointer
+	// leaving both the bar and the box — the time allowed for a curved
+	// trip into the box. The LSP dwell's own pause (hoverDwellDelay):
+	// long enough for a one-row move however it bends, short enough
+	// that a popup the user walked away from does not linger. Measured
+	// from the first step off, never restarted by further motion.
+	hunkTipLeaveGrace = 400 * time.Millisecond
 )
 
 // hunkTipEvent is the dwell timer's tick; seq pins it to the pointer
@@ -116,6 +142,22 @@ func (e *hunkTipEvent) When() time.Time { return e.when }
 
 // Compile-time check that hunkTipEvent really is a tcell.Event.
 var _ tcell.Event = (*hunkTipEvent)(nil)
+
+// hunkTipLeaveEvent is the grace timer's tick: the pointer left the bar
+// and the box hunkTipLeaveGrace ago. seq pins it to that departure, so a
+// return to the bar or a step into the box (which bump it) disarms it.
+// An expiry, so plain PostEvent: a dropped one is caught by the next
+// motion off the popup (leaveHunkTip's deadline check), never stuck.
+type hunkTipLeaveEvent struct {
+	when time.Time
+	seq  int
+}
+
+// When satisfies the tcell.Event interface.
+func (e *hunkTipLeaveEvent) When() time.Time { return e.when }
+
+// Compile-time check that hunkTipLeaveEvent really is a tcell.Event.
+var _ tcell.Event = (*hunkTipLeaveEvent)(nil)
 
 // hunkTipState is the popup's whole state. Kept apart from diagTipState
 // although the dwell half is the same shape: this one scrolls and can be
@@ -138,6 +180,12 @@ type hunkTipState struct {
 	// anchored on the very cell it landed on — so the gutter click reads
 	// it as "close" rather than close-and-reopen (diagTipState's toggle).
 	pressClosed bool
+	// leaving: the pointer is off both the bar and the box and the grace
+	// is running; leftAt is when it stepped off (the deadline's origin)
+	// and leaveSeq pins the grace tick. See leaveHunkTip.
+	leaving  bool
+	leftAt   time.Time
+	leaveSeq int
 }
 
 // noteHunkTipPointer is handleMouse's per-event hook for the popup. It
@@ -178,15 +226,32 @@ func (a *App) noteHunkTipPointer(x, y int, btn tcell.ButtonMask) bool {
 
 	// Pure motion.
 	if a.hunkTip.open {
+		// Track the pointer even while open: the grace expiry re-arms the
+		// dwell for wherever the pointer came to rest.
+		a.hunkTip.x, a.hunkTip.y = x, y
 		if inBox {
-			a.hunkTip.x, a.hunkTip.y = x, y
+			a.cancelHunkTipLeave()
+			// The trip in may have crossed code (the grace lets that
+			// motion through) and armed the other dwell layers there. The
+			// pointer is reading THIS box now; their ticks would stack a
+			// second one on it. Closing is cheap and also invalidates a
+			// pending tick or an LSP answer in flight.
+			a.closeHoverDwell()
+			a.closeDiagTip()
+			a.closeOverflowTip()
 			return true // reading it: keep it, and keep the dwell layers off
 		}
 		if x == a.hunkTip.ax && y == a.hunkTip.ay {
-			a.hunkTip.x, a.hunkTip.y = x, y
+			a.cancelHunkTipLeave()
 			return false // back on the bar it describes
 		}
-		a.closeHunkTip()
+		if !a.leaveHunkTip() {
+			return false // in the grace: perhaps on its way into the box
+		}
+		// The grace had already run out (its tick was lost): closed now,
+		// so this cell is fresh ground for the dwell, as below.
+		a.armHunkTip()
+		return false
 	}
 	if x == a.hunkTip.x && y == a.hunkTip.y {
 		return false // same cell: some hosts repeat motion reports
@@ -223,6 +288,65 @@ func (a *App) closeHunkTip() {
 	a.hunkTip.scroll = 0
 	a.hunkTip.box = struct{ x, y, w, h int }{}
 	a.hunkTip.seq++
+	// A grace in progress is moot once the popup is gone; bumping the
+	// seq disarms its tick so it can never close a LATER popup early.
+	a.hunkTip.leaving = false
+	a.hunkTip.leaveSeq++
+}
+
+// leaveHunkTip handles a motion report off both the bar and the box
+// while the popup is open, reporting whether it closed the popup.
+//
+// The first such report starts the grace: it stamps the departure and
+// schedules one tick hunkTipLeaveGrace later. Later reports do NOT
+// restart it — the deadline is about the trip, and a pointer still
+// wandering after it is not on one. They do check the deadline
+// themselves, which makes a lost tick (the post can fail when tcell's
+// queue is full) cost at most one more motion, never a stuck popup.
+func (a *App) leaveHunkTip() bool {
+	now := time.Now()
+	if !a.hunkTip.leaving {
+		a.hunkTip.leaving = true
+		a.hunkTip.leftAt = now
+		a.hunkTip.leaveSeq++
+		if a.screen != nil {
+			seq, scr := a.hunkTip.leaveSeq, a.screen
+			time.AfterFunc(hunkTipLeaveGrace, func() {
+				// Goroutine territory: post, never mutate.
+				_ = scr.PostEvent(&hunkTipLeaveEvent{when: time.Now(), seq: seq})
+			})
+		}
+		return false
+	}
+	if now.Sub(a.hunkTip.leftAt) < hunkTipLeaveGrace {
+		return false
+	}
+	a.closeHunkTip()
+	return true
+}
+
+// cancelHunkTipLeave ends a grace because the pointer reached the box or
+// came back to the bar. The seq bump disarms the pending tick; a later
+// departure starts a fresh grace with its own deadline.
+func (a *App) cancelHunkTipLeave() {
+	if !a.hunkTip.leaving {
+		return
+	}
+	a.hunkTip.leaving = false
+	a.hunkTip.leaveSeq++
+}
+
+// handleHunkTipLeaveTick closes the popup when its grace runs out with
+// the pointer still off the bar and the box. The pointer may have come
+// to rest on ANOTHER bar meanwhile — its motion was ignored for arming
+// while this popup was up — so the dwell is armed for that cell now
+// (armHunkTip refuses anything that is not a bar).
+func (a *App) handleHunkTipLeaveTick(e *hunkTipLeaveEvent) {
+	if e.seq != a.hunkTip.leaveSeq || !a.hunkTip.open || !a.hunkTip.leaving {
+		return
+	}
+	a.closeHunkTip()
+	a.armHunkTip()
 }
 
 // handleHunkTipTick opens the popup if the tick is current and nothing

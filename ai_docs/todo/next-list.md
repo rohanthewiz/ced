@@ -41,17 +41,6 @@ plus the LSP work done in the seeding session itself
 
 ## Open
 
-- **N-153** · raised `2026-1207-1742-diff-editing` · value low
-  **Leaving a git-panel edit with auto-save OFF drops the edit from the
-  review.** Ending an edit flushes the buffer only through
-  `autoSaveDepartingTab` (gated on the toggle), then asks git for its
-  diff — which reads the DISK. With auto-save off, the hunks that come
-  back don't show what was just typed, although the tab is still dirty.
-  Documented in the README ("if auto-save is on"). Options: keep the pane
-  on ced's buffer-vs-HEAD listing (read-only, no chips) while the tab is
-  dirty, or flash that the review shows the saved file. Not hit by
-  anyone yet; auto-save is on by default.
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -669,6 +658,23 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-09, `2026-1209-1404-n153-unsaved-git-edit-notice` —
+  **N-153** said, not papered over: leaving a git-panel edit whose tab is
+  still dirty after the departing flush (auto-save off, or a tab it skips)
+  flashes `<file> isn't saved (auto-save is off) — the review shows the
+  copy on disk until it is`, and the git panel header carries `● unsaved
+  edits aren't in this diff` while the shown file has edits nothing is
+  about to write (`gitPanelReviewMissesEdits`, derived per frame: auto-save
+  off, DiskGone, or unencodable; read-only needs a stat, so only the flash
+  covers it). The review stays git's; the buffer-vs-HEAD option was
+  declined (a dirty file would read differently after an edit than when
+  selected, and lose the staged/unstaged split). Also fixed: leaving for
+  ANOTHER file no longer lands that file's review on the edited file's
+  caret line. README updated. Tests: `TestGitPanelLeaveEdit_UnsavedEditIsSaid`,
+  `_AnotherFileLandsAtItsTop`, `TestGitPanelReviewMissesEdits`,
+  `TestDrawGitPanelHeader_ShowsUnsavedNotice` (all fail before);
+  checked in the real binary.
 
 - closed 2026-11-30, `2026-1130-1319-n103-basedpyright-first-rootpath` —
   **N-103** swapped: Python runs **basedpyright before pyright**

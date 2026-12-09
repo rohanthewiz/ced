@@ -270,6 +270,139 @@ func TestGitPanelLeaveEdit_FlushesTheBuffer(t *testing.T) {
 	}
 }
 
+// TestGitPanelLeaveEdit_UnsavedEditIsSaid (N-153): with auto-save off the
+// leave writes nothing, so the review git sends back is the disk without
+// the edit. The leave says so — naming the file and why — and the tab
+// keeps its edit; nothing is written behind the user's back.
+func TestGitPanelLeaveEdit_UnsavedEditIsSaid(t *testing.T) {
+	a := seedGitEdit(t)
+	a.autoSaveEnabled = false
+	a.gitEditStart(diffEditAt{line: 2, set: true}, -1)
+	if !a.diffEditOn(diffSurfGit) {
+		t.Fatalf("no session; flash %q", a.statusMsg)
+	}
+	a.handleEvent(keyEvent(tcell.KeyRune, 'X'))
+	a.diffEditEnd(true)
+
+	path := a.gitPanel.files[0].Path
+	if got, _ := os.ReadFile(path); string(got) != "one\ntwo\nthree\n" {
+		t.Fatalf("disk = %q, want it untouched with auto-save off", got)
+	}
+	if tab := a.tabForPath(path); tab == nil || !tab.Dirty {
+		t.Fatal("the tab lost its unsaved edit")
+	}
+	if !strings.Contains(a.statusMsg, "f.txt isn't saved (auto-save is off)") {
+		t.Fatalf("flash = %q, want the unsaved file and the reason", a.statusMsg)
+	}
+	if a.gitPanel.revealLine != 3 {
+		t.Errorf("revealLine = %d, want 3 — the review still lands on the caret", a.gitPanel.revealLine)
+	}
+}
+
+// TestGitPanelLeaveEdit_SavedEditIsNotFlashed: when the departing save
+// lands there is nothing to say — the review that comes back has the edit.
+func TestGitPanelLeaveEdit_SavedEditIsNotFlashed(t *testing.T) {
+	a := seedGitEdit(t)
+	a.autoSaveEnabled = true
+	path := a.gitPanel.files[0].Path // the save's status refresh may empty the list
+	a.gitEditStart(diffEditAt{line: 2, set: true}, -1)
+	a.handleEvent(keyEvent(tcell.KeyRune, 'X'))
+	a.statusMsg = ""
+	a.diffEditEnd(true)
+	if tab := a.tabForPath(path); tab == nil || tab.Dirty {
+		t.Fatal("fixture: the departing auto-save did not land")
+	}
+	if strings.Contains(a.statusMsg, "isn't saved") {
+		t.Fatalf("a saved edit was flashed as unsaved: %q", a.statusMsg)
+	}
+}
+
+// TestGitPanelLeaveEdit_AnotherFileLandsAtItsTop: selecting another file
+// ends the edit, and that file's review starts at its top — the edited
+// file's caret line means nothing in it, and its unsaved edit is not
+// what the pane is about to show, so it is not flashed either.
+func TestGitPanelLeaveEdit_AnotherFileLandsAtItsTop(t *testing.T) {
+	a := seedGitEdit(t)
+	a.autoSaveEnabled = false
+	other := filepath.Join(a.rootDir, "g.txt")
+	writeFileT(t, other, "g\n")
+	a.gitPanel.files = append(a.gitPanel.files, gitPanelFile{Path: other, Rel: "g.txt", Code: " M"})
+	a.gitEditStart(diffEditAt{line: 2, set: true}, -1)
+	if !a.diffEditOn(diffSurfGit) {
+		t.Fatalf("no session; flash %q", a.statusMsg)
+	}
+	a.handleEvent(keyEvent(tcell.KeyRune, 'X'))
+	a.statusMsg = ""
+	a.gitPanelSelect(1)
+	if a.gitPanel.revealLine != 0 {
+		t.Errorf("revealLine = %d, want 0 — g.txt's review would land on f.txt's caret line", a.gitPanel.revealLine)
+	}
+	if strings.Contains(a.statusMsg, "isn't saved") {
+		t.Errorf("leaving for another file flashed f.txt: %q", a.statusMsg)
+	}
+}
+
+// TestGitPanelReviewMissesEdits walks the notice's predicate: only a
+// shown file whose open tab holds edits nothing is about to write — auto-
+// save off, or a tab auto-save skips — and never while the pane is being
+// edited (it shows the buffer then).
+func TestGitPanelReviewMissesEdits(t *testing.T) {
+	a := seedGitEdit(t)
+	path := a.gitPanel.files[0].Path
+	a.autoSaveEnabled = false
+	if a.gitPanelReviewMissesEdits() {
+		t.Fatal("no tab open, yet the review is said to miss edits")
+	}
+	a.openFile(path)
+	tab := a.tabForPath(path)
+	if tab == nil {
+		t.Fatalf("fixture: openFile did not open %s; flash %q", path, a.statusMsg)
+	}
+	if a.gitPanelReviewMissesEdits() {
+		t.Fatal("a clean tab is said to miss edits")
+	}
+	tab.InsertString("X")
+	if !a.gitPanelReviewMissesEdits() {
+		t.Fatal("dirty tab with auto-save off: the notice is missing")
+	}
+
+	a.autoSaveEnabled = true
+	if a.gitPanelReviewMissesEdits() {
+		t.Error("auto-save on: a dirty tab is seconds from saved, no notice")
+	}
+	tab.DiskGone = true
+	if !a.gitPanelReviewMissesEdits() {
+		t.Error("deleted on disk: auto-save skips it, the notice is missing")
+	}
+	tab.DiskGone = false
+	tab.Encoding = "cp1252"
+	tab.InsertString("✓") // no Windows-1252 byte for it
+	if !a.gitPanelReviewMissesEdits() {
+		t.Error("unencodable: auto-save skips it, the notice is missing")
+	}
+	tab.Encoding = ""
+
+	a.autoSaveEnabled = false
+	a.gitPanel.diffPath = filepath.Join(a.rootDir, "elsewhere.txt")
+	if a.gitPanelReviewMissesEdits() {
+		t.Error("the pane shows another file, yet the notice is up")
+	}
+	a.gitPanel.diffPath = path
+
+	a.gitEditStart(diffEditAt{}, -1)
+	if !a.diffEditOn(diffSurfGit) {
+		t.Fatalf("no session; flash %q", a.statusMsg)
+	}
+	if a.gitPanelReviewMissesEdits() {
+		t.Error("while editing the pane shows the buffer — no notice")
+	}
+	a.diffEditEnd(true)
+	a.gitPanel.open = false
+	if a.gitPanelReviewMissesEdits() {
+		t.Error("a closed panel has no review to qualify")
+	}
+}
+
 // TestHandleGitPanelDiff_RevealsTheCaretAfterEditing: the first git diff
 // after editing ends is scrolled so the caret's line is on screen, and
 // the request is consumed.

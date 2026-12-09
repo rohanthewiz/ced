@@ -1182,8 +1182,23 @@ func (a *App) drawGitPanel() {
 	if review := a.gitPanelReviewRect(); review.w > 0 {
 		tx = review.x + review.w
 	}
-	if tx+runeLen(title) <= rightEdge {
+	// The unsaved-edits notice (N-153, diffeditgit.go) shares the title's
+	// run of the header; gitPanelHeaderLabels decides who yields.
+	var notes []string
+	if a.gitPanelReviewMissesEdits() {
+		notes = gitPanelUnsavedNotes
+	}
+	showTitle, note := gitPanelHeaderLabels(title, notes, rightEdge-tx)
+	if showTitle {
 		drawAt(a.screen, tx, py, title, titleSt)
+		tx += runeLen(title)
+	}
+	if note != "" {
+		// Warning ink, the colour the editor gives "this needs you" —
+		// gold on the sidebar ground, which the tree's recent-folders
+		// star already shows reads well.
+		drawAt(a.screen, tx, py, note,
+			tcell.StyleDefault.Background(th.SidebarBG).Foreground(th.DiagWarning).Bold(true))
 	}
 
 	// Body rows.
@@ -1211,6 +1226,27 @@ func (a *App) drawGitPanel() {
 		}
 	}
 	a.drawGitPanelDiff()
+}
+
+// gitPanelHeaderLabels decides which of the header's two labels are drawn
+// in the room cells between its left-hand buttons and its right-hand
+// ones: the title, and the first spelling of notes that fits (none when
+// notes is empty). Both side by side when they fit; otherwise the NOTICE
+// wins over the title — it says the diff below is incomplete, which a
+// file count does not — and only then does the notice shorten. Nothing
+// is ever drawn over a control: a label that doesn't fit drops out.
+func gitPanelHeaderLabels(title string, notes []string, room int) (showTitle bool, note string) {
+	tw := runeLen(title)
+	for _, n := range notes {
+		nw := runeLen(n)
+		if tw+nw <= room {
+			return true, n
+		}
+		if nw <= room {
+			return false, n
+		}
+	}
+	return tw <= room, ""
 }
 
 // drawGitPanelDiff paints the diff pane's visible rows — unified or side

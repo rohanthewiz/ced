@@ -1428,7 +1428,11 @@ added. While you edit, the panel shows ced's own diff of the *buffer*,
 so the per-hunk **stage / revert** chips stand down (git can't apply
 hunks of text that isn't saved); when you leave, the buffer is
 auto-saved (if auto-save is on) and git's diff comes back with your
-edit in it.
+edit in it. With auto-save off — or for a file auto-save can't write —
+the review that comes back is git's diff of the file *on disk*, without
+the edit: leaving says so, and the panel's header reads **● unsaved
+edits aren't in this diff** for as long as the file you're looking at
+has edits nothing is about to save. Save it and the review catches up.
 
 **Keyboard.** ≡ View → *Diff view: edit the file* starts editing the
 diff pane you last used, at the file's caret; the same row reads *Diff

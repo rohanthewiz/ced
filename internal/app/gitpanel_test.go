@@ -365,6 +365,78 @@ func TestDrawGitPanelHeader_ShowsTickCount(t *testing.T) {
 	}
 }
 
+// TestGitPanelHeaderLabels pins who yields in the header's label run:
+// title and notice together when both fit, then the notice alone (it
+// qualifies the diff, a file count does not), then its short spelling,
+// and never a label wider than the room.
+func TestGitPanelHeaderLabels(t *testing.T) {
+	title := "0123456789" // 10 cells
+	notes := []string{"LONGNOTE", "S"}
+	cases := []struct {
+		name      string
+		notes     []string
+		room      int
+		wantTitle bool
+		wantNote  string
+	}{
+		{"no notice, title fits", nil, 10, true, ""},
+		{"no notice, title doesn't fit", nil, 9, false, ""},
+		{"both fit", notes, 18, true, "LONGNOTE"},
+		{"long notice displaces the title", notes, 17, false, "LONGNOTE"},
+		{"long notice alone", notes, 8, false, "LONGNOTE"},
+		{"short notice beside the title", []string{"LONGLONGNOTE", "S"}, 11, true, "S"},
+		{"short notice alone", notes, 1, false, "S"},
+		{"nothing fits", notes, 0, false, ""},
+	}
+	for _, c := range cases {
+		gotTitle, gotNote := gitPanelHeaderLabels(title, c.notes, c.room)
+		if gotTitle != c.wantTitle || gotNote != c.wantNote {
+			t.Errorf("%s: got (%v, %q), want (%v, %q)", c.name, gotTitle, gotNote, c.wantTitle, c.wantNote)
+		}
+	}
+}
+
+// TestDrawGitPanelHeader_ShowsUnsavedNotice (N-153): while the shown
+// file's tab holds edits auto-save won't write, the header says the diff
+// is missing them — and stops saying it once the tab is clean.
+func TestDrawGitPanelHeader_ShowsUnsavedNotice(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f.txt")
+	writeFileT(t, path, "one\n")
+	a := newTestApp(t, dir)
+	a.autoSaveEnabled = false
+	a.openFile(path)
+	a.gitPanel.open = true
+	a.gitPanel.files = []gitPanelFile{{Path: path, Rel: "f.txt", Code: " M"}}
+	a.gitPanel.diffPath = path
+	a.gitPanel.diffLines = []string{"@@ -1 +1 @@", "-uno", "+one"}
+
+	_, py, _, _ := a.gitPanelRect()
+	header := func() string {
+		a.draw()
+		a.screen.Show()
+		w, _ := a.screen.Size()
+		return screenRow(t, a, py, 0, w)
+	}
+	if h := header(); strings.Contains(h, "unsaved") {
+		t.Fatalf("clean tab, yet the header has the notice:\n%s", h)
+	}
+	a.activeTabPtr().InsertString("X")
+	h := header()
+	if !strings.Contains(h, "● unsaved edits aren't in this diff") {
+		t.Fatalf("dirty tab with auto-save off: header lacks the notice:\n%s", h)
+	}
+	if !strings.Contains(h, "Git changes") {
+		t.Errorf("a wide header dropped the title for the notice:\n%s", h)
+	}
+	if err := a.activeTabPtr().Save(); err != nil {
+		t.Fatal(err)
+	}
+	if h := header(); strings.Contains(h, "unsaved") {
+		t.Fatalf("saved tab, yet the header keeps the notice:\n%s", h)
+	}
+}
+
 // TestGitPanel_RefreshPreservesSelectionByPath pins the identity rule
 // borrowed from the tree refresh: a status reload keeps the selected
 // file selected even when its index shifts.

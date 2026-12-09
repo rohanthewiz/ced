@@ -34,6 +34,20 @@
 //     `git apply` can address hunks of text that was never saved.
 //     Leaving FLUSHES the buffer (the departing-tab auto-save rule) and
 //     asks git again, so the review that comes back includes the edit.
+//   - A FLUSH THAT DOESN'T HAPPEN IS SAID, NOT PAPERED OVER (N-153).
+//     The flush is auto-save's, so it is gated on the toggle and skips
+//     what auto-save skips (a read-only file, a character the file's
+//     code page can't hold, a file deleted or rewritten on disk, a
+//     dialog on screen). Then git's review describes the disk WITHOUT
+//     the edit just made, while the tab is still dirty. The review stays
+//     git's — it is what git and a commit see — but the moment is
+//     flashed, and the panel's header carries a notice for as long as
+//     the shown file has edits nothing is about to write
+//     (gitPanelReviewMissesEdits). Keeping ced's buffer-vs-HEAD listing
+//     up instead was the other road: it would make a dirty file read
+//     one way after an edit and another when merely selected, need a
+//     live re-diff outside any session, and drop the staged / unstaged
+//     split exactly when the user went back to review.
 //   - THE HEAD READ IS OFF THE LOOP (a git fork; the rule for every git
 //     read) and generation-checked: a later start, or a different file
 //     selected meanwhile, makes the answer stale. A directly built App
@@ -229,8 +243,16 @@ func (a *App) gitEditTargetAt(x, y int) (diffEditAt, bool) {
 // gated on the toggle, as ever), so git reads what was typed, and the
 // review that arrives is scrolled to the hunk the caret was in
 // (gitPanel.revealLine, consumed by handleGitPanelDiff).
+//
+// When the flush did not land (auto-save off, or a tab it skips) and the
+// review is coming back for this same file, the leave is flashed: git's
+// diff is about to show the file WITHOUT the edit that was on screen a
+// moment ago, which would otherwise read as the edit being lost. The
+// header notice (gitPanelReviewMissesEdits) carries it from there.
 func (a *App) gitPanelLeaveEdit(t *editor.Tab) {
+	open := false
 	if i := a.diffEditTabIndex(t); i >= 0 {
+		open = true
 		a.autoSaveDepartingTab(i)
 	}
 	if !a.gitPanel.open {
@@ -244,6 +266,54 @@ func (a *App) gitPanelLeaveEdit(t *editor.Tab) {
 		a.gitPanel.diffLines, a.gitPanel.diffPath = nil, ""
 		return
 	}
-	a.gitPanel.revealLine = t.Cursor.Line + 1
+	// The landing line and the flash belong to the EDITED file. Leaving
+	// because another file was selected (gitPanelSelect moves the
+	// highlight first) shows that file's review from its top: the caret's
+	// line number means nothing in it.
+	a.gitPanel.revealLine = 0
+	if f.Path == t.Path {
+		a.gitPanel.revealLine = t.Cursor.Line + 1
+		// A tab closed meanwhile was saved or discarded on its way out;
+		// either way the disk is the truth and there is nothing to say.
+		if open && t.Dirty {
+			name := a.relativePathFor(t.Path)
+			why := ""
+			if !a.autoSaveEnabled {
+				why = " (auto-save is off)"
+			}
+			a.flash(name + " isn't saved" + why + " — the review shows the copy on disk until it is")
+		}
+	}
 	a.requestGitPanelDiff(f)
+}
+
+// gitPanelUnsavedNotes are the git panel header's spellings of "the
+// review below is missing edits", longest first; the header draws the
+// first that fits (gitPanelHeaderLabels).
+var gitPanelUnsavedNotes = []string{" ● unsaved edits aren't in this diff ", " ● unsaved "}
+
+// gitPanelReviewMissesEdits reports whether the git panel's review pane
+// shows git's diff of a file whose open tab holds edits that nothing is
+// about to write — so the hunks on screen are the disk's, not what the
+// editor shows (N-153). Not while the pane is being edited: it shows the
+// buffer then.
+//
+// "Nothing is about to write" is auto-save switched off, or a tab it
+// skips that can be told without touching the disk (deleted on disk,
+// a character the file's code page can't hold — Unencodable is
+// memoised, so a per-frame ask is two compares). With auto-save on, a
+// dirty tab is only seconds from being saved and the review refreshes
+// itself then (the save refreshes git's status, which re-asks the
+// selected file's diff); a notice blinking on at every typing pause
+// would be noise. A read-only file is the one skip this misses — telling
+// needs a stat, which draw never does; the leave flash still says it.
+func (a *App) gitPanelReviewMissesEdits() bool {
+	if !a.gitPanel.open || a.gitPanel.diffPath == "" || a.diffEditOn(diffSurfGit) {
+		return false
+	}
+	t := a.tabForPath(a.gitPanel.diffPath)
+	if t == nil || !t.Dirty {
+		return false
+	}
+	return !a.autoSaveEnabled || !autoSavable(t) || t.Unencodable() != nil
 }

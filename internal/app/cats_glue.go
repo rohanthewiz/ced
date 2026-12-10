@@ -335,18 +335,21 @@ func (a *App) catsSubscribe() {
 	scr := a.screen
 	a.cats.stream = cats.Subscribe(
 		a.cats.caps.ControlSocket,
-		// Three names, three consumers: pane_notify is a sibling agent asking
+		// Four names, four consumers: pane_notify is a sibling agent asking
 		// for a human; theme_changed is the host's appearance arriving
 		// unasked; focus_changed refreshes the pane cache and, on a cats too
 		// old to send theme_changed, still drives the theme poll that event
-		// replaces (catstheme.go). Nothing else is subscribed — an idle editor
-		// should not be woken by every title change in the session.
+		// replaces (catstheme.go); pane_open_file is cats asking THIS editor
+		// to open a file someone clicked (catsopenfile.go). Nothing else is
+		// subscribed — an idle editor should not be woken by every title
+		// change in the session.
 		//
 		// Naming an event this host may not have costs nothing: the filter is
 		// a list the server matches names against, so an unknown one simply
 		// never matches.
 		cats.SubscribeFilter{Events: []string{
 			cats.EventPaneNotify, cats.EventThemeChanged, cats.EventFocusChanged,
+			cats.EventPaneOpenFile,
 		}},
 		func(ev cats.Event) {
 			postResult(scr, &catsEvent{when: time.Now(), kind: catsKindFrame, frame: ev})
@@ -386,6 +389,10 @@ func (a *App) catsFrame(ev cats.Event) {
 		// changed — a new pane, a closed one — which is what the agent
 		// segment reads (catsagents.go).
 		a.catsPollPanes()
+		return
+	}
+	if ev.Name == cats.EventPaneOpenFile {
+		a.catsOpenFileFrame(ev)
 		return
 	}
 	if ev.Name != cats.EventPaneNotify {

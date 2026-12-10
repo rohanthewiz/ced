@@ -129,3 +129,22 @@ func TestOpenGoToLine_HintNamesTheRange(t *testing.T) {
 		t.Fatalf("hint = %q, want it to name the last line", m.hint)
 	}
 }
+
+// TestGoToLine_ExportedBeforeRun is `ced file:150` as main drives it:
+// between New and Run, before the loop has measured the screen. The line
+// must still be centered rather than left for the first frame to park on
+// the bottom row, and the arguments are 1-based.
+func TestGoToLine_ExportedBeforeRun(t *testing.T) {
+	a := seedGotoApp(t, 300)
+	a.width, a.height = 0, 0 // as New leaves them; Run measures on entry
+
+	a.GoToLine(150, 5)
+
+	tab := a.activeTabPtr()
+	if tab.Cursor.Line != 149 || tab.Cursor.Col != 4 {
+		t.Fatalf("cursor = %d:%d (0-based), want 149:4", tab.Cursor.Line, tab.Cursor.Col)
+	}
+	if tab.ScrollY == 0 || tab.ScrollY >= 149 {
+		t.Fatalf("scroll = %d — the jump should have centered before the first frame", tab.ScrollY)
+	}
+}

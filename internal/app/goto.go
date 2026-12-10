@@ -131,6 +131,32 @@ func (a *App) goToLine(line, col int) {
 	}
 }
 
+// GoToLine is main's door onto goToLine, for a `ced file:42:7` command
+// line: 1-based, as a toolchain prints it, and a column below 1 means the
+// start of the line. It runs between New and Run, so two things the loop
+// normally provides are provided here:
+//
+//   - the recover, for the reason OpenFile has one (a panic before Run must
+//     still hand the terminal back);
+//   - the screen size. Run measures the screen on entry, so before it the
+//     editor rect is empty and goToLine's "center the line" would be
+//     skipped, leaving the first frame's EnsureVisible to park the line on
+//     the bottom row instead — the exact placement goToLine exists to avoid.
+func (a *App) GoToLine(line, col int) {
+	defer a.recoverRun()
+	if line < 1 {
+		return
+	}
+	if a.width == 0 && a.height == 0 && a.screen != nil {
+		a.width, a.height = a.screen.Size()
+	}
+	c := col - 1
+	if c < 0 {
+		c = 0
+	}
+	a.goToLine(line-1, c)
+}
+
 // hasGoToLine reports whether there's a text buffer to jump around in.
 func (a *App) hasGoToLine() bool {
 	t := a.activeTabPtr()

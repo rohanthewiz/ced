@@ -54,6 +54,12 @@ const (
 	EventPaneRemoved  = "pane_removed"
 	EventFocusChanged = "focus_changed"
 
+	// EventPaneOpenFile is addressed AT a pane rather than reported about
+	// one: cats' pane.open_file picked that pane's editor to open a file.
+	// Every subscriber sees it; only the editor whose own pane it names acts
+	// (internal/app/catsopenfile.go).
+	EventPaneOpenFile = "pane_open_file"
+
 	// EventThemeChanged is the one SESSION-scoped event: it names no pane, so
 	// cats emits it with pane 0 and a pane-filtered subscription would not see
 	// it. ced subscribes by event name and never by pane, so that costs nothing
@@ -121,6 +127,18 @@ type PaneTextEvent struct {
 	Pane  uint32 `json:"pane"`
 	Title string `json:"title,omitempty"`
 	Cwd   string `json:"cwd,omitempty"`
+}
+
+// PaneOpenFileEvent is EventPaneOpenFile's payload (cats
+// internal/app/events.go PaneOpenFileEvent): open Path in the editor running
+// in Pane. Path is verbatim as cats' caller gave it, because only this
+// machine can resolve it. Line and Column are 1-based; 0 means "wherever the
+// file opens".
+type PaneOpenFileEvent struct {
+	Pane   uint32 `json:"pane"`
+	Path   string `json:"path"`
+	Line   int    `json:"line,omitempty"`
+	Column int    `json:"column,omitempty"`
 }
 
 // PaneExitedEvent is EventPaneExited's payload.

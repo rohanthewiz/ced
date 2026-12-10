@@ -1152,9 +1152,17 @@ hand-check rather than code (§5 item 2).
    detection-driven and its hook state reports are dropped), so an
    unprefixed name is both correct and necessary. Toast/push policy beyond
    the sidebar was not exercised — it is cats-side configuration.
-6. *(Later, if splits feel good)* `pane.open_file` convention — cats asks
+6. ✅ **shipped 2026-12-10** — `pane.open_file` convention — cats asks
    the focused editor pane to open a path (inverse of `ced --remote`):
-   "click a file anywhere in cats → opens in ced".
+   "click a file anywhere in cats → opens in ced". cats had the command and
+   the `pane_open_file` event already; ced now subscribes and acts on events
+   addressed at its own pane (`internal/app/catsopenfile.go`), and accepts
+   `ced file:line[:col]` so the editor cats has to START lands on the line
+   too (cats' `editor.command_at_line`, default `["ced",
+   "{path}:{line}:{col}"]`). The browser side is ⌘-click on any printed path
+   (`x.go:42`, `./a/b.go:12:5`), checked against the pane's cwd with
+   `file.stat` before it is underlined. Not carried: the line on a
+   `ced --remote file:42` handoff (the remote request has no line field).
 7. ✅ **shipped cats-side 2026-08-13 (cats `ff8c89a`)** — **`pane.split`
    returns its new pane.** `{pane}`, not `{num, pane}`: a split happens inside
    the tab the caller is already in, so naming the tab would report something

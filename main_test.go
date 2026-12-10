@@ -280,6 +280,56 @@ func TestResolveArgs_MissingFileTreatsAsNew(t *testing.T) {
 	}
 }
 
+// TestResolveArgs_LineSuffix pins `ced file:line[:col]`, the spelling a
+// compiler prints and the one cats' editor.command_at_line spawns ced
+// with. The file on disk is asked first, so a name that really contains
+// ":<digits>" is still openable as itself.
+func TestResolveArgs_LineSuffix(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "x.go")
+	if err := os.WriteFile(file, []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	literal := filepath.Join(dir, "notes:2")
+	if err := os.WriteFile(literal, []byte("hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name      string
+		arg       string
+		open      string
+		line, col int
+	}{
+		{"line and column", file + ":314:22", file, 314, 22},
+		{"line only", file + ":12", file, 12, 0},
+		{"no suffix", file, file, 0, 0},
+		{"a name that really has the suffix", literal, literal, 0, 0},
+		{"missing file with a line is still a new file", filepath.Join(dir, "new.go") + ":3", filepath.Join(dir, "new.go"), 3, 0},
+		{"line zero is no line", file + ":0", file, 0, 0},
+		{"column zero is the line's start", file + ":7:0", file, 7, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := resolveArgs([]string{c.arg})
+			if got.Err != nil {
+				t.Fatalf("error: %v", got.Err)
+			}
+			if got.OpenFile != c.open || got.Line != c.line || got.Col != c.col {
+				t.Fatalf("got %q at %d:%d, want %q at %d:%d",
+					got.OpenFile, got.Line, got.Col, c.open, c.line, c.col)
+			}
+		})
+	}
+
+	// A directory has no line to land on: it opens as the root, line dropped.
+	got := resolveArgs([]string{dir + ":3"})
+	if got.Err != nil || got.RootDir != dir || got.OpenFile != "" || got.Line != 0 {
+		t.Fatalf("dir:3 → root %q open %q line %d err %v; want the directory as root, no line",
+			got.RootDir, got.OpenFile, got.Line, got.Err)
+	}
+}
+
 // TestResolveArgs_VersionFlag covers every flavour of --version we
 // accept. Failing here would mean a user typing `--version` lands in
 // the editor instead of seeing a printed version.

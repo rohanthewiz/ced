@@ -289,6 +289,8 @@ ced ~/code/app   # opens a specific project root
 ced app/main.go  # opens a file; the project root is its git repository
                  #   (its parent dir outside one; --root <dir> to choose)
 ced new-file.go  # creates the file on first save (vim-style)
+ced app/main.go:314:22   # opens it at line 314, column 22 (the compiler spelling);
+                         #   inside cats, ⌘-clicking a path like this opens it here
 ced --last       # reopen the most recently edited folder
 ced --remote app/main.go  # open it in the ced already running on its project, then exit
                           #   (starts a normal editor when none is running)

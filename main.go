@@ -20,6 +20,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/urfave/cli/v2"
@@ -65,7 +67,11 @@ type cliResult struct {
 	Last     bool   // --last: root at the most recently opened folder
 	Remote   bool   // --remote: hand the file to a running instance if there is one
 	Wait     bool   // --wait: don't return until the editor is done with the file
-	Err      error
+	// Line and Col come from a `file:line[:col]` argument (splitLineSuffix),
+	// 1-based as a toolchain prints them; 0 means "wherever the file opens".
+	Line int
+	Col  int
+	Err  error
 }
 
 // helpText is the whole `ced --help` output, and it is installed as
@@ -85,6 +91,10 @@ Usage:
   ced <file>              Open a file. The project root is the repository
                           it is in (the nearest folder holding .git), or
                           its parent directory outside a repository.
+  ced <file>:<line>[:<col>]
+                          Open a file at a line (and column), spelled the
+                          way compilers print it: ced app.go:314:22.
+                          A --remote handoff opens the file without it.
   ced --last              Reopen the most recently edited folder.
   ced --root <dir> <file> Open the file with <dir> as the project root,
                           instead of the one guessed from its path.
@@ -140,6 +150,9 @@ var favSubcommands = []string{"add", "rm", "remove", "list", "ls", "path", "help
 //
 // A real IO error (permissions, EIO) is surfaced rather than swallowed
 // into a "directory not found" several seconds later.
+//
+// A `:line[:col]` suffix is split off BEFORE this runs (splitLineSuffix),
+// so target here is always the path alone.
 func resolveTarget(target string) (root, openFile string, err error) {
 	info, statErr := os.Stat(target)
 	switch {
@@ -150,6 +163,47 @@ func resolveTarget(target string) (root, openFile string, err error) {
 	default:
 		return "", "", statErr
 	}
+}
+
+// lineSuffixRe matches the `:line` or `:line:col` a compiler, a test
+// runner or cats' "open at line" spawn (editor.command_at_line) appends to
+// a path. The path part is non-greedy so "app.go:314:22" splits as
+// app.go / 314 / 22 rather than app.go:314 / 22; it is also required to be
+// non-empty so a bare ":12" is not a path.
+var lineSuffixRe = regexp.MustCompile(`^(.+?):(\d+)(?::(\d+))?$`)
+
+// splitLineSuffix peels a `:line[:col]` suffix off a path argument.
+//
+// The file on disk is asked first. A name that really exists as given —
+// a file literally called "notes:2" — is opened as that file and nothing
+// is split; only an argument that names nothing is read as a location. The
+// alternative (always split) would make such a file unopenable from the
+// command line, and that is a worse failure than an occasional unexpected
+// "new file" for a name that merely looks like a location.
+//
+// A split path is not itself required to exist: `ced new.go:1` is the same
+// "create it" intuition as `ced new.go`, and the line simply clamps.
+func splitLineSuffix(target string) (path string, line, col int) {
+	if _, err := os.Stat(target); err == nil {
+		return target, 0, 0
+	}
+	m := lineSuffixRe.FindStringSubmatch(target)
+	if m == nil {
+		return target, 0, 0
+	}
+	// Atoi cannot fail on \d+ short of overflow; an overflowed line is
+	// treated as no line rather than as an error, since goToLine clamps
+	// anyway and the file is still the thing the user asked for.
+	line, err := strconv.Atoi(m[2])
+	if err != nil || line < 1 {
+		return m[1], 0, 0
+	}
+	if m[3] != "" {
+		if c, err := strconv.Atoi(m[3]); err == nil && c > 0 {
+			col = c
+		}
+	}
+	return m[1], line, col
 }
 
 // fileRoot picks the project root for a file named on the command line:
@@ -290,11 +344,18 @@ func runEdit(c *cli.Context, res *cliResult) error {
 	waitFlag := c.Bool("wait") || c.Bool("remote-wait")
 
 	root, openFile := ".", ""
+	line, col := 0, 0
 	if target := c.Args().First(); target != "" {
 		var err error
+		target, line, col = splitLineSuffix(target)
 		root, openFile, err = resolveTarget(target)
 		if err != nil {
 			return err
+		}
+		if openFile == "" {
+			// A directory has no line to land on; `ced dir:3` opening the
+			// directory is more useful than refusing it.
+			line, col = 0, 0
 		}
 	}
 
@@ -338,6 +399,7 @@ func runEdit(c *cli.Context, res *cliResult) error {
 	res.Action = actionEdit
 	res.RootDir = root
 	res.OpenFile = openFile
+	res.Line, res.Col = line, col
 	res.Remote, res.Wait = remoteFlag, waitFlag
 	res.Last = c.Bool("last")
 	return nil
@@ -749,7 +811,10 @@ func main() {
 	// The reveal rides the same one-shot seam as the file argument: both
 	// describe how this INVOCATION started, not a property of the
 	// workspace, so a folder switch must not repeat either of them.
-	for openFile, reveal := res.OpenFile, res.Reveal; ; openFile, reveal = "", "" {
+	//
+	// The line from a `file:line` argument is the same kind of one-shot:
+	// it belongs to the file argument and is dropped with it.
+	for openFile, reveal, line, col := res.OpenFile, res.Reveal, res.Line, res.Col; ; openFile, reveal, line, col = "", "", 0, 0 {
 		a, err := app.New(root)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "ced: failed to start:", err)
@@ -757,6 +822,9 @@ func main() {
 		}
 		if openFile != "" {
 			a.OpenFile(openFile)
+			if line > 0 {
+				a.GoToLine(line, col)
+			}
 		}
 		if reveal != "" {
 			a.RevealPath(reveal)

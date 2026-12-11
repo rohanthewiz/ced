@@ -116,6 +116,7 @@ internal/app/
   splitter.go treeautofit.go treefilter.go treemarks.go overflow.go
   find.go findall.go findalllive.go projectsearch.go goto.go bracket.go
   markdown.go softwrap.go wordhl.go multicaret.go
+  mdselect.go                 Markdown preview drag-select: display-row space, copy on release
   lsp*.go hovermodal.go diagtip.go diagnote.go diagmerge.go
   workspaceedit.go
   copilot*.go chatcomposer.go chatagent.go chatarchive.go summarize.go gonotes.go
@@ -632,6 +633,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   (EditRev, width); theme switch must `InvalidateMarkdown` (via
   `restyleTabs`). `MarkdownRows` is shared by draw and hit-test; every
   row names its source line (-1 = nearest above).
+- Drag-select (mdselect.go): App.mdSel in DISPLAY-ROW space, stamped
+  (tab, EditRev, width) — any mismatch drops it; runs under the editor's
+  `dragMode` "editor" + its auto-scroll; copies the RENDERED text on
+  release (diffselect's rule), ⌘C re-copies, Esc / outside press clear.
+  First press of the double-click only arms an empty anchor.
 - Keys swallowed except navigation. Prose word-wraps, code hard-wraps
   with tabs expanded; fences highlighted via one `HighlightLang` pass.
   `md-code-bg` is a derived key (`TestDerive_MDCodeBGIsVisiblyOffTheBackground`).

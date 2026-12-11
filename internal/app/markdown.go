@@ -107,6 +107,7 @@ func (a *App) toggleMarkdownView() {
 	}
 	on := !t.IsMarkdownView()
 	t.SetMarkdownView(on)
+	a.mdSelClear()
 	if on {
 		a.flash("Markdown preview — esc v for source, double-click a line to edit it")
 		return
@@ -123,6 +124,7 @@ func (a *App) leaveMarkdownView(t *editor.Tab, line int) {
 		return
 	}
 	t.SetMarkdownView(false)
+	a.mdSelClear()
 	if line >= 0 && t.Buffer != nil {
 		if max := t.Buffer.LineCount() - 1; line > max {
 			line = max
@@ -212,11 +214,11 @@ func (a *App) handleMarkdownKey(t *editor.Tab, ev *tcell.EventKey) bool {
 	return true
 }
 
-// markdownPress handles a click inside a preview. A single click does
-// nothing — there is no caret to place and no selection to start, so a
-// press that moved something invisible would be a mystery — while a
-// DOUBLE click leaves the preview on that line. Same gesture the git
-// panels use to go from a row to the code it describes.
+// markdownPress handles a click inside a preview. A single click arms a
+// drag selection (mdselect.go) — no caret, just an anchor that selects
+// nothing until the pointer moves — while a DOUBLE click leaves the
+// preview on that line. Same gesture the git panels use to go from a row
+// to the code it describes.
 func (a *App) markdownPress(t *editor.Tab, x, y int) {
 	ex, ey, ew, eh := a.editorRect()
 	if x < ex || x >= ex+ew || y < ey || y >= ey+eh {
@@ -230,6 +232,7 @@ func (a *App) markdownPress(t *editor.Tab, x, y int) {
 		return
 	}
 	a.lastClick = clickRecord{x: x, y: y, when: now}
+	a.mdSelStart(t, x, y)
 }
 
 // previewingPath reports whether path is open in a tab that is CURRENTLY

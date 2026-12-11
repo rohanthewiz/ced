@@ -942,7 +942,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Move tool window…` | | Pick a tool, then an edge. |
 | `Reset tool layout` | | Everything back to tree left, editor the rest. |
 | `Dock find-all results right` / `Dock find-all results at top` | | Where the Find-all list sits (`"findalldock"`). |
-| `Preview markdown` / `Show markdown source` | `esc v` | Rendered preview of the active markdown file. |
+| `Preview markdown` / `Show markdown source` | `esc v` | Rendered preview of the active markdown file. Drag across it to select text (copied on release, `⌘C` copies again); double-click a line to edit it. |
 | `Soft wrap` / `Stop soft wrap` | | Wrap long lines of the active tab at the window edge. See [Soft wrap](#soft-wrap). |
 | `Hide matching word highlight` / `Show matching word highlight` | | The box around other visible uses of the word at the caret (`"wordhl"`). |
 | `Hide inlay hints` / `Show inlay hints` | | Language-server inlay hints at the ends of lines (`"inlayhints"`). |

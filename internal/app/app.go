@@ -1574,6 +1574,8 @@ type App struct {
 	// actually seized, so an unmoved grab really is a no-op.
 	dragSplitOffset int
 	lastClick       clickRecord
+	// mdSel is the markdown preview's drag selection (mdselect.go).
+	mdSel mdSelState
 	lastTabRects    []tabRect
 	// tabGroups are the tab strip's groups in creation order
 	// (tabgroups.go). Empty for anyone who never made one, which keeps
@@ -3446,6 +3448,7 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 		// and every other diff pane's (diffSelSurfaces).
 		a.gitLog.pane.clearSel()
 		a.diffSelClearAll()
+		a.mdSelClear()
 		// …and for an armed compare panel: Esc is the universal "drop
 		// that", and a mode still claiming the next paste is exactly the
 		// thing a user reaches for Esc to get out of.
@@ -3652,6 +3655,11 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 		// Same for a compare / git panel diff selection.
 		if s, ok := a.diffSelLive(); ok && ev.Rune() == 'c' {
 			a.diffSelCopy(s, true)
+			return
+		}
+		// …and a markdown preview selection (mdselect.go).
+		if ev.Rune() == 'c' && a.mdSelLive() {
+			a.mdSelCopy(true)
 			return
 		}
 		switch ev.Rune() {
@@ -4292,6 +4300,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			a.gitLog.pane.clearSel()
 		}
 		a.diffSelClearOutside(x, y)
+		a.mdSelClearOutside(x, y)
 		// An edited diff pane follows the same rule: a press anywhere
 		// else is the user going to type somewhere else, so the pane goes
 		// back to its hunks (diffedit.go). Three places are exempt, being
@@ -4486,8 +4495,13 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	if a.dragMode == "gitlogsel" {
 		a.gitLogSelFinish()
 	}
-	// So does a compare / git panel diff drag (diffSelSurfaces).
+	// So does a compare / git panel diff drag (diffSelSurfaces)…
 	a.diffSelRelease()
+	// …and a drag across a markdown preview (mdselect.go), which runs
+	// under the editor's own drag mode.
+	if a.dragMode == "editor" && a.markdownTab() != nil {
+		a.mdSelCopy(false)
+	}
 	a.dragMode, a.dragSplitOffset = "", 0
 	a.stopAutoScroll()
 }
@@ -4847,7 +4861,12 @@ func (a *App) editorPress(x, y int) {
 // drop the drag entirely.
 func (a *App) editorDrag(x, y int) {
 	tab := a.activeTabPtr()
-	if tab == nil || tab.IsImage() || tab.IsMarkdownView() {
+	if tab == nil || tab.IsImage() {
+		return
+	}
+	// A preview drag selects rendered text (mdselect.go).
+	if tab.IsMarkdownView() {
+		a.markdownDrag(tab, x, y)
 		return
 	}
 	ex, ey, ew, eh := a.editorRect()
@@ -4941,6 +4960,10 @@ func (a *App) handleAutoScroll() {
 	tab := a.activeTabPtr()
 	if tab == nil {
 		a.stopAutoScroll()
+		return
+	}
+	if tab.IsMarkdownView() {
+		a.markdownAutoScroll(tab)
 		return
 	}
 	tab.Scroll(a.autoScrollDir)
@@ -6070,6 +6093,7 @@ func (a *App) draw() {
 		// diagnostic cache both move without telling anyone. diagnote.go.
 		a.stampDiagCaretNote(tab)
 		tab.Render(a.screen, a.theme, ex, ey, ew, eh)
+		a.paintMarkdownSelection()
 	} else {
 		a.drawEmptyEditor()
 	}

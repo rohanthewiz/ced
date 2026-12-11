@@ -1044,6 +1044,68 @@ func (t *Tab) SelectAll() {
 	t.breakUndoGroup()
 }
 
+// lineSelection is the range SelectLine puts on a line: the whole line
+// INCLUDING its line break, as (anchor, cursor). The selection runs
+// BACKWARDS — anchor at the start of the next line, caret at the start
+// of this one:
+//
+//	line 4:  │func helper() int {⏎     ← caret (4,0) … selection …
+//	line 5:  │    return 42                anchor (5,0)
+//
+// Why backwards: every "this line" verb reads the CARET's line (the
+// right-click Add bookmark / Copy reference rows, ≡ Nav Toggle bookmark,
+// the caret-line highlight), and a right-click inside a selection keeps
+// it rather than moving the caret. A forward range (VS Code's) parks the
+// caret on the NEXT line, so right-clicking the selected line's number
+// would bookmark the line below it. Copy / Cut / typing see the same
+// text either way. Line-range verbs (toggle comment, send to agent)
+// already drop a selection end sitting at column 0 of a later line.
+//
+// The last line has no break to take, so it runs to the end of its
+// text; an empty last line gives an empty range (nothing to select).
+func (t *Tab) lineSelection(line int) (anchor, cursor Position) {
+	cursor = Position{Line: line, Col: 0}
+	if line+1 < t.Buffer.LineCount() {
+		return Position{Line: line + 1, Col: 0}, cursor
+	}
+	return Position{Line: line, Col: len([]rune(t.Buffer.Lines[line]))}, cursor
+}
+
+// SelectLine selects line `line` whole (see lineSelection for the shape
+// and why the caret sits at the line's START). Secondary carets drop, as
+// for any explicit jump. Reports false — and changes nothing — for a
+// line outside the buffer or one with nothing to select (an empty last
+// line).
+func (t *Tab) SelectLine(line int) bool {
+	if t.Buffer == nil || line < 0 || line >= t.Buffer.LineCount() {
+		return false
+	}
+	anchor, cursor := t.lineSelection(line)
+	if anchor == cursor {
+		return false
+	}
+	t.Carets = nil
+	t.Anchor, t.Cursor = anchor, cursor
+	t.cursorMoved = true
+	t.breakUndoGroup()
+	return true
+}
+
+// LineSelected reports whether the selection is EXACTLY line `line`
+// whole, as SelectLine leaves it — in either direction, so a selection
+// dragged or shift-arrowed over the same span counts too. A selection
+// that merely covers the line among others does not: the caller toggles
+// on this, and "toggle" means undoing its own SelectLine.
+func (t *Tab) LineSelected(line int) bool {
+	if t.Buffer == nil || line < 0 || line >= t.Buffer.LineCount() || !t.HasSelection() {
+		return false
+	}
+	anchor, cursor := t.lineSelection(line)
+	selStart, selEnd := PosOrdered(t.Anchor, t.Cursor)
+	lineStart, lineEnd := PosOrdered(anchor, cursor)
+	return selStart == lineStart && selEnd == lineEnd
+}
+
 // RestoreView puts the cursor, the selection anchor, and both scroll
 // offsets back to a state captured earlier — the "abort a peek"
 // primitive, used by the Find-all popup when Esc means "put me back".

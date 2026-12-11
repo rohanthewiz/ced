@@ -147,6 +147,7 @@ internal/app/
   folder.go favorites.go favmanage.go recentlocations.go remote.go
   openfile.go                 Open file… / ⌘O: typed path anywhere on disk, Tab completes
   bookmarks.go                Project-wide bookmarks: park/adopt, verbs, persistence
+  lineselect.go               Line-number double-click toggles that line's selection
   cats_glue.go hostident.go theme.go
 ```
 
@@ -409,6 +410,16 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   caret helpers walk the string (`LineVisualColString`,
   `runesAroundCol`) — no `LineRunes` of a whole line every frame.
 - **Scroll clamp** allows overscroll (`max(viewH/2, 3)`) — intentional.
+- **Line-number double-click (lineselect.go)** toggles the selection of
+  that line (`Tab.SelectLine`: line + its break, caret at the line's
+  START, anchor at the next line's start — so caret-line verbs and a
+  right-click inside the selection aim at the selected line). Press 1 is
+  stamped (`lineNumClick`, apart from `lastClick`) WITH whether the line
+  was already the selection — editorPress collapses it before press 2.
+  Press 2 is claimed ahead of `diagGutterPress`, zeroes `lastClick`, and
+  holds `lineSelectDragMode` (held motion swallowed until release).
+  The line's other verbs (bookmark, label, copy reference) are
+  right-click rows, never another gutter gesture.
 - **Jump margin (jumpmargin.go)**: a JUMP (find hit via
   `FocusCurrentMatch`, `lspJumpTo`, nav retrace, goto, the peek/list
   landings) calls `MarkJump`, and Render reveals with `JumpMargin` (5,
@@ -1600,8 +1611,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - Painted in the line NUMBER (Accent + bold, `⚑` in the blank leading
   cell), not the mark cell — a diagnostic would hide it.
 - Doors: ≡ Nav rows (Toggle / Next / Previous / Bookmarks…), editor
-  right-click row, DOUBLE-click on a line number (own `bookmarkClick`
-  record, checked before `diagGutterPress`). No leader. Untitled tabs
+  right-click row (a right-click on a line NUMBER aims it at that line).
+  No leader. The line-number double-click is NOT a bookmark door any
+  more — it toggles the line's SELECTION (lineselect.go). Untitled tabs
   refuse. Next/Prev skip missing files; the picker labels and removes
   them. Clear all confirms.
 - Labels: `Bookmark.Label` is payload, never a key (text re-anchors);

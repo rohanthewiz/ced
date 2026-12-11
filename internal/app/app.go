@@ -695,9 +695,9 @@ func builtinMenuGroups() []menuGroup {
 			// Line bookmarks (bookmarks.go), beside favorites: those are
 			// places named in advance, these are lines marked as you
 			// read. No leader (the flat table is out of letters); the
-			// mouse door is a double-click on a line number and the
-			// editor's right-click menu. Next / Previous / the list stay
-			// clickable with none, to say how to make one.
+			// mouse door is the editor's right-click menu (a right-click
+			// on a line number aims at that line). Next / Previous / the
+			// list stay clickable with none, to say how to make one.
 			{splitAbove: true, label: "Toggle bookmark", action: (*App).menuToggleBookmark, enabled: (*App).hasFileTab},
 			// Naming sits under Toggle: it is the same "this line" verb
 			// with text, and it bookmarks an unmarked line on the way.
@@ -1585,10 +1585,11 @@ type App struct {
 	// tab, by absolute path. An open tab owns its own (editor/bookmark.go)
 	// and is never also listed here — see bookmarks.go.
 	bookmarks map[string][]editor.Bookmark
-	// bookmarkClick stamps the first press of a line-number double-click
-	// (bookmarkGutterPress); kept apart from lastClick, which the same
-	// press also stamps for editorPress's word-select.
-	bookmarkClick clickRecord
+	// lineNumClick stamps the first press of a line-number double-click
+	// (lineNumberPress, lineselect.go) with whether that line was the
+	// selection; kept apart from lastClick, which the same press also
+	// stamps for editorPress's word-select.
+	lineNumClick lineNumClickRecord
 
 	// statusSegs is the status bar's clickable spans, re-stamped by
 	// every drawStatusBar the same way lastTabRects tracks the tab
@@ -4272,6 +4273,13 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		return
 	}
 
+	// A line-number double-click holds the button (lineselect.go): held
+	// motion is swallowed, not re-read as a press that would move the
+	// caret and drop the line it just selected. Release ends it below.
+	if leftDown && a.dragMode == lineSelectDragMode {
+		return
+	}
+
 	// Initial press dispatch.
 	if leftDown && a.dragMode == "" {
 		// Any press outside the terminal panel hands the keyboard back
@@ -4449,11 +4457,14 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			if a.blameColumnPress(x, y) {
 				return
 			}
-			// A double-click on a line number toggles that line's
-			// bookmark (bookmarks.go). Ahead of the diagnostic press:
+			// A double-click on a line number toggles the selection of
+			// that line (lineselect.go). Ahead of the diagnostic press:
 			// the number cells are inside its gutter band, and on a
-			// marked line it would claim the second press too.
-			if a.bookmarkGutterPress(x, y) {
+			// marked line it would claim the second press too. Claimed
+			// presses hold lineSelectDragMode so a wiggle with the
+			// button still down cannot land as a new press.
+			if a.lineNumberPress(x, y) {
+				a.dragMode = lineSelectDragMode
 				return
 			}
 			// A press on a diagnosed line's gutter opens its message at

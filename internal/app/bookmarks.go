@@ -29,12 +29,12 @@
 //
 // Every verb is a ≡ Nav row (palette included). There is no leader: the
 // flat table is out of mnemonic letters, and the project's rule for a
-// new verb is a ≡ row. The mouse doors are the editor's right-click menu
-// (Add / Remove bookmark on the clicked line) and a DOUBLE-click on a
-// line number. Double rather than single, because a single click in the
-// gutter already places the caret (and opens a diagnostic's message on
-// a marked line); a double-click there used to select the line's first
-// word, which nobody aims at the line numbers to do.
+// new verb is a ≡ row. The mouse door is the editor's right-click menu
+// (Add / Remove bookmark, Label bookmark… on the clicked line); a
+// right-click on a line number aims it at that line. A double-click on a
+// line number used to toggle the bookmark too; it now toggles the line's
+// SELECTION (lineselect.go) — what every editor has taught that gesture
+// to mean — and the line's other verbs live in the right-click menu.
 //
 // # Persistence
 //
@@ -71,7 +71,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/history"
@@ -445,7 +444,7 @@ func closestBookmarkLine(bms []editor.Bookmark, r bookmarkRef) int {
 
 // bookmarksEmptyHint is what every verb says when there is nothing to
 // walk — the way to make one, not just the fact.
-const bookmarksEmptyHint = "No bookmarks yet — ≡ Nav → Toggle bookmark, or double-click a line number"
+const bookmarksEmptyHint = "No bookmarks yet — ≡ Nav → Toggle bookmark, or right-click a line → Add bookmark"
 
 // menuBookmarks lists every bookmark in a picker; picking one jumps to
 // it. Below a divider sit the clear rows: this file's (when it has any)
@@ -576,43 +575,6 @@ func bookmarkContextLabel(t *editor.Tab) string {
 		return "Remove bookmark"
 	}
 	return "Add bookmark"
-}
-
-// bookmarkGutterPress is the mouse door: a double-click on a line number
-// toggles that line's bookmark. The first press of the pair is only
-// stamped (and handed on — it still places the caret, or opens a
-// diagnostic's message), using a record of its own: sharing lastClick
-// with editorPress would make editorPress read the very press that
-// stamped it as the second half of a word-select double-click.
-func (a *App) bookmarkGutterPress(x, y int) bool {
-	t := a.activeTabPtr()
-	if t == nil || t.IsImage() || t.IsMarkdownView() || t.Path == "" {
-		return false
-	}
-	ex, ey, ew, eh := a.editorRect()
-	lx, ly := x-ex, y-ey
-	// The line numbers are everything left of the annotation column
-	// (which starts right after them); the mark cell and the blame
-	// column have verbs of their own.
-	numEnd, _ := t.AnnotationCols()
-	if lx < 0 || lx >= numEnd || ly < 0 || ly >= eh {
-		a.bookmarkClick = clickRecord{}
-		return false
-	}
-	now := time.Now()
-	prev := a.bookmarkClick
-	if prev.x == x && prev.y == y && now.Sub(prev.when) < doubleClickMs {
-		a.bookmarkClick = clickRecord{}
-		// HitTest, never ScrollY+row: under soft wrap a line spans rows.
-		pos, ok := t.HitTest(lx, ly, ew, eh)
-		if !ok {
-			return true
-		}
-		a.toggleBookmarkAt(t, pos.Line)
-		return true
-	}
-	a.bookmarkClick = clickRecord{x: x, y: y, when: now}
-	return false
 }
 
 // -----------------------------------------------------------------------------

@@ -56,8 +56,10 @@ The goals, in order:
   and the arrangement is remembered per project. See
   [Tool windows](#tool-windows).
 - **Mouse-driven everything** — click to place cursor, drag to select,
-  scroll wheel scrolls, double-click selects a word, drag past the edge
-  to auto-scroll a selection.
+  scroll wheel scrolls, double-click selects a word, double-click a line
+  number to select that whole line (again to deselect it), drag past the
+  edge to auto-scroll a selection. The line's other verbs — bookmark,
+  copy reference — are on its right-click menu.
 - **Change bars** — lines that differ from the last commit get a bar in
   the gutter (green added, blue changed, red `▁` where lines were
   removed). Rest the pointer on a bar — or click it — and a popup shows
@@ -147,10 +149,10 @@ The goals, in order:
   `≡` → Nav or the links on the "No file open" screen. Each repository
   keeps its own history, in a gitignored `.ced/history.bytdb`. See
   [Recent files and recent locations](#recent-files-and-recent-locations).
-- **Bookmarks** — double-click a line number to flag the line (`⚑`),
-  then walk every flagged line in the project with ≡ Nav → Next /
-  Previous bookmark, or pick one from **Bookmarks…**. See
-  [Bookmarks](#bookmarks).
+- **Bookmarks** — right-click a line (or its line number) → *Add
+  bookmark* to flag the line (`⚑`), then walk every flagged line in the
+  project with ≡ Nav → Next / Previous bookmark, or pick one from
+  **Bookmarks…**. See [Bookmarks](#bookmarks).
 - **Clipboard over SSH** — OSC 52. Inside `tmux` ced also hands the text
   to tmux (`tmux load-buffer -w`, tmux 3.2+), so copy works in an
   untouched tmux, where `allow-passthrough` is off and a passthrough
@@ -1245,7 +1247,11 @@ except for the rows whose answer is a view of the file or an edit to it
 The right-click puts the caret where you clicked first, so every
 language-server row aims at the symbol you clicked — unless you clicked
 inside your selection, which is kept for Copy, Cut and the selection
-rows.
+rows. A right-click on a line number opens the same menu aimed at that
+line — the place for the line's own rows (bookmark, label, copy
+reference), since a double-click on the number selects the line. A
+line selected that way keeps its caret at the line's start, so the
+bookmark and reference rows still aim at it.
 
 ### Multi-line editing
 
@@ -1795,9 +1801,10 @@ the accent colour and a `⚑` sits in front of it:
    10      return 42
 ```
 
-- **Add or remove one:** double-click the line number, right-click the
-  line → *Add bookmark* / *Remove bookmark*, or ≡ Nav → **Toggle
-  bookmark** (the caret's line).
+- **Add or remove one:** right-click the line — or its line number —
+  → *Add bookmark* / *Remove bookmark*, or ≡ Nav → **Toggle bookmark**
+  (the caret's line). (Double-clicking a line number selects the line;
+  right-clicking that selected number still bookmarks the same line.)
 - **Name one:** ≡ Nav → **Label bookmark…** (or right-click a bookmarked
   line → *Label bookmark…*) gives the caret line's bookmark a name,
   bookmarking the line first if it isn't yet. The prompt starts with the

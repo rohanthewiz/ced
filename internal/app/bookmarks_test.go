@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/history"
@@ -322,44 +321,53 @@ func TestBookmarksLabel_SaysNotSaved(t *testing.T) {
 	}
 }
 
-// TestBookmarkGutterPress_DoubleClickTogglesSingleDoesNot pins the mouse
-// door through the real router: one press on a line number only moves
-// the caret, a second on the same cell toggles that line, and a double
-// click in the code still selects a word.
-func TestBookmarkGutterPress_DoubleClickTogglesSingleDoesNot(t *testing.T) {
+// TestLineNumberDoubleClick_NoLongerBookmarks pins the retired gesture:
+// a double-click on a line number selects the line (lineselect.go) and
+// leaves its bookmark alone — the right-click row is the mouse door.
+func TestLineNumberDoubleClick_NoLongerBookmarks(t *testing.T) {
 	a, _, _ := bmTestApp(t)
 	a.draw()
 	ex, ey, _, _ := a.editorRect()
 	tab := a.activeTabPtr()
 
 	clickAt(a, ex+2, ey+2)
+	clickAt(a, ex+2, ey+2)
 	if tab.HasBookmark(2) {
-		t.Fatal("a single click must not bookmark")
+		t.Fatal("a double click on a line number must not bookmark any more")
 	}
-	if tab.Cursor.Line != 2 {
-		t.Errorf("single click should still place the caret: line %d", tab.Cursor.Line)
+	if !tab.LineSelected(2) {
+		t.Error("the double click should have selected the line instead")
 	}
-	clickAt(a, ex+2, ey+2)
-	if !tab.HasBookmark(2) {
-		t.Fatal("a double click on the line number should bookmark the line")
-	}
-	if tab.HasSelection() {
-		t.Error("the bookmark double-click must not also select a word")
-	}
+}
 
-	// A slow second press is two single clicks.
-	a.bookmarkClick.when = time.Now().Add(-time.Second)
-	clickAt(a, ex+2, ey+2)
-	if !tab.HasBookmark(2) {
-		t.Error("a slow second press must not toggle")
-	}
+// TestEditorContext_BookmarkRowAimsAtTheSelectedLine pins the reason the
+// line selection's caret sits at the line's START: right-clicking the
+// number of a line the double-click selected keeps the selection (the
+// click is inside it), and the bookmark row must still mark THAT line,
+// not the one below it.
+func TestEditorContext_BookmarkRowAimsAtTheSelectedLine(t *testing.T) {
+	a, _, _ := bmTestApp(t)
+	a.draw()
+	ex, ey, _, _ := a.editorRect()
+	tab := a.activeTabPtr()
 
-	// In the code, the double-click keeps its word-select meaning.
-	gx := ex + 10
-	clickAt(a, gx, ey+2)
-	clickAt(a, gx, ey+2)
-	if !tab.HasSelection() {
-		t.Error("a double click in the code should still select a word")
+	clickAt(a, ex+2, ey+2)
+	clickAt(a, ex+2, ey+2)
+	if !tab.LineSelected(2) {
+		t.Fatal("setup: the double click should select line 2")
+	}
+	m := openEditorContextAt(t, a, 2, 2)
+	if !tab.LineSelected(2) {
+		t.Error("a right-click inside the selection should keep it")
+	}
+	i := contextRowIndex(m, "Add bookmark")
+	if i < 0 {
+		t.Fatalf("no Add bookmark row in %v", m.items)
+	}
+	a.closeModal()
+	m.items[i].action(a)
+	if !tab.HasBookmark(2) || tab.HasBookmark(3) {
+		t.Errorf("bookmarks = %v, want line 2 only", tab.Bookmarks())
 	}
 }
 

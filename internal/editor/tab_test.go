@@ -888,6 +888,77 @@ func TestTab_SelectAll(t *testing.T) {
 	}
 }
 
+// TestTab_SelectLine_TakesTheLineBreakWithTheCaretAtTheStart pins the
+// shape: the line plus its break, caret at the line's start (so caret-
+// line verbs aim at the selected line), the last line to its end, and an
+// empty last line refused.
+func TestTab_SelectLine_TakesTheLineBreakWithTheCaretAtTheStart(t *testing.T) {
+	tab := &Tab{Buffer: NewBuffer("foo\nbar\nbaz\n")}
+	tab.Carets = []Caret{{Cursor: Position{Line: 2}}}
+	if !tab.SelectLine(1) {
+		t.Fatal("SelectLine(1) refused")
+	}
+	if tab.Cursor != (Position{Line: 1}) || tab.Anchor != (Position{Line: 2}) {
+		t.Fatalf("cursor %+v anchor %+v, want caret (1,0) anchor (2,0)", tab.Cursor, tab.Anchor)
+	}
+	if got := tab.SelectionText(); got != "bar\n" {
+		t.Errorf("selected %q, want the line with its break", got)
+	}
+	if tab.HasCarets() {
+		t.Error("SelectLine should drop secondary carets")
+	}
+
+	// The buffer's last line has no break to take.
+	tab2 := &Tab{Buffer: NewBuffer("foo\nbar")}
+	if !tab2.SelectLine(1) || tab2.SelectionText() != "bar" || tab2.Cursor.Line != 1 {
+		t.Errorf("last line: sel %q caret %+v", tab2.SelectionText(), tab2.Cursor)
+	}
+
+	// An empty last line (the one after a trailing newline) has nothing.
+	before := tab.Cursor
+	if tab.SelectLine(3) {
+		t.Error("an empty last line should be refused")
+	}
+	if tab.Cursor != before {
+		t.Error("a refused SelectLine must change nothing")
+	}
+	if tab.SelectLine(-1) || tab.SelectLine(9) {
+		t.Error("out-of-range lines should be refused")
+	}
+}
+
+// TestTab_LineSelected_MatchesOnlyTheExactLine pins the toggle's
+// question: SelectLine's range in either direction counts, a wider or
+// narrower selection and no selection do not.
+func TestTab_LineSelected_MatchesOnlyTheExactLine(t *testing.T) {
+	tab := &Tab{Buffer: NewBuffer("foo\nbar\nbaz")}
+	if tab.LineSelected(1) {
+		t.Fatal("no selection selects no line")
+	}
+	tab.SelectLine(1)
+	if !tab.LineSelected(1) || tab.LineSelected(0) || tab.LineSelected(2) {
+		t.Fatal("SelectLine(1) should read as line 1 only")
+	}
+	// The same span selected forwards (a drag) still counts.
+	tab.Anchor, tab.Cursor = Position{Line: 1}, Position{Line: 2}
+	if !tab.LineSelected(1) {
+		t.Error("a forward selection of the same span should count")
+	}
+	// Lines 1-2 together are not "line 1".
+	tab.Anchor, tab.Cursor = Position{Line: 1}, Position{Line: 2, Col: 3}
+	if tab.LineSelected(1) {
+		t.Error("a wider selection is not the line")
+	}
+	// The line's text without its break is not the line either.
+	tab.Anchor, tab.Cursor = Position{Line: 1}, Position{Line: 1, Col: 3}
+	if tab.LineSelected(1) {
+		t.Error("a selection short of the break is not the line")
+	}
+	if tab.LineSelected(7) {
+		t.Error("an out-of-range line is never selected")
+	}
+}
+
 // TestTab_EnsureVisible_Scrolls walks the cursor off-screen in each
 // direction and confirms ScrollY/ScrollX move to bring it back.
 func TestTab_EnsureVisible_Scrolls(t *testing.T) {

@@ -2052,6 +2052,15 @@ language's features and nothing else; the editor never nags about it.
 | C / C++ | `clangd` | `.c` `.h` `.cc` `.cpp` `.cxx` `.hpp` `.hh` `.hxx` |
 | Zig | `zls` | `.zig` |
 
+**Files changed outside ced reach gopls.** A `git checkout` in another
+pane, an agent's edit or another editor's save changes files gopls
+never re-reads by itself. ced notices on its refresh tick (every 10s
+while focused, and right after you switch back to it) and tells gopls
+which `.go` / `go.mod` / `go.sum` / `go.work` files were created,
+changed or deleted. Functions in a file that a checkout just added stop
+showing as `undefined` without a restart. The other servers watch the
+disk themselves.
+
 **TypeScript: either TypeScript 7 on its own, or the classic server
 with TypeScript 6.**
 

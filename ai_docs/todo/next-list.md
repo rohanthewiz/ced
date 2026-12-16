@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-155**
+**Next ID: N-156**
 
 ## Open
 
@@ -571,6 +571,16 @@ and `raised`.
   the pane; Shift+wheel / a sideways swipe scrolls it; `Esc s` saves and
   `Esc u` undoes while editing; ⌘ chords reach the tab. Also by eye: the
   `[↺]` lane and the `✎` header on a light theme.
+
+- **N-155** · raised `2026-1216-1635-gopls-watched-files` · value medium
+  **gopls hears about on-disk changes, by hand in a real ced.** The fix
+  (lspwatch.go) passes unit tests and a real-gopls test (a file defining
+  `helper()` appears on disk, `undefined: helper` goes away). What stays:
+  rebuild ced, open a Go project, `git checkout` a branch that adds a file
+  in another pane, and check that the `undefined` squiggles clear within
+  one tick (10s focused, at once on focus-in). Also check that a rewritten
+  (not new) file's changes are picked up, and that big repos show no
+  visible stall on the tick.
 
 ## Roadmap
 

@@ -1047,6 +1047,73 @@ func TestInitialize_SendsRootPathBesideRootURI(t *testing.T) {
 	srv.read(t) // the `initialized` notification
 }
 
+// TestInitialize_DeclaresWatchedFilesWithoutRegistration pins the
+// didChangeWatchedFiles declaration: present (ced sends on-disk changes;
+// gopls needs them), with dynamicRegistration FALSE so self-watching
+// servers keep their own watchers.
+func TestInitialize_DeclaresWatchedFilesWithoutRegistration(t *testing.T) {
+	c, srv, done := pipeClient(t, nil, nil)
+	defer done()
+
+	go func() { _ = c.Initialize("/p") }()
+	m := srv.read(t)
+	var p struct {
+		Capabilities struct {
+			Workspace struct {
+				Watched *struct {
+					Dynamic *bool `json:"dynamicRegistration"`
+				} `json:"didChangeWatchedFiles"`
+			} `json:"workspace"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(m.Params, &p); err != nil {
+		t.Fatalf("params: %v", err)
+	}
+	w := p.Capabilities.Workspace.Watched
+	if w == nil {
+		t.Fatal("workspace.didChangeWatchedFiles not declared")
+	}
+	if w.Dynamic == nil || *w.Dynamic {
+		t.Errorf("dynamicRegistration = %v, want explicit false", w.Dynamic)
+	}
+	srv.write(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":{"capabilities":{}}}`, *m.ID))
+	srv.read(t) // the `initialized` notification
+}
+
+// TestDidChangeWatchedFiles_WireShape checks the notification's method
+// and payload, and that an empty change list sends nothing.
+func TestDidChangeWatchedFiles_WireShape(t *testing.T) {
+	c, srv, done := pipeClient(t, nil, nil)
+	defer done()
+
+	if err := c.DidChangeWatchedFiles(nil); err != nil {
+		t.Fatalf("empty list: %v", err)
+	}
+	go func() {
+		_ = c.DidChangeWatchedFiles([]FileEvent{
+			{URI: PathToURI("/p/new.go"), Type: FileCreated},
+			{URI: PathToURI("/p/old.go"), Type: FileDeleted},
+		})
+	}()
+	// The empty call above wrote nothing, so the first frame on the wire
+	// is the real one.
+	m := srv.read(t)
+	if m.Method != "workspace/didChangeWatchedFiles" || m.ID != nil {
+		t.Fatalf("got method %q id %v, want the notification", m.Method, m.ID)
+	}
+	var p DidChangeWatchedFilesParams
+	if err := json.Unmarshal(m.Params, &p); err != nil {
+		t.Fatalf("params: %v", err)
+	}
+	want := []FileEvent{
+		{URI: PathToURI("/p/new.go"), Type: 1},
+		{URI: PathToURI("/p/old.go"), Type: 3},
+	}
+	if len(p.Changes) != len(want) || p.Changes[0] != want[0] || p.Changes[1] != want[1] {
+		t.Errorf("changes = %+v, want %+v", p.Changes, want)
+	}
+}
+
 // FuzzReadMessage feeds the Content-Length frame reader arbitrary bytes
 // (N-138): whatever a broken or hostile server writes, the read loop
 // gets an error or a message — never a panic (N-126d was a makeslice

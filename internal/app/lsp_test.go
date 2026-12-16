@@ -140,6 +140,15 @@ func (f *fakeLSPConn) DidClose(path string) error {
 	return nil
 }
 
+// DidChangeWatchedFiles records one "watched:" entry per change, as
+// "watched:<kind>:<base name>" with kind 1 created, 2 changed, 3 deleted.
+func (f *fakeLSPConn) DidChangeWatchedFiles(changes []lsp.FileEvent) error {
+	for _, c := range changes {
+		f.record(fmt.Sprintf("watched:%d:%s", c.Type, filepath.Base(c.URI)))
+	}
+	return nil
+}
+
 func (f *fakeLSPConn) Definition(string, lsp.Position) ([]lsp.Location, error) {
 	return f.defLocs, f.defErr
 }

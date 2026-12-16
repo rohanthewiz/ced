@@ -2700,6 +2700,11 @@ func (a *App) handleEvent(ev tcell.Event) {
 		if m, ok := a.modal.(*finderModal); ok {
 			m.refresh(a)
 		}
+		// A rebuilt index is how a file CREATED on disk first becomes
+		// visible; tell the language servers that watch it (lspwatch.go).
+		a.lspWatchScan()
+	case *lspWatchScannedEvent:
+		a.handleLSPWatchScanned(e)
 	case *lspReadyEvent:
 		a.handleLSPReady(e)
 	case *lspExitEvent:
@@ -2935,6 +2940,10 @@ func (a *App) refreshTreePipeline(gitInline bool) {
 	}
 	a.reconcileOpenTabsWithDisk()
 	a.requestOpenTabDiffs()
+	// Files rewritten or deleted behind a language server's back (a
+	// checkout in another pane) are reported on the same beat; created
+	// ones follow the finder rebuild (lspwatch.go).
+	a.lspWatchScan()
 }
 
 // handleCustomActionDone surfaces the result of an async custom-action

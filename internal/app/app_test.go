@@ -175,7 +175,7 @@ func newTestApp(t testing.TB, root string) *App {
 	// ANY handled file whose slot has no fake (a .py, a .rs) would spawn
 	// whatever server the machine carries. The Restart row clears a
 	// slot's dead verdict by design, which is the chat agent's argument
-	// exactly. The two real-gopls tests opt back in with useRealLSPBinaries.
+	// exactly. The real-gopls tests opt back in with useRealLSPBinaries.
 	prevLSPLook := lspLookPath
 	lspLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	t.Cleanup(func() { lspLookPath = prevLSPLook })

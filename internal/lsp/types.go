@@ -167,6 +167,29 @@ type DidCloseParams struct {
 	TextDocument TextDocumentIdentifier `json:"textDocument"`
 }
 
+// FileChangeType is the kind of one on-disk change reported by
+// workspace/didChangeWatchedFiles. The values are the protocol's.
+type FileChangeType int
+
+// The three file change kinds the protocol defines.
+const (
+	FileCreated FileChangeType = 1
+	FileChanged FileChangeType = 2
+	FileDeleted FileChangeType = 3
+)
+
+// FileEvent is one file's change in a didChangeWatchedFiles notification.
+type FileEvent struct {
+	URI  string         `json:"uri"`
+	Type FileChangeType `json:"type"`
+}
+
+// DidChangeWatchedFilesParams is the payload of
+// workspace/didChangeWatchedFiles.
+type DidChangeWatchedFilesParams struct {
+	Changes []FileEvent `json:"changes"`
+}
+
 // TextDocumentPositionParams is the shared request payload of
 // definition and hover — a document plus a position in it.
 type TextDocumentPositionParams struct {

@@ -63,6 +63,9 @@ type lspConn interface {
 	DidChange(path string, version int, text string) error
 	DidSave(path string) error
 	DidClose(path string) error
+	// DidChangeWatchedFiles reports on-disk changes the server can't see
+	// for itself (lspwatch.go).
+	DidChangeWatchedFiles(changes []lsp.FileEvent) error
 	Definition(path string, pos lsp.Position) ([]lsp.Location, error)
 	// Locations is definition's shape under another method name —
 	// implementation and typeDefinition (lspgoto.go).
@@ -152,6 +155,9 @@ type lspState struct {
 	// from an older ask must not outlive a newer one and hand back ranges
 	// measured against a document that has since been rewritten.
 	actionSeq int
+
+	// watch is the on-disk scan's coalescing state (lspwatch.go).
+	watch lspWatchState
 
 	// diags is keyed by absolute path. gopls publishes for any file in
 	// the workspace, not just open ones; keeping them all costs little
@@ -417,6 +423,9 @@ func (a *App) handleLSPReady(e *lspReadyEvent) {
 			a.lspOpenDoc(t)
 		}
 	}
+	// The server just read the disk: take the baseline its later
+	// didChangeWatchedFiles reports are measured against.
+	a.lspWatchScan()
 }
 
 // handleLSPExit marks ONE server dead and clears every diagnostic it
@@ -459,6 +468,9 @@ func (a *App) lspDropServer(id string) {
 	sv.starting = false
 	sv.pull = false
 	sv.progress, sv.progressLast = nil, ""
+	// The next client loads the disk afresh, so the old scan is no
+	// baseline for it: its first scan only records (lspwatch.go).
+	sv.watch = nil
 	// Everything per-document is keyed by path, and a path names its
 	// server, so "this server's share" is a filter rather than a second
 	// set of maps.

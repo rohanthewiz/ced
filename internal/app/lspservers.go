@@ -58,6 +58,7 @@ import (
 	"time"
 
 	"github.com/rohanthewiz/ced/internal/child"
+	"github.com/rohanthewiz/ced/internal/editor"
 )
 
 // lspServerDef describes one language server: what to run and which
@@ -83,6 +84,12 @@ type lspServerDef struct {
 	// others, keyed by its argv[0] (N-101). Most commands need nothing:
 	// absent means trust PATH, push diagnostics, no settings.
 	traits map[string]lspCommandTraits
+	// watch lists the files whose on-disk changes ced reports to this
+	// server (workspace/didChangeWatchedFiles, lspwatch.go): an entry
+	// starting with "." is an extension, anything else an exact base
+	// name. Empty = the server watches the disk itself and ced scans
+	// nothing for it. See lspwatch.go for why only gopls needs one.
+	watch []string
 }
 
 // lspCommandTraits are the per-COMMAND facts that alternates for the same
@@ -127,6 +134,10 @@ var lspServers = []lspServerDef{
 		id:       "gopls",
 		commands: [][]string{{"gopls"}},
 		exts:     []string{".go"},
+		// gopls never watches the disk: a file created, rewritten or
+		// deleted behind its back (a checkout) is invisible until told.
+		// The module files decide what a package even is.
+		watch: []string{".go", "go.mod", "go.sum", "go.work", "go.work.sum"},
 		// gopls ships with EVERY hint off. The two left out are the
 		// noisy ones: composite-literal types repeat what the line
 		// already says, and constant values annotate every iota.
@@ -347,6 +358,13 @@ type lspServer struct {
 	// status bar shows. See lspprogress.go.
 	progress     map[string]*lspProgressItem
 	progressLast string
+
+	// watch is the last on-disk scan of the server's watched files
+	// (lspServerDef.watch), absolute path → stamp; nil = no baseline yet,
+	// so the next scan only records. REPLACED whole on every apply, never
+	// edited in place: a scan goroutine may still be reading the old map.
+	// See lspwatch.go.
+	watch map[string]editor.DiskStamp
 }
 
 // lspServerFor returns the definition that handles path, or nil when no

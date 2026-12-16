@@ -118,6 +118,7 @@ internal/app/
   markdown.go softwrap.go wordhl.go multicaret.go
   mdselect.go                 Markdown preview drag-select: display-row space, copy on release
   lsp*.go hovermodal.go diagtip.go diagnote.go diagmerge.go
+  lspwatch.go                 workspace/didChangeWatchedFiles: stat-polls watched files, tells gopls
   workspaceedit.go
   copilot*.go chatcomposer.go chatagent.go chatarchive.go summarize.go gonotes.go
   mcp.go skills.go plugins.go plugincmd.go plugindeco.go
@@ -837,6 +838,17 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   (declines a busy screen); a start from opening a file stays silent.
 - Sync via `EditRev` vs `syncedRev`, 300ms debounce; saves flush before
   didSave. Absolute paths only (root and tab paths).
+- **On-disk changes (lspwatch.go)**: gopls never watches the disk, so a
+  file a checkout created stayed "undefined" until a restart. ced declares
+  `didChangeWatchedFiles` with `dynamicRegistration: false` (self-watching
+  servers keep their own watchers) and POLLS: `lspWatchScan` stats the
+  finder index ∪ the last baseline, filtered by `lspServerDef.watch`
+  (opt-in; only gopls has one), off the loop, one in flight + rerun,
+  seq + slot `gen` checked. Triggers: the refresh pipeline (tick, focus-in,
+  git commands), `finderRebuiltEvent` (how a CREATED file first shows) and
+  `handleLSPReady` (baseline: records, sends nothing). No index → no scan
+  (never "everything deleted"); only ENOENT is a deletion; open tabs are
+  not reported (overlays). `lspDropServer` forgets the baseline.
 - Initialize sends `rootPath` BESIDE `rootUri` (N-103): pyright and
   basedpyright read only rootPath / workspaceFolders — without it they
   run rootless (no pyrightconfig.json, false unresolved imports).
@@ -862,7 +874,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   symbol uses are also editor right-click rows, N-081).
 - Tests: `a.lsp.dead = true` + `lspLookPath` pinned; inject
   `fakeLSPConn` via `a.lspInstall(lspGoServerID, fake)`;
-  `useRealLSPBinaries` for the two real-gopls tests.
+  `useRealLSPBinaries` for the real-gopls tests.
 - Verb specifics:
   - Symbols (Esc-D): a picker, not a palette source; kind word LAST in
     the label; jump to `selectionRange`.

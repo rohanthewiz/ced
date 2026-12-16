@@ -766,6 +766,19 @@ func (c *Client) InitializeWithOptions(rootDir string, options any) error {
 				// executeCommand needs no options; declaring it is how the
 				// server learns those commands are runnable at all.
 				"executeCommand": map[string]any{},
+				// didChangeWatchedFiles says this client SENDS on-disk
+				// changes (app/lspwatch.go polls for them). gopls has no
+				// watcher of its own: without these notifications a file a
+				// `git checkout` created never joins its package, and every
+				// use of a function declared there reads "undefined".
+				// dynamicRegistration is false on purpose: ced decides what
+				// it watches (lspServerDef.watch) instead of honouring a
+				// server's glob registrations, and servers that do watch
+				// for themselves (pyright, rust-analyzer, tsserver) keep
+				// doing so exactly as when the capability was absent —
+				// they only hand watching to a client that accepts
+				// registrations.
+				"didChangeWatchedFiles": map[string]any{"dynamicRegistration": false},
 			},
 		},
 	}
@@ -820,6 +833,18 @@ func (c *Client) DidClose(path string) error {
 	return c.Notify("textDocument/didClose", DidCloseParams{
 		TextDocument: TextDocumentIdentifier{URI: PathToURI(path)},
 	})
+}
+
+// DidChangeWatchedFiles reports files that changed on DISK behind the
+// server's back: created, rewritten or deleted by something other than
+// the editor's own document sync (a git checkout, another editor, an
+// agent). An empty list sends nothing — the protocol has no use for an
+// empty notification.
+func (c *Client) DidChangeWatchedFiles(changes []FileEvent) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	return c.Notify("workspace/didChangeWatchedFiles", DidChangeWatchedFilesParams{Changes: changes})
 }
 
 // Definition asks where the symbol at pos is defined. Servers may

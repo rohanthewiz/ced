@@ -14,10 +14,10 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gdamore/tcell/v2"
 )
@@ -115,40 +115,68 @@ func TestPushReceipt_ReplacesACommitReceipt(t *testing.T) {
 	}
 }
 
-// TestPushReceipt_OwnFortyFiveSecondWindow pins the push receipt's
-// unattended window: 45s (pushReceiptFor) whether or not the remote
-// printed a link, and on the ≡ Git "Show last push output" reopen too —
-// while a commit receipt replacing it goes back to its own 7s/20s rule
-// rather than inheriting the push's window.
-func TestPushReceipt_OwnFortyFiveSecondWindow(t *testing.T) {
-	if pushReceiptFor != 45*time.Second {
-		t.Fatalf("pushReceiptFor = %v, want 45s", pushReceiptFor)
-	}
+// TestPushReceipt_NeverExpires pins that time never closes a push
+// receipt, link or no link, hovered or not, and on the ≡ Git "Show last
+// push output" reopen too: every expiry tick that could exist — up to
+// and including one carrying the current seq — leaves it on screen.
+// The commit-then-push flow ends with the user copying the PR link in
+// their own time, and a timer racing that step was the bug. A commit
+// receipt replacing it goes back to its own timed 7s/20s rule rather
+// than inheriting the push's stickiness.
+func TestPushReceipt_NeverExpires(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
+
+	// survivesEveryTick fires an expiry for every seq handed out so far:
+	// the stale ones a replaced receipt might have left behind, and the
+	// current one no arm should ever have scheduled.
+	survivesEveryTick := func(what string) {
+		t.Helper()
+		for seq := 0; seq <= a.commitReceipt.seq; seq++ {
+			a.handleCommitReceiptExpire(&commitReceiptExpireEvent{seq: seq})
+		}
+		if !a.commitReceiptOpen() {
+			t.Fatalf("%s: an expiry tick closed the push receipt", what)
+		}
+	}
 
 	a.showPushReceipt("main → origin/main", []byte(samplePushOutput))
 	if a.commitReceipt.link != "" {
 		t.Fatal("fixture: the plain push output should carry no link")
 	}
-	if got := a.commitReceiptWindow(); got != pushReceiptFor {
-		t.Errorf("push without a link: window = %v, want %v", got, pushReceiptFor)
+	if !a.commitReceipt.sticky {
+		t.Error("push without a link should be sticky")
 	}
+	survivesEveryTick("push without a link")
 
 	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput))
-	if got := a.commitReceiptWindow(); got != pushReceiptFor {
-		t.Errorf("push with a link: window = %v, want %v", got, pushReceiptFor)
+	if a.commitReceipt.link != samplePRLink || !a.commitReceipt.sticky {
+		t.Errorf("push with a link: link=%q sticky=%v, want the PR link and sticky",
+			a.commitReceipt.link, a.commitReceipt.sticky)
 	}
+	survivesEveryTick("push with a link")
+
+	// Hover in and back out: on a timed receipt the leave re-arms a
+	// full window; on a sticky one it must arm nothing that can fire.
+	a.drawCommitReceipt()
+	b := a.commitReceipt.box
+	a.handleMouse(tcell.NewEventMouse(b.x+1, b.y+1, tcell.ButtonNone, tcell.ModNone))
+	a.handleMouse(tcell.NewEventMouse(b.x-1, b.y-1, tcell.ButtonNone, tcell.ModNone))
+	survivesEveryTick("after hovering in and out")
 
 	a.closeCommitReceipt()
 	a.menuGitLastPush()
-	if got := a.commitReceiptWindow(); got != pushReceiptFor {
-		t.Errorf("reopened push receipt: window = %v, want %v", got, pushReceiptFor)
+	if !a.commitReceipt.sticky {
+		t.Error("reopened push receipt should be sticky")
 	}
+	survivesEveryTick("reopened push receipt")
 
 	// The commit receipt's rule is untouched: no remote → plain window,
-	// a push target → the button window. Neither is the push's 45s.
+	// a push target → the button window, and its own tick closes it.
 	a.gitIsRepo, a.gitBranch = true, "main"
 	a.handleGitCommitReceipt(receiptEvent(receiptHash, "subject"))
+	if a.commitReceipt.sticky {
+		t.Fatal("a commit receipt replacing a push one inherited its stickiness")
+	}
 	if got := a.commitReceiptWindow(); got != commitReceiptFor {
 		t.Errorf("commit receipt after a push: window = %v, want %v", got, commitReceiptFor)
 	}
@@ -156,6 +184,33 @@ func TestPushReceipt_OwnFortyFiveSecondWindow(t *testing.T) {
 	a.handleGitCommitReceipt(receiptEvent(receiptHash, "subject"))
 	if got := a.commitReceiptWindow(); got != commitReceiptPushFor {
 		t.Errorf("commit receipt with push offer: window = %v, want %v", got, commitReceiptPushFor)
+	}
+	a.handleCommitReceiptExpire(&commitReceiptExpireEvent{seq: a.commitReceipt.seq})
+	if a.commitReceiptOpen() {
+		t.Error("a commit receipt after a push should still expire on its own tick")
+	}
+}
+
+// TestPushReceipt_KeyStillDismisses pins the other half of the sticky
+// contract: with no timer, a key is the everyday way out, so it must
+// still close the receipt — and, the panel being passive, still reach
+// the editor rather than being spent on the dismissal.
+func TestPushReceipt_KeyStillDismisses(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "note.txt")
+	if err := os.WriteFile(path, []byte("\n"), 0644); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	a := newTestApp(t, dir)
+	a.openFile(path)
+
+	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput))
+	a.handleKey(tcell.NewEventKey(tcell.KeyRune, 'q', tcell.ModNone))
+	if a.commitReceiptOpen() {
+		t.Error("a key should close the sticky push receipt")
+	}
+	if got := a.activeTabPtr().Buffer.Lines[0]; got != "q" {
+		t.Errorf("line = %q, want the key typed through the dismissal", got)
 	}
 }
 
@@ -319,7 +374,7 @@ func TestPushReceipt_ShowsEverythingAndKeepsTheLinkWhole(t *testing.T) {
 // handleMouse: offered only when the remote printed a link, Copy puts
 // the link on the clipboard (the flash names it), Open hands it to the
 // desktop opener — and either click closes the receipt. A link does not
-// change the push receipt's window (pushReceiptFor either way).
+// change the push receipt's stickiness (no timer either way).
 func TestPushReceipt_LinkButtons(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
 	a.showPushReceipt("main → origin/main", []byte(samplePushOutput))
@@ -328,8 +383,8 @@ func TestPushReceipt_LinkButtons(t *testing.T) {
 	}
 
 	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput))
-	if got := a.commitReceiptWindow(); got != pushReceiptFor {
-		t.Errorf("link receipt window = %v, want %v", got, pushReceiptFor)
+	if !a.commitReceipt.sticky {
+		t.Error("a push receipt with a link should be sticky")
 	}
 	a.draw()
 	a.screen.Show()

@@ -331,7 +331,7 @@ func TestCommitReceipt_PushButtonOnlyWithATarget(t *testing.T) {
 // a commit receipt offering "[ Push <branch>… ]" stays up for
 // commitReceiptPushFor so the push isn't a race, while a receipt without
 // the button (no remote) keeps the plain commitReceiptFor. A push receipt
-// replacing it takes its own pushReceiptFor, not either commit window.
+// replacing it takes neither: it is sticky and arms no timer at all.
 func TestCommitReceipt_PushOfferGetsTheLongerWindow(t *testing.T) {
 	if commitReceiptPushFor <= commitReceiptFor {
 		t.Fatalf("push window %v should be longer than the plain %v",
@@ -352,8 +352,8 @@ func TestCommitReceipt_PushOfferGetsTheLongerWindow(t *testing.T) {
 	}
 
 	a.showPushReceipt("main → origin/main", []byte("Everything up-to-date\n"))
-	if got := a.commitReceiptWindow(); got != pushReceiptFor {
-		t.Errorf("push receipt: window = %v, want %v", got, pushReceiptFor)
+	if !a.commitReceipt.sticky {
+		t.Error("push receipt replacing a commit receipt should be sticky")
 	}
 }
 
@@ -473,7 +473,9 @@ func TestCommitReceipt_ReplacementIsNotHeld(t *testing.T) {
 		t.Fatal("setup: pointer inside should hold")
 	}
 
-	a.showPushReceipt("main → origin/main", []byte("Everything up-to-date\n"))
+	// The replacement is a second COMMIT receipt: a push receipt would
+	// prove nothing here, since it has no window to hold or to expire.
+	a.handleGitCommitReceipt(receiptEvent(receiptHash, "second"))
 	if a.commitReceipt.held {
 		t.Fatal("a replacement receipt inherited the old one's hold")
 	}

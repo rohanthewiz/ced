@@ -1045,7 +1045,7 @@ Needs a language server for the file — see
 | `Commit all changes…` | `esc G` | Save unsaved tabs, then commit every change in the project — new and deleted files too; prompts for the message (✦ AI draft works here as well). |
 | `Suggest commit message` | | Have the chat agent draft a message from the diff; it pre-fills the commit prompt. |
 | `AI commit trailer: on` / `AI commit trailer: off` | | Whether an agent-drafted message gets a `Co-Authored-By` trailer (`"commitmsgtrailer"`). |
-| `Push…` | | Push the current branch; git's output is shown afterwards. |
+| `Push…` | | Push the current branch; git's output is shown afterwards and stays up until your next key or click — with `[ Open link ]` / `[ Copy link ]` when the remote printed a link (GitHub's "Create a pull request" URL). |
 | `Show last push output` | | Reopen that output. |
 | `Stash changes` | | `git stash`. |
 | `Pop stash` | | `git stash pop`. |

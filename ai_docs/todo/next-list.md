@@ -231,10 +231,10 @@ and `raised`.
   shown, the `pull/new/<branch>` URL sits on one row (terminal
   Cmd/Shift-click opens it), `[ Copy link ]` lands it on the Mac
   clipboard over SSH (OSC 52 through tmux), `[ Open link ]` opens the
-  browser locally, the box stays ~20s / while hovered, and ≡ Git "Show
-  last push output" brings it back. Also try ≡ Git "New branch…" (bad
-  name → git's refusal modal; dirty tree → the "changes come along"
-  hint).
+  browser locally, the box stays until a key or click (no timer since
+  2026-12-17), and ≡ Git "Show last push output" brings it back. Also
+  try ≡ Git "New branch…" (bad name → git's refusal modal; dirty tree →
+  the "changes come along" hint).
   2026-11-17 (`2026-1117-2326-n139-n151-tmux-harness-clipboard`, N-139 harness): OSC 52 through tmux reaches the
   outer terminal ONLY with `allow-passthrough on`; an untouched tmux 3.5a
   drops it — raised as N-151 ([ Copy link ] uses the same path).

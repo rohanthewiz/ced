@@ -34,7 +34,11 @@
 //     any key or any click closes it early. The keystroke is NOT
 //     consumed — same contract as clearing the ghost text, because the
 //     panel is chrome the user did not ask for and must never cost them
-//     a character.
+//     a character. The one exception to the timer is the push receipt
+//     (receiptContent.sticky): it carries the remote's pull-request
+//     link, which is copied in the browser's own time, so it has NO
+//     timer and stays until a key or a click — the "dismissed by
+//     anything" half of the rule is all that closes it.
 //   - REPORTED, NEVER RE-DERIVED. The hash and message come from `git
 //     log -1` on the repository, not from the message string ced sent:
 //     hooks rewrite messages, `commit.template` and cleanup rules trim
@@ -69,11 +73,12 @@
 //
 // The window is HELD while the pointer rests inside the panel, and
 // starts over (a full window) when it leaves. A fixed window
-// races the reader: a slow reach for the push button, or a long push
-// output being read line by line, could lose the panel under the
-// pointer at the exact moment it was being used. Holding is pure
-// bookkeeping on motion the panel already sees — nothing is claimed, so
-// motion still reaches the dwell layers beneath (noteCommitReceiptPointer).
+// races the reader: a slow reach for the push button could lose the
+// panel under the pointer at the exact moment it was being used.
+// Holding is pure bookkeeping on motion the panel already sees —
+// nothing is claimed, so motion still reaches the dwell layers beneath
+// (noteCommitReceiptPointer). On a sticky push receipt the hold is
+// harmless bookkeeping: there is no timer to suspend or re-arm.
 //
 //	┌──────────────────────────────────────┐
 //	│ Committed                    any key │
@@ -199,13 +204,16 @@ type receiptContent struct {
 	// — a link hard-wrapped across two rows is one no terminal can
 	// detect and no reader can copy by selecting.
 	width int
-	// window is how long this receipt stays up unattended; 0 means the
-	// commit receipt's own rule (commitReceiptWindow: longer with a
-	// button). A push receipt sets pushReceiptFor. It lives on the
-	// CONTENT, not the state, so a commit receipt replacing a push one
-	// cannot inherit the push's window — the same reason pushBranch and
-	// link live here.
-	window time.Duration
+	// sticky means this receipt has no unattended window at all: no
+	// expiry is armed, and only a key or a click closes it. The push
+	// receipt sets it — its remote link (a PR to open) is the user's
+	// next step, taken at their pace, and a timer racing that step was
+	// the bug (see gitpushreceipt.go). False keeps the commit receipt's
+	// own timed rule (commitReceiptWindow). It lives on the CONTENT, not
+	// the state, so a commit receipt replacing a push one cannot inherit
+	// the push's stickiness — the same reason pushBranch and link live
+	// here.
+	sticky bool
 }
 
 // commitReceiptState is the whole feature's state. Empty hash and head
@@ -380,17 +388,14 @@ func commitReceiptBody(msg string, width int) []string {
 	return capLines(out, commitReceiptMaxLines)
 }
 
-// commitReceiptWindow is how long the receipt on screen stays up
-// unattended. A receipt that names its own window (receiptContent.window
-// — the push receipt's pushReceiptFor) gets exactly that. Otherwise the
-// longer commitReceiptPushFor while it offers a button to act on, else
-// commitReceiptFor. Read at every arm — the first one in
+// commitReceiptWindow is how long a timed receipt stays up unattended:
+// the longer commitReceiptPushFor while it offers a button to act on,
+// else commitReceiptFor. Read at every arm — the first one in
 // openGitReceipt and the re-arm when the pointer leaves the box — so a
-// held-then-released receipt gets its full window back.
+// held-then-released receipt gets its full window back. A sticky
+// receipt (the push receipt) never asks: armCommitReceiptExpiry stops
+// before scheduling anything for it.
 func (a *App) commitReceiptWindow() time.Duration {
-	if a.commitReceipt.window > 0 {
-		return a.commitReceipt.window
-	}
 	if a.commitReceiptHasButtons() {
 		return commitReceiptPushFor
 	}
@@ -400,11 +405,21 @@ func (a *App) commitReceiptWindow() time.Duration {
 // armCommitReceiptExpiry schedules the automatic dismissal. One-shot
 // timer, no goroutine of its own until it fires, and it POSTS rather
 // than mutating — the iron rule for anything running off the main loop.
+//
+// The seq bump happens even for a sticky receipt, which then returns
+// without a timer: the bump is what makes any tick still pending for
+// the receipt it REPLACED go stale, so a commit receipt's 20s timer can
+// never close the push receipt that took its place. Scheduling nothing
+// (rather than a very long timer) keeps the house rule that an idle
+// editor holds no standing timers.
 func (a *App) armCommitReceiptExpiry() {
 	if a.screen == nil {
 		return
 	}
 	a.commitReceipt.seq++
+	if a.commitReceipt.sticky {
+		return
+	}
 	seq := a.commitReceipt.seq
 	scr := a.screen
 	time.AfterFunc(a.commitReceiptWindow(), func() {
@@ -413,9 +428,12 @@ func (a *App) armCommitReceiptExpiry() {
 }
 
 // handleCommitReceiptExpire closes the panel when the tick that fired
-// still belongs to the receipt on screen.
+// still belongs to the receipt on screen. A sticky receipt is refused
+// outright: none of its ticks exist (armCommitReceiptExpiry schedules
+// none), so this is the backstop that makes "time never closes a push
+// receipt" hold even if a future arm path forgets the flag.
 func (a *App) handleCommitReceiptExpire(e *commitReceiptExpireEvent) {
-	if e.seq == a.commitReceipt.seq {
+	if e.seq == a.commitReceipt.seq && !a.commitReceipt.sticky {
 		a.closeCommitReceipt()
 	}
 }

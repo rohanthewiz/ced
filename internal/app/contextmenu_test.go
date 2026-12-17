@@ -11,6 +11,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -418,6 +419,67 @@ func TestEditorContext_PreviewRowTogglesIn(t *testing.T) {
 	m.activate(a)
 	if a.markdownTab() == nil {
 		t.Error("the Preview row did not turn the preview on")
+	}
+}
+
+// TestEditorContext_FormatFileRowSitsUnderSoftWrap pins the row's place
+// and that it runs the ≡ File verb: directly under Soft Wrap (no split
+// between — one "this file's shape" run), and on a JSON file the click
+// formats the file on disk and the buffer adopts the result.
+func TestEditorContext_FormatFileRowSitsUnderSoftWrap(t *testing.T) {
+	useTestTrustFile(t)
+	root := t.TempDir()
+	p := writeStatusTestFile(t, root, "data.json", `{"a":1,"b":[2,3]}`)
+	a := newTestApp(t, root)
+	a.openFile(p)
+
+	m := openEditorContextAt(t, a, 1, 0)
+	wrap, fmtRow := contextRowIndex(m, "Soft Wrap"), contextRowIndex(m, "Format file")
+	if wrap < 0 || fmtRow != wrap+1 {
+		t.Fatalf("Format file at %d, want directly under Soft Wrap (%d): %v", fmtRow, wrap, labelsOf(m))
+	}
+	if !m.items[fmtRow].usable(a) {
+		t.Fatal("Format file is dimmed on a saved text file")
+	}
+	m.hover = fmtRow
+	m.activate(a)
+
+	ev := waitForFormatEvent(t, a)
+	if ev.err != nil {
+		t.Fatalf("format err: %v", ev.err)
+	}
+	a.handleFormatDone(ev)
+	const want = "{\n  \"a\": 1,\n  \"b\": [\n    2,\n    3\n  ]\n}\n"
+	if got, _ := os.ReadFile(p); string(got) != want {
+		t.Fatalf("disk:\ngot  %q\nwant %q", got, want)
+	}
+	if got := a.activeTabPtr().Buffer.String(); got != want {
+		t.Fatalf("buffer:\ngot  %q\nwant %q", got, want)
+	}
+}
+
+// TestEditorContext_FormatFileRowExplainsUntitled pins the row's refusal:
+// on a buffer with no file it stays live and the click says why (save
+// first) rather than the row dimming with no reason given.
+func TestEditorContext_FormatFileRowExplainsUntitled(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	tab, _ := editor.NewTab("")
+	a.tabs = append(a.tabs, tab)
+	a.activeTab = 0
+
+	m := openEditorContextAt(t, a, 1, 0)
+	i := contextRowIndex(m, "Format file")
+	if i < 0 {
+		t.Fatalf("no Format file row on an untitled buffer: %v", labelsOf(m))
+	}
+	if !m.items[i].usable(a) {
+		t.Fatal("Format file is dimmed on an untitled buffer; it should explain instead")
+	}
+	a.statusMsg = ""
+	m.hover = i
+	m.activate(a)
+	if !strings.Contains(a.statusMsg, "Save the file first") {
+		t.Errorf("statusMsg = %q, want the save-first explanation", a.statusMsg)
 	}
 }
 

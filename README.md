@@ -1238,6 +1238,7 @@ except for the rows whose answer is a view of the file or an edit to it
 | `Send selection to GoNotes…` | a selection | Save the selection as a GoNotes note. |
 | `Preview` | Markdown files | Show the file rendered. |
 | `Soft Wrap` / `Stop Soft Wrap` | always | Wrap the file's long lines at the pane edge, or stop. |
+| `Format file` | always | Run the file's formatter, as ≡ File → Format file (saves first; an untitled buffer or a file with no formatter says why). |
 | `Add bookmark` / `Remove bookmark` | a saved file | Bookmark the clicked line, or remove its bookmark. |
 | `Label bookmark…` | a bookmarked line | Give the bookmark a name. |
 | `Copy reference (path:line)` | a saved file | Put `<absolute path>:<line>` for the clicked line on the system clipboard. |

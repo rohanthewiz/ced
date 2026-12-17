@@ -226,8 +226,9 @@ func (a *App) editorContextItems(tab *editor.Tab) []editorContextItem {
 		// Splits (N-108) divide the menu into what each run acts ON: the
 		// symbol (LSP), the text (clipboard, compare, comment), where the
 		// file goes (cats splits), who gets the selection (agents, chat,
-		// notes), how the file is drawn, places to come back to, and the
-		// repo. Placed at every boundary; trimCtxSplits drops the empties.
+		// notes), the file's shape (how it is drawn, and Format), places
+		// to come back to, and the repo. Placed at every boundary;
+		// trimCtxSplits drops the empties.
 		editorCtxSplit(),
 		{label: "Copy", action: (*App).copySelection, enabled: (*App).hasSelection},
 		{label: "Cut", action: (*App).cutSelection, enabled: (*App).hasSelection},
@@ -323,6 +324,22 @@ func (a *App) editorContextItems(tab *editor.Tab) []editorContextItem {
 	// click produces, so a wrapped file offers the way back out.
 	items = append(items, editorContextItem{
 		label: softWrapContextLabel(tab.IsSoftWrap()), action: (*App).toggleSoftWrap, enabled: alwaysTrue,
+	})
+	// Format file (format.go), directly under Soft Wrap and in the same
+	// run: wrapping lays the file out on screen, formatting lays it out
+	// on disk, and both answer "this file's shape is wrong" — the question
+	// a right-click on a badly indented block is asking. Same verb as its
+	// twins (≡ File "Format file", the tab menu's row), so the three doors
+	// cannot drift: a dirty tab is saved first, and a Go save that already
+	// formatted stops there.
+	//
+	// Never dimmed, unlike the ≡ twin: the popup only opens over a text
+	// tab, so the one case the predicate would catch is an untitled
+	// buffer, and formatActiveFile already EXPLAINS that ("Save the file
+	// first …") — the house rule for a refusal the user can fix. A file
+	// with no formatter gets the same treatment (the format.json hint).
+	items = append(items, editorContextItem{
+		label: "Format file", action: (*App).formatActiveFile, enabled: alwaysTrue,
 	})
 	// Bookmarks (bookmarks.go): the click placed the caret on the clicked
 	// line, so the row aims there; labelled by the state it produces.

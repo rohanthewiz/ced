@@ -72,24 +72,34 @@ const mdMinContent = 20
 // blank between two paragraphs). It is what makes the preview a
 // NAVIGATION surface — clicking a row puts the caret on the line that
 // produced it — so every row that has an honest answer carries one.
+//
+// Links are the row's clickable runs and Anchor is the "#fragment" name
+// of the heading that starts here, "" on any other row. Both are
+// explained in markdownlinks.go.
 type MDRow struct {
 	Runes  []rune
 	Styles []tcell.Style
 	Src    int
+	Links  []MDLink
+	Anchor string
 }
 
 // mdSpan is a run of text sharing one style, the inline parser's output.
+// link is the destination when the run belongs to a link, else "".
 type mdSpan struct {
 	text  string
 	style tcell.Style
+	link  string
 }
 
 // mdCell is one rune with its style. Word wrapping happens at this
 // granularity because a single word can carry several styles ("**bo**ld")
-// and breaking a line must not lose them.
+// and breaking a line must not lose them. The link rides along for the
+// same reason (markdownlinks.go).
 type mdCell struct {
-	r  rune
-	st tcell.Style
+	r    rune
+	st   tcell.Style
+	link string
 }
 
 // mdPalette is the set of styles the renderer paints with, derived from

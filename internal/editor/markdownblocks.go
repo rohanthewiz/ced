@@ -55,6 +55,7 @@ func RenderMarkdown(lines []string, width int, th theme.Theme) []MDRow {
 		th:    th,
 	}
 	r.run()
+	uniqueAnchors(r.out)
 	return r.out
 }
 
@@ -138,7 +139,7 @@ func (r *mdRenderer) emit(src int, cells []mdCell) {
 		runes[i] = c.r
 		styles[i] = c.st
 	}
-	r.out = append(r.out, MDRow{Runes: runes, Styles: styles, Src: src})
+	r.out = append(r.out, MDRow{Runes: runes, Styles: styles, Src: src, Links: linkRuns(cells)})
 }
 
 // blank emits one empty row, collapsing a run of them. Markdown treats
@@ -241,7 +242,15 @@ func (r *mdRenderer) heading(src, lvl int, text string) {
 		st = r.pal.h3
 	}
 	spans := parseInline(text, st, r.pal, 0)
+	first := len(r.out)
 	r.emitWrapped(src, nil, nil, spans)
+	// The slug comes from the RENDERED text, so "## The `ls` command" is
+	// "the-ls-command" with no backticks to strip.
+	var plain strings.Builder
+	for _, sp := range spans {
+		plain.WriteString(sp.text)
+	}
+	r.out[first].Anchor = mdSlug(plain.String())
 	switch lvl {
 	case 1:
 		r.emit(-1, repeatCells('━', r.width, r.pal.rule1))
@@ -405,7 +414,8 @@ func (r *mdRenderer) blockQuote(i int) int {
 			if k < len(row.Styles) {
 				st = row.Styles[k]
 			}
-			cells = append(cells, mdCell{r: ru, st: st})
+			link, _ := row.LinkAt(k)
+			cells = append(cells, mdCell{r: ru, st: st, link: link.Dest})
 		}
 		// The sub-renderer already offset Src into buffer numbering, so
 		// this row is emitted with srcBase temporarily neutralised.
@@ -414,6 +424,7 @@ func (r *mdRenderer) blockQuote(i int) int {
 		r.srcBase = 0
 		r.emit(src, cells)
 		r.srcBase = saved
+		r.out[len(r.out)-1].Anchor = row.Anchor
 	}
 	return j
 }
@@ -663,7 +674,7 @@ func spansToCells(spans []mdSpan) []mdCell {
 	var out []mdCell
 	for _, s := range spans {
 		for _, r := range s.text {
-			out = append(out, mdCell{r: r, st: s.style})
+			out = append(out, mdCell{r: r, st: s.style, link: s.link})
 		}
 	}
 	return out
@@ -788,7 +799,7 @@ func wrapCells(cells []mdCell, width int) [][]mdCell {
 			// A space at a wrap boundary is dropped rather than carried
 			// to the next row, where it would look like a stray indent.
 			if len(line) > 0 && len(line) < width {
-				line = append(line, mdCell{r: ' ', st: c.st})
+				line = append(line, mdCell{r: ' ', st: c.st, link: c.link})
 			}
 			continue
 		}

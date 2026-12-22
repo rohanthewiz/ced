@@ -117,6 +117,7 @@ internal/app/
   find.go findall.go findalllive.go projectsearch.go goto.go bracket.go
   markdown.go softwrap.go wordhl.go multicaret.go
   mdselect.go                 Markdown preview drag-select: display-row space, copy on release
+  mdlinks.go                  Markdown preview links: click follows (file / anchor / folder / browser)
   lsp*.go hovermodal.go diagtip.go diagnote.go diagmerge.go
   lspwatch.go                 workspace/didChangeWatchedFiles: stat-polls watched files, tells gopls
   workspaceedit.go
@@ -650,6 +651,16 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   `dragMode` "editor" + its auto-scroll; copies the RENDERED text on
   release (diffselect's rule), ⌘C re-copies, Esc / outside press clear.
   First press of the double-click only arms an empty anchor.
+- Links (editor/markdownlinks.go, app/mdlinks.go): the destination rides
+  on `mdSpan` / `mdCell` and lands in `MDRow.Links` at emit — any new
+  layout step must move whole cells. Heading slugs (`MDRow.Anchor`,
+  GitHub's spelling) are stamped by the renderer, never a second scan.
+  Followed on RELEASE with nothing selected (a drag selects); a second
+  click right after a follow is swallowed. `.md` opens as a preview;
+  `navLoc.mdView/mdScroll` is how Go back returns to the row. Only
+  http / https / mailto reach the desktop (`browserArgv` / `hostRunAsync`),
+  no desktop → copied. Stat before `openFile`: a dead link never creates
+  a file. Hover label = `mdLinkTips` in `buttonTips`.
 - Keys swallowed except navigation. Prose word-wraps, code hard-wraps
   with tabs expanded; fences highlighted via one `HighlightLang` pass.
   `md-code-bg` is a derived key (`TestDerive_MDCodeBGIsVisiblyOffTheBackground`).

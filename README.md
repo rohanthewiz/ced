@@ -944,7 +944,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Move tool window…` | | Pick a tool, then an edge. |
 | `Reset tool layout` | | Everything back to tree left, editor the rest. |
 | `Dock find-all results right` / `Dock find-all results at top` | | Where the Find-all list sits (`"findalldock"`). |
-| `Preview markdown` / `Show markdown source` | `esc v` | Rendered preview of the active markdown file. Drag across it to select text (copied on release, `⌘C` copies again); double-click a line to edit it. |
+| `Preview markdown` / `Show markdown source` | `esc v` | Rendered preview of the active markdown file. Click a link to follow it (see [Links in the markdown preview](#links-in-the-markdown-preview)). Drag across it to select text (copied on release, `⌘C` copies again); double-click a line to edit it. |
 | `Soft wrap` / `Stop soft wrap` | | Wrap long lines of the active tab at the window edge. See [Soft wrap](#soft-wrap). |
 | `Hide matching word highlight` / `Show matching word highlight` | | The box around other visible uses of the word at the caret (`"wordhl"`). |
 | `Hide inlay hints` / `Show inlay hints` | | Language-server inlay hints at the ends of lines (`"inlayhints"`). |
@@ -1472,7 +1472,8 @@ the panels (**✕ ⟳ ⏹**, `Actions ▾`, the problems chips, the git log's
 search modes, the Conflicts panel's Continue / Skip / Abort). A label
 disappears when you move off the button, click, or press a key. It
 needs a terminal that reports mouse motion; where none is reported,
-every button still works and no label ever appears.
+every button still works and no label ever appears. Links in a markdown
+preview get the same label, showing where they go.
 
 ### Reformat JSON by picking keys
 
@@ -1564,6 +1565,29 @@ long paragraph doesn't jump by the whole paragraph), `Home`/`End` still
 go to the ends of the real line, and the status bar shows ` · wrap`
 (click it to unwrap). A wrapped file stays wrapped when its tabs come
 back in your next session.
+
+### Links in the markdown preview
+
+In a markdown preview (`Esc v`), click a link to follow it:
+
+| Link | What a click does |
+|------|-------------------|
+| `chapter.md`, `../guide.md#setup` | Opens the file as a preview too, at that heading |
+| `#section` | Scrolls to the heading, named the way GitHub names them |
+| `main.go`, `main.go#L42` | Opens the file, on that line |
+| `docs/` | Shows the folder in the file tree |
+| `https://…`, `mailto:…` | Opens your browser or mail app. With no desktop (Linux over SSH) the link is copied instead |
+
+**Go back** (`Esc o` or `Alt+←`) returns to where you were reading, also
+after a jump inside the same page. Rest the pointer on a link to see where
+it goes. Relative links start from the document's own folder, and a
+leading `/` means the top of its repository. A link to a missing file
+says so and creates nothing, and other schemes (`file:`, app links) are
+not opened.
+
+Dragging across a link selects its text. To edit a line, double-click
+beside its links rather than on one. Reference-style links
+(`[text][ref]`) are shown as written and can't be clicked.
 
 ### Matching word highlight
 

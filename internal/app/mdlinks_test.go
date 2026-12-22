@@ -1,0 +1,325 @@
+// =============================================================================
+// File: internal/app/mdlinks_test.go
+// Author: Rohan Allison <rohanthewiz@gmail.com>
+// Created: 2026-12-22
+// Copyright: 2026 Rohan Allison. All rights reserved.
+// =============================================================================
+
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gdamore/tcell/v2"
+)
+
+// mdLinkCell finds the first cell of the visible preview link to dest.
+func mdLinkCell(t *testing.T, a *App, dest string) (x, y int) {
+	t.Helper()
+	a.draw()
+	tab := a.markdownTab()
+	if tab == nil {
+		t.Fatal("no preview is up")
+	}
+	ex, ey, _, eh := a.editorRect()
+	rows := a.markdownRows(tab)
+	for i := 0; i < eh && tab.MDScroll+i < len(rows); i++ {
+		for _, l := range rows[tab.MDScroll+i].Links {
+			if l.Dest == dest {
+				return ex + 1 + l.Start, ey + i
+			}
+		}
+	}
+	t.Fatalf("no link to %q on screen", dest)
+	return 0, 0
+}
+
+// clickMDLink clicks the preview link to dest through handleMouse.
+func clickMDLink(t *testing.T, a *App, dest string) {
+	t.Helper()
+	x, y := mdLinkCell(t, a, dest)
+	mdDrag(a, x, y, x, y)
+}
+
+// writeFileAt writes a file under dir, making its folders.
+func writeFileAt(t *testing.T, dir, rel, body string) string {
+	t.Helper()
+	p := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// previewDoc opens src as doc.md and turns its preview on.
+func previewDoc(t *testing.T, src string) *App {
+	t.Helper()
+	a := newTestApp(t, t.TempDir())
+	openMD(t, a, "doc.md", src)
+	a.toggleMarkdownView()
+	return a
+}
+
+// longDoc is a table of contents over enough prose to need scrolling.
+func longDoc() string {
+	return "- [Far](#far-section)\n\n" + strings.Repeat("filler\n\n", 80) +
+		"## Far section\n\n" + strings.Repeat("after\n\n", 80)
+}
+
+// TestMDLink_ClickOpensMarkdownAsPreviewAndBackReturns pins the request:
+// a chapter link in a book's README opens that chapter rendered, and Go
+// back returns to the page that linked it.
+func TestMDLink_ClickOpensMarkdownAsPreviewAndBackReturns(t *testing.T) {
+	a := previewDoc(t, "1. [The script](book/01.md)\n")
+	doc := a.activeTabPtr().Path
+	target := writeFileAt(t, a.rootDir, "book/01.md", "# One\n")
+
+	clickMDLink(t, a, "book/01.md")
+	if tab := a.markdownTab(); tab == nil || tab.Path != target {
+		t.Fatalf("active = %q, want a preview of %q", a.activeTabPtr().Path, target)
+	}
+	a.navBack()
+	if tab := a.markdownTab(); tab == nil || tab.Path != doc {
+		t.Errorf("Go back landed on %q, want the preview of %q", a.activeTabPtr().Path, doc)
+	}
+}
+
+// TestMDLink_RelativeToTheDocument pins that ../ resolves against the
+// file holding the link, not the project root.
+func TestMDLink_RelativeToTheDocument(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	target := writeFileAt(t, a.rootDir, "docs/LANGUAGE.md", "# L\n")
+	writeFileAt(t, a.rootDir, "docs/book/README.md", "")
+	openMD(t, a, "docs/book/README.md", "[ref](../LANGUAGE.md)\n")
+	a.toggleMarkdownView()
+
+	clickMDLink(t, a, "../LANGUAGE.md")
+	if got := a.activeTabPtr().Path; got != target {
+		t.Errorf("opened %q, want %q", got, target)
+	}
+}
+
+// TestMDLink_AnchorScrollsAndBackRestoresTheRow pins in-page links: the
+// heading goes to the top of the pane, and Go back restores the scroll.
+func TestMDLink_AnchorScrollsAndBackRestoresTheRow(t *testing.T) {
+	a := previewDoc(t, longDoc())
+	clickMDLink(t, a, "#far-section")
+	a.draw()
+
+	tab := a.markdownTab()
+	if got := string(a.markdownRows(tab)[tab.MDScroll].Runes); got != "Far section" {
+		t.Fatalf("top row = %q, want the heading", got)
+	}
+	a.navBack()
+	a.draw()
+	if tab.MDScroll != 0 {
+		t.Errorf("Go back left the scroll at %d", tab.MDScroll)
+	}
+}
+
+// TestMDLink_FileWithAnchor pins the combined form, on a file that was
+// not open yet: the fragment beats the preview's own opening scroll.
+func TestMDLink_FileWithAnchor(t *testing.T) {
+	a := previewDoc(t, "[x](other.md#far-section)\n")
+	writeFileAt(t, a.rootDir, "other.md", longDoc())
+	clickMDLink(t, a, "other.md#far-section")
+	a.draw()
+	tab := a.markdownTab()
+	if tab == nil || string(a.markdownRows(tab)[tab.MDScroll].Runes) != "Far section" {
+		t.Error("the preview did not open on the linked section")
+	}
+}
+
+// TestMDLink_SourceFileLandsOnTheLine pins GitHub's #L fragment.
+func TestMDLink_SourceFileLandsOnTheLine(t *testing.T) {
+	a := previewDoc(t, "[code](main.go#L3-L4)\n")
+	target := writeFileAt(t, a.rootDir, "main.go", "package main\n\nfunc main() {\n}\n")
+	clickMDLink(t, a, "main.go#L3-L4")
+	tab := a.activeTabPtr()
+	if tab.Path != target || tab.Cursor.Line != 2 {
+		t.Errorf("landed on %q line %d, want %q line 2", tab.Path, tab.Cursor.Line, target)
+	}
+}
+
+// TestMDLink_WebLinkOpensTheBrowserOnce pins the web branch, and that a
+// double-click neither opens it twice nor leaves the preview.
+func TestMDLink_WebLinkOpensTheBrowserOnce(t *testing.T) {
+	// The seams go in AFTER the app: newTestApp pins its own.
+	a := previewDoc(t, "[site](https://a.dev)\n")
+	withHost(t, "darwin", nil)
+	calls := recordHostRun(t, "", nil)
+
+	clickMDLink(t, a, "https://a.dev")
+	clickMDLink(t, a, "https://a.dev")
+	if got := strings.Join(nextHostCall(t, calls).argv, " "); got != "open https://a.dev" {
+		t.Errorf("argv = %q", got)
+	}
+	if a.markdownTab() == nil {
+		t.Error("the double-click left the preview")
+	}
+	if a.mdLink.pressed != "" {
+		t.Error("the second click armed another follow")
+	}
+	select {
+	case c := <-calls:
+		t.Errorf("a second command ran: %v", c.argv)
+	default:
+	}
+}
+
+// TestMDLink_NoDesktopCopiesTheLink pins the SSH fallback.
+func TestMDLink_NoDesktopCopiesTheLink(t *testing.T) {
+	a := previewDoc(t, "[site](https://a.dev)\n")
+	withHost(t, "linux", nil)
+	got := recordCopies(t)
+	clickMDLink(t, a, "https://a.dev")
+	if *got != "https://a.dev" || !strings.Contains(a.statusMsg, "copied") {
+		t.Errorf("copied %q, flashed %q", *got, a.statusMsg)
+	}
+}
+
+// TestMDLink_RefusalsSayWhyAndChangeNothing pins the dead ends: a missing
+// file is never created, and only web and mail schemes reach the desktop.
+func TestMDLink_RefusalsSayWhyAndChangeNothing(t *testing.T) {
+	for dest, want := range map[string]string{
+		"gone.md":             "not found: gone.md",
+		"#nowhere":            "No heading #nowhere",
+		"file:///bin/ls":      "doesn't open file: links",
+		"vscode://x/y":        "doesn't open vscode: links",
+		"javascript:alert(1)": "doesn't open javascript: links",
+	} {
+		a := previewDoc(t, "[x]("+dest+")\n")
+		withHost(t, "darwin", nil)
+		calls := recordHostRun(t, "", nil)
+		clickMDLink(t, a, dest)
+		select {
+		case c := <-calls:
+			t.Errorf("%s ran %v", dest, c.argv)
+		default:
+		}
+		if !strings.Contains(a.statusMsg, want) {
+			t.Errorf("%s flashed %q, want %q", dest, a.statusMsg, want)
+		}
+		if len(a.tabs) != 1 || a.hasNavBack() {
+			t.Errorf("%s: tabs=%d back=%v, want nothing changed", dest, len(a.tabs), a.hasNavBack())
+		}
+	}
+}
+
+// TestMDLink_DragSelectsInsteadOfFollowing pins that link text can still
+// be copied: a drag that starts on a link is a selection.
+func TestMDLink_DragSelectsInsteadOfFollowing(t *testing.T) {
+	a := previewDoc(t, "[label](other.md)\n")
+	writeFileAt(t, a.rootDir, "other.md", "# O\n")
+	got := recordCopies(t)
+	x, y := mdLinkCell(t, a, "other.md")
+	mdDrag(a, x, y, x+3, y)
+	if *got != "lab" || len(a.tabs) != 1 {
+		t.Errorf("copied %q with %d tabs, want a selection and no jump", *got, len(a.tabs))
+	}
+}
+
+// TestMDLink_FolderIsRevealed pins the folder branch.
+func TestMDLink_FolderIsRevealed(t *testing.T) {
+	root := t.TempDir()
+	writeFileAt(t, root, "docs/a.txt", "a")
+	a := newTestApp(t, root)
+	openMD(t, a, "doc.md", "[docs](docs/)\n")
+	a.toggleMarkdownView()
+	clickMDLink(t, a, "docs/")
+	if !a.treeFocus || len(a.tabs) != 1 {
+		t.Errorf("treeFocus=%v tabs=%d, want the folder shown in the tree", a.treeFocus, len(a.tabs))
+	}
+}
+
+// TestMDLink_BlameDoesNotClaimTheClick pins that the blame column, which a
+// preview doesn't draw, no longer swallows presses over rendered text.
+func TestMDLink_BlameDoesNotClaimTheClick(t *testing.T) {
+	a := previewDoc(t, "text\n")
+	a.blameOn = true
+	ex, ey, _, _ := a.editorRect()
+	for x := ex; x < ex+40; x++ {
+		if a.blameColumnPress(x, ey) {
+			t.Fatalf("blame claimed a preview press at column %d", x-ex)
+		}
+	}
+}
+
+// TestSplitMarkdownLink pins decoding and the dropped query.
+func TestSplitMarkdownLink(t *testing.T) {
+	cases := map[string][2]string{
+		"a.md":               {"a.md", ""},
+		"a.md#b-c":           {"a.md", "b-c"},
+		"#b":                 {"", "b"},
+		"my%20notes.md":      {"my notes.md", ""},
+		"i.png?raw=true":     {"i.png", ""},
+		"100%.md":            {"100%.md", ""},
+		"a.md#%C3%BCber-uns": {"a.md", "über-uns"},
+	}
+	for dest, want := range cases {
+		if p, f := splitMarkdownLink(dest); p != want[0] || f != want[1] {
+			t.Errorf("splitMarkdownLink(%q) = %q, %q, want %v", dest, p, f, want)
+		}
+	}
+}
+
+// TestResolveMarkdownPath_LeadingSlashIsTheRepository pins GitHub's
+// reading of "/docs/x.md", in a repository ced does not have open.
+func TestResolveMarkdownPath_LeadingSlashIsTheRepository(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	repo := t.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := writeFileAt(t, repo, "docs/x.md", "")
+	doc := filepath.Join(repo, "docs", "book", "README.md")
+	if got := a.resolveMarkdownPath(doc, "/docs/x.md"); got != want {
+		t.Errorf("resolved %q, want %q", got, want)
+	}
+	// Nothing there in the repository: the filesystem's own root.
+	if got := a.resolveMarkdownPath(doc, want); got != want {
+		t.Errorf("absolute path resolved to %q, want %q", got, want)
+	}
+}
+
+// TestMDLinkTips_ShowTheDestination pins the hover label over a link.
+func TestMDLinkTips_ShowTheDestination(t *testing.T) {
+	a := previewDoc(t, "[site](https://a.dev) and [here](#top)\n")
+	for dest, want := range map[string]string{"https://a.dev": "Open https://a.dev", "#top": "Jump to #top"} {
+		x, y := mdLinkCell(t, a, dest)
+		tip, ok := a.buttonTipAt(x, y)
+		if !ok || tip.text[0] != want {
+			t.Errorf("tip over %s = %v %v, want %q", dest, tip.text, ok, want)
+		}
+	}
+	a.toggleMarkdownView()
+	if tips := a.mdLinkTips(); tips != nil {
+		t.Errorf("source view still labels links: %v", tips)
+	}
+}
+
+// TestNavBack_ReopensAClosedPreviewAsPreview pins the other half of
+// navLoc's preview fields: a tab closed since comes back rendered.
+func TestNavBack_ReopensAClosedPreviewAsPreview(t *testing.T) {
+	a := previewDoc(t, "[x](other.md)\n")
+	doc := a.activeTabPtr().Path
+	writeFileAt(t, a.rootDir, "other.md", "# O\n")
+	clickMDLink(t, a, "other.md")
+	a.closeTab(0)
+	a.navBack()
+	if tab := a.markdownTab(); tab == nil || tab.Path != doc {
+		t.Error("the closed preview did not come back as a preview")
+	}
+	// Esc-o is the reader's door back, so it must work from a preview.
+	a.navForward()
+	a.handleKey(tcell.NewEventKey(tcell.KeyLeft, 0, tcell.ModAlt))
+	if tab := a.markdownTab(); tab == nil || tab.Path != doc {
+		t.Error("Alt+← did not go back from inside a preview")
+	}
+}

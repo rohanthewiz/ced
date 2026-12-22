@@ -218,13 +218,17 @@ func (a *App) handleMarkdownKey(t *editor.Tab, ev *tcell.EventKey) bool {
 // drag selection (mdselect.go) — no caret, just an anchor that selects
 // nothing until the pointer moves — while a DOUBLE click leaves the
 // preview on that line. Same gesture the git panels use to go from a row
-// to the code it describes.
+// to the code it describes. A click on a LINK follows it, on the release
+// (mdlinks.go).
 func (a *App) markdownPress(t *editor.Tab, x, y int) {
 	ex, ey, ew, eh := a.editorRect()
 	if x < ex || x >= ex+ew || y < ey || y >= ey+eh {
 		return
 	}
 	now := time.Now()
+	if a.mdLinkPress(x, y, now) {
+		return
+	}
 	if a.lastClick.x == x && a.lastClick.y == y && now.Sub(a.lastClick.when) < doubleClickMs {
 		a.lastClick = clickRecord{}
 		rows := a.markdownRows(t)

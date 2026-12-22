@@ -1576,7 +1576,9 @@ type App struct {
 	lastClick       clickRecord
 	// mdSel is the markdown preview's drag selection (mdselect.go).
 	mdSel mdSelState
-	lastTabRects    []tabRect
+	// mdLink is the click in progress on a preview link (mdlinks.go).
+	mdLink       mdLinkState
+	lastTabRects []tabRect
 	// tabGroups are the tab strip's groups in creation order
 	// (tabgroups.go). Empty for anyone who never made one, which keeps
 	// every grouping pass a no-op.
@@ -4519,11 +4521,17 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	a.diffSelRelease()
 	// …and a drag across a markdown preview (mdselect.go), which runs
 	// under the editor's own drag mode.
-	if a.dragMode == "editor" && a.markdownTab() != nil {
+	mdRelease := a.dragMode == "editor" && a.markdownTab() != nil
+	if mdRelease {
 		a.mdSelCopy(false)
 	}
 	a.dragMode, a.dragSplitOffset = "", 0
 	a.stopAutoScroll()
+	// Last, with the gesture fully closed: following a link may switch
+	// tabs (mdlinks.go).
+	if mdRelease {
+		a.mdLinkRelease(x, y)
+	}
 }
 
 // handleMenuMouse processes mouse events while the action menu is open.

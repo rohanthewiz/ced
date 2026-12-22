@@ -39,9 +39,16 @@ const navStackMax = 50
 
 // navLoc is one entry of the navigation history: a file plus the cursor
 // position the user was at when they navigated away.
+//
+// A markdown preview has no visible cursor, so there the place the user
+// was at is the SCROLL position: mdView says the file was being read as a
+// preview, mdScroll which row was at the top. Without it, Go back after
+// following a table-of-contents link would go nowhere.
 type navLoc struct {
-	path string
-	pos  editor.Position
+	path     string
+	pos      editor.Position
+	mdView   bool
+	mdScroll int
 }
 
 // navState holds the back/forward history. The suppress flag is set
@@ -68,7 +75,11 @@ func (a *App) currentNavLoc() (navLoc, bool) {
 	if t == nil || t.Path == "" {
 		return navLoc{}, false
 	}
-	return navLoc{path: t.Path, pos: t.Cursor}, true
+	loc := navLoc{path: t.Path, pos: t.Cursor}
+	if t.IsMarkdownView() {
+		loc.mdView, loc.mdScroll = true, t.MDScroll
+	}
+	return loc, true
 }
 
 // recordNav pushes a departure point onto the back stack and clears the
@@ -146,7 +157,8 @@ func (a *App) navForward() {
 // since the entry was recorded. A still-open tab bypasses the guard:
 // its buffer exists even when the disk file is gone.
 func (a *App) gotoNavLoc(loc navLoc) bool {
-	if !a.hasTabForPath(loc.path) {
+	wasOpen := a.hasTabForPath(loc.path)
+	if !wasOpen {
 		if _, err := os.Stat(loc.path); err != nil {
 			a.flash("File no longer exists: " + filepath.Base(loc.path))
 			return false
@@ -161,6 +173,16 @@ func (a *App) gotoNavLoc(loc navLoc) bool {
 	}
 	t.MoveCursorTo(loc.pos, false) // Clamp inside guards a since-shrunk file
 	t.MarkJump()
+	if loc.mdView {
+		// A tab closed since then comes back as the preview it was. One
+		// still open keeps the view the user last chose for it.
+		if !wasOpen && t.MarkdownCapable() {
+			t.SetMarkdownView(true)
+		}
+		if t.IsMarkdownView() {
+			t.MDScrollTo(loc.mdScroll)
+		}
+	}
 	return true
 }
 

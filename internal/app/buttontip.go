@@ -317,6 +317,9 @@ func (a *App) buttonTips() []buttonTip {
 	tips = append(tips, a.statusBarButtonTips()...)
 	tips = append(tips, a.findBarButtonTips()...)
 	tips = append(tips, a.toolButtonTips()...)
+	// Not chrome, but the same question: a preview link shows its text
+	// only, so the label is where its destination can be read (mdlinks.go).
+	tips = append(tips, a.mdLinkTips()...)
 	return tips
 }
 

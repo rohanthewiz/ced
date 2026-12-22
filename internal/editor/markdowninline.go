@@ -24,11 +24,11 @@
 //     algorithm. On real prose the two agree; on a line of stray
 //     asterisks the spec is righter and this is cheaper, and the cost of
 //     being wrong is a few cells of italic.
-//   - A link renders its TEXT, not its URL. In a terminal there is
-//     nothing to click, and repeating every href inline would double the
-//     length of a link-dense document to say what the source already
-//     says one keystroke away. Autolinks and bare URLs are their own
-//     text, so those are not hidden.
+//   - A link renders its TEXT, not its URL: repeating every href inline
+//     would double the length of a link-dense document. The destination
+//     rides on the span instead (markdownlinks.go), so the app can follow
+//     it on a click and show it on hover. Autolinks and bare URLs are
+//     their own text, so those are not hidden.
 //   - Raw HTML is passed through as muted literal text. Hiding it would
 //     lose content the author wrote; rendering it would need an HTML
 //     parser, which is the dependency this file exists to avoid.
@@ -108,7 +108,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 		}
 
 		if r == '[' {
-			if text, _, next, ok := parseLinkAt(rs, i); ok {
+			if text, dest, next, ok := parseLinkAt(rs, i); ok {
 				// The label is parsed as inline too — "[**bold** link]"
 				// is ordinary — but forced onto the link style, so a
 				// link always reads as one whatever it contains.
@@ -116,7 +116,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 				if depth >= mdMaxInlineDepth {
 					inner = []mdSpan{{text: text, style: p.link}}
 				}
-				emit(inner)
+				emit(withLink(inner, mdLinkDest(dest)))
 				i = next
 				continue
 			}
@@ -128,7 +128,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 			if end := indexRuneFrom(rs, i+1, '>'); end >= 0 {
 				body := string(rs[i+1 : end])
 				if isMDAutolink(body) {
-					emit([]mdSpan{{text: body, style: p.link}})
+					emit([]mdSpan{{text: body, style: p.link, link: body}})
 					i = end + 1
 					continue
 				}
@@ -139,7 +139,8 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 		// boundary, or "see:https://" style text would light up mid-word.
 		if (r == 'h' || r == 'H') && (i == 0 || isMDBoundary(rs[i-1])) {
 			if n := bareURLLen(rs, i); n > 0 {
-				emit([]mdSpan{{text: string(rs[i : i+n]), style: p.link}})
+				url := string(rs[i : i+n])
+				emit([]mdSpan{{text: url, style: p.link, link: url}})
 				i += n
 				continue
 			}

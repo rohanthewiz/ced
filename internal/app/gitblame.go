@@ -1540,7 +1540,10 @@ func (a *App) blameColumnPress(x, y int) bool {
 		return false
 	}
 	t := a.activeTabPtr()
-	if t == nil || t.IsImage() {
+	// A markdown preview draws no blame column, though the tab still
+	// reports one: without this check the press would be claimed over
+	// rendered text, links included.
+	if t == nil || t.IsImage() || t.IsMarkdownView() {
 		return false
 	}
 	ex, ey, ew, eh := a.editorRect()

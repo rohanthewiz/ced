@@ -37,9 +37,23 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-156**
+**Next ID: N-160**
 
 ## Open
+
+- **N-156** · raised `2026-1222-1503-markdown-preview-links` · value low
+  **No keyboard way to follow a link in the markdown preview.** Links are
+  click-only (`mdlinks.go`). Candidates: `Tab` / `Shift-Tab` to walk the
+  visible links with `Enter` to follow (Enter today leaves the preview on
+  the top row, so it would need to yield only while a link is picked), or
+  a ≡ Nav "Follow link…" picker over the document's links.
+
+- **N-157** · raised `2026-1222-1503-markdown-preview-links` · value low
+  **Reference-style links are shown as written** (`[text][ref]`, `[ref]`),
+  neither styled nor clickable: `parseLinkAt` skips them because resolving
+  one needs a table of the document's `[ref]: url` definitions, which the
+  renderer doesn't build. HTML anchors (`<a name="x">`) are likewise not
+  `#x` targets.
 
 ## Validate
 
@@ -581,6 +595,24 @@ and `raised`.
   one tick (10s focused, at once on focus-in). Also check that a rewritten
   (not new) file's changes are picked up, and that big repos show no
   visible stall on the tick.
+
+- **N-158** · raised `2026-1222-1503-markdown-preview-links` · value low
+  **Two git tests time out on a loaded machine.**
+  `TestCommitReceipt_EndToEnd` (gitcommitreceipt_test.go:268) and
+  `TestRefreshGitStatus_CoalescesWhileInFlight` (gitsnapshot_test.go:88)
+  hit "condition not met within 3s" in a sharded `-race` run at load
+  average ~250 on 10 cores. Rerun alone 8 times under the same load: the
+  first failed 1 of 8, the second passed all 8. Load is the likely cause,
+  NOT proven: neither was run on a quiet machine, nor without the preview
+  link change. Run both with `-race -count=10` when it is quiet; if they
+  pass, lengthen the 3s wait.
+
+- **N-159** · raised `2026-1222-1503-markdown-preview-links` · value low
+  Hand check of preview links in a real terminal: an `https://` link
+  really opening the browser (only the argv is tested), the copy fallback
+  over SSH to a Linux box with no desktop, and whether losing
+  double-click-to-edit ON a link annoys. File links, Go back and the hover
+  label were seen in the real binary.
 
 ## Roadmap
 

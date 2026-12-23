@@ -123,6 +123,31 @@ func TestMDLink_AnchorScrollsAndBackRestoresTheRow(t *testing.T) {
 	}
 }
 
+// TestMDLink_ReferenceToAnHTMLAnchor pins both halves of N-157 together:
+// a link defined at the foot of the page, by click and by Tab + Enter, to
+// a place only an <a name> marks.
+func TestMDLink_ReferenceToAnHTMLAnchor(t *testing.T) {
+	src := "See [the notes][n].\n\n" + strings.Repeat("filler\n\n", 80) +
+		"<a name=\"Far_Notes\"></a>\n\nFar text\n\n" + strings.Repeat("after\n\n", 80) +
+		"[n]: #far_notes\n"
+	for name, follow := range map[string]func(*App){
+		"click": func(a *App) { clickMDLink(t, a, "#far_notes") },
+		"keys":  func(a *App) { pressKey(a, tcell.KeyTab); pressKey(a, tcell.KeyEnter) },
+	} {
+		a := previewDoc(t, src)
+		a.draw()
+		follow(a)
+		a.draw()
+		tab := a.markdownTab()
+		if tab == nil {
+			t.Fatalf("%s left the preview", name)
+		}
+		if got := string(a.markdownRows(tab)[tab.MDScroll].Runes); got != "Far text" {
+			t.Errorf("%s: top row is %q, want the anchored text (status %q)", name, got, a.statusMsg)
+		}
+	}
+}
+
 // TestMDLink_FileWithAnchor pins the combined form, on a file that was
 // not open yet: the fragment beats the preview's own opening scroll.
 func TestMDLink_FileWithAnchor(t *testing.T) {
@@ -189,7 +214,7 @@ func TestMDLink_NoDesktopCopiesTheLink(t *testing.T) {
 func TestMDLink_RefusalsSayWhyAndChangeNothing(t *testing.T) {
 	for dest, want := range map[string]string{
 		"gone.md":             "not found: gone.md",
-		"#nowhere":            "No heading #nowhere",
+		"#nowhere":            "No heading or anchor #nowhere",
 		"file:///bin/ls":      "doesn't open file: links",
 		"vscode://x/y":        "doesn't open vscode: links",
 		"javascript:alert(1)": "doesn't open javascript: links",

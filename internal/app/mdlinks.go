@@ -7,13 +7,15 @@
 
 // mdlinks.go makes the links in a markdown PREVIEW (markdown.go) work, by
 // click or from the keyboard (Tab / Shift-Tab pick one, Enter follows it).
-// The editor package reports which cells carry a link and what
-// was written between its parentheses (editor/markdownlinks.go); this file
-// decides what following it means:
+// The editor package reports which cells carry a link and the destination
+// written for it, on the spot or in a definition elsewhere on the page
+// (editor/markdownlinks.go, markdownrefs.go); this file decides what
+// following it means:
 //
 //	http(s): / mailto:  the desktop browser; copied instead when this
 //	                    machine has no desktop to open one on
-//	#section            scroll this preview to the heading
+//	#section            scroll this preview to the heading, or to the
+//	                    HTML anchor (<a name="section">) of that name
 //	other.md#section    open it AS A PREVIEW, scrolled to the heading
 //	pkg/file.go#L42     open it as source, caret on the line
 //	some/folder         reveal it in the file tree
@@ -273,14 +275,14 @@ func (a *App) jumpInMarkdown(t *editor.Tab, frag string) {
 	}
 }
 
-// scrollMarkdownTo puts a fragment's heading at the top of the pane and
+// scrollMarkdownTo puts what a fragment names at the top of the pane and
 // reports whether it exists, saying so when it doesn't. An empty fragment
-// and "#top" mean the start of the document, as in a browser — unless a
-// heading really is called Top.
+// and "#top" mean the start of the document, as in a browser — unless
+// something on the page really is called Top.
 func (a *App) scrollMarkdownTo(t *editor.Tab, frag string) bool {
 	row, ok := editor.MDRowForAnchor(a.markdownRows(t), frag)
 	if !ok && frag != "" && !strings.EqualFold(frag, "top") {
-		a.flash("No heading #" + frag + " in " + t.DisplayName())
+		a.flash("No heading or anchor #" + frag + " in " + t.DisplayName())
 		return false
 	}
 	t.MDScrollTo(row)

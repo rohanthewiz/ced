@@ -35,7 +35,8 @@
 // a language), block quotes to any depth, ordered / unordered / task
 // lists, GFM pipe tables, thematic breaks, YAML front matter, and the
 // inline run — emphasis, strong, strikethrough, code spans, links,
-// images and autolinks. It is a READER, so nothing here is round-
+// images and autolinks. Links may be inline or by reference
+// (markdownrefs.go). It is a READER, so nothing here is round-
 // trippable and nothing needs to be: the source is one keystroke away.
 
 package editor
@@ -73,23 +74,27 @@ const mdMinContent = 20
 // NAVIGATION surface — clicking a row puts the caret on the line that
 // produced it — so every row that has an honest answer carries one.
 //
-// Links are the row's clickable runs and Anchor is the "#fragment" name
-// of the heading that starts here, "" on any other row. Both are
-// explained in markdownlinks.go.
+// Links are the row's clickable runs. Anchor is the "#fragment" name of
+// the heading that starts here, "" on any other row, and Names are the
+// fragments HTML anchors (<a name="x">) put here. All three are explained
+// in markdownlinks.go.
 type MDRow struct {
 	Runes  []rune
 	Styles []tcell.Style
 	Src    int
 	Links  []MDLink
 	Anchor string
+	Names  []string
 }
 
 // mdSpan is a run of text sharing one style, the inline parser's output.
-// link is the destination when the run belongs to a link, else "".
+// link is the destination when the run belongs to a link, else "". anchor
+// names an HTML anchor written at this point; such a span has no text.
 type mdSpan struct {
-	text  string
-	style tcell.Style
-	link  string
+	text   string
+	style  tcell.Style
+	link   string
+	anchor string
 }
 
 // mdCell is one rune with its style. Word wrapping happens at this
@@ -144,7 +149,7 @@ type mdPalette struct {
 	bullet  tcell.Style
 	link    tcell.Style
 	image   tcell.Style
-	meta    tcell.Style // front matter, raw HTML
+	meta    tcell.Style // front matter, code language chip
 	tblRule tcell.Style
 	tblHead tcell.Style
 	check   tcell.Style

@@ -23,7 +23,15 @@
 // Anchors take the same route for the same reason. The heading emitter
 // stamps its slug on the row it produced, so "which lines are headings" is
 // decided once, by the renderer — a second scan of the source would have
-// to re-learn that a "# " inside a fence is code.
+// to re-learn that a "# " inside a fence is code. HTML anchors, which
+// authors write where GitHub's slug won't do, ride on a span as far as the
+// block and are stamped on its first row (mdRenderer.pending). That is
+// coarser than the exact row of a long paragraph, and better: a jump puts
+// the row at the top of the pane, and a passage reads from its beginning.
+//
+// Reference-style links ("[text][ref]") join the route at its start: the
+// parser looks the destination up (markdownrefs.go), and from there on
+// they are links like any other.
 //
 // A link can also be PICKED from the keyboard (MDPickLink), which needs
 // whole links rather than runs: one that wraps is one stop, not two. The
@@ -37,9 +45,11 @@
 package editor
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // MDLink is one clickable run on a display row: rune columns [Start, End)
@@ -175,17 +185,83 @@ func uniqueAnchors(rows []MDRow) {
 	}
 }
 
-// MDRowForAnchor finds the display row of the heading a "#fragment" names
-// (given without the #). Case is ignored: hand-written fragments often
-// keep the heading's capitals, and no two anchors differ by case alone.
+// mdHTMLTagRe matches an opening HTML tag at the start of the text: its
+// name, then its attributes. A quoted value may hold a '>'.
+var mdHTMLTagRe = regexp.MustCompile(
+	`^<([A-Za-z][A-Za-z0-9-]*)((?:\s+[^\s"'<>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>]+))?)*)\s*/?>`)
+
+// mdHTMLAttrRe matches one attribute with a value, quoted or not. Each
+// match eats its whole value, so an id="x" inside a title is not seen.
+var mdHTMLAttrRe = regexp.MustCompile(`\s([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))`)
+
+// mdMaxTagLen bounds the text the tag patterns are tried on, so a long
+// line full of '<' costs its length and not its square.
+const mdMaxTagLen = 1000
+
+// parseHTMLAnchor reads the HTML tag at rs[i] for the "#fragment" names it
+// defines: an id on any element, or a name on an <a>. next is the index
+// just past the tag.
+//
+// hide says the tag is an anchor and nothing else, <a name="x">, with
+// nothing for a reader to see. A link (href) or any other element keeps
+// showing, like the rest of the document's HTML.
+func parseHTMLAnchor(rs []rune, i int) (names []string, hide bool, next int) {
+	if i+1 >= len(rs) || !unicode.IsLetter(rs[i+1]) {
+		return nil, false, 0
+	}
+	m := mdHTMLTagRe.FindStringSubmatch(string(rs[i:min(i+mdMaxTagLen, len(rs))]))
+	if m == nil {
+		return nil, false, 0
+	}
+	isA := strings.EqualFold(m[1], "a")
+	hide = isA
+	for _, attr := range mdHTMLAttrRe.FindAllStringSubmatch(m[2], -1) {
+		val := attr[2] + attr[3] + attr[4] // only one of the three took part
+		switch key := strings.ToLower(attr[1]); {
+		case key == "href":
+			hide = false
+		case val != "" && (key == "id" || key == "name" && isA):
+			names = append(names, val)
+		}
+	}
+	return names, hide, i + utf8.RuneCountInString(m[0])
+}
+
+// anchorTagClose finds the </a> that ends an anchor whose tag stops at
+// from, or -1. Old documents leave anchors unclosed, so the search gives
+// up at the next <a …>: a </a> beyond that one is not ours to swallow.
+func anchorTagClose(rs []rune, from int) int {
+	for j := from; j+3 < len(rs); j++ {
+		if rs[j] != '<' {
+			continue
+		}
+		switch tag := strings.ToLower(string(rs[j : j+4])); {
+		case tag == "</a>":
+			return j
+		case strings.HasPrefix(tag, "<a "):
+			return -1
+		}
+	}
+	return -1
+}
+
+// MDRowForAnchor finds the display row a "#fragment" names (given without
+// the #): a heading's or an HTML anchor's, whichever comes first, as in a
+// browser. Case is ignored: hand-written fragments often keep the
+// heading's capitals, and no two anchors differ by case alone.
 func MDRowForAnchor(rows []MDRow, fragment string) (int, bool) {
-	want := strings.ToLower(fragment)
-	if want == "" {
+	if fragment == "" {
 		return 0, false
 	}
+	want := strings.ToLower(fragment)
 	for i, r := range rows {
 		if r.Anchor == want {
 			return i, true
+		}
+		for _, name := range r.Names {
+			if strings.EqualFold(name, fragment) {
+				return i, true
+			}
 		}
 	}
 	return 0, false

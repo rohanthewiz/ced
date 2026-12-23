@@ -31,7 +31,7 @@ func inlinePalette() mdPalette { return mdPaletteFor(theme.Default()) }
 
 func parseFixture(s string) []mdSpan {
 	p := inlinePalette()
-	return parseInline(s, p.base, p, 0)
+	return parseInline(s, p.base, p, nil, 0)
 }
 
 // TestParseInline_StripsEmphasisMarkers pins the reader's basic promise:
@@ -165,12 +165,11 @@ func TestParseLinkAt_NestedBrackets(t *testing.T) {
 	}
 }
 
-// TestParseLinkAt_ReferenceStyleIsNotMatched pins the documented gap:
-// "[text][ref]" needs a definition table this reader does not build, so
-// it stays literal rather than rendering as a broken link.
+// TestParseLinkAt_ReferenceStyleIsNotMatched pins the split: "[text][ref]"
+// needs the document's definitions, which mdLinkAt has and this doesn't.
 func TestParseLinkAt_ReferenceStyleIsNotMatched(t *testing.T) {
 	if _, _, _, ok := parseLinkAt([]rune("[text][ref]"), 0); ok {
-		t.Error("reference-style link matched; it should fall through to literal text")
+		t.Error("reference-style link matched without a definition")
 	}
 }
 

@@ -144,6 +144,65 @@ func TestMDRowForAnchor_FindsHeadings(t *testing.T) {
 	}
 }
 
+// TestMDRowForAnchor_FindsHTMLAnchors pins where each place an anchor can
+// be written puts it: on its own block's first row, or on the next row
+// drawn when it stands alone.
+func TestMDRowForAnchor_FindsHTMLAnchors(t *testing.T) {
+	for name, c := range map[string]struct{ src, frag, want string }{
+		"above a heading":  {"p\n\n<a name=\"x\"></a>\n## Setup", "x", "Setup"},
+		"blank between":    {"p\n\n<a name='x'/>\n\ntext", "X", "text"},
+		"in the heading":   {"p\n\n## <a id=x></a>Setup", "x", "Setup"},
+		"its slug is kept": {"p\n\n## <a id=x></a>Setup", "setup", "Setup"},
+		"round the text":   {"p\n\n### <a name=\"x\">Setup</a>", "x", "Setup"},
+		"two at once":      {"p\n\n<a name=x></a><a name=y></a>text", "y", "text"},
+		"in a list":        {"p\n\n- a\n- <a name=x></a>b", "x", "• b"},
+		"in a table":       {"| a |\n|---|\n| <a name=x></a>b |", "x", "│ b │"},
+		"in a quote":       {"p\n\n> q\n>\n> <a name=x></a>b", "x", "▎ b"},
+		"above a quote":    {"p\n\n<a name=x></a>\n\n> q", "x", "▎ q"},
+		"ends a quote":     {"> q\n>\n> <a name=x></a>\n\ntext", "x", "text"},
+		"above code":       {"p\n\n<a name=x></a>\n\n    code", "x", "code"},
+		"at the end":       {"p\n\nlast\n\n<a name=\"x\"></a>", "x", "last"},
+		"another element":  {"p\n\n<h2 id=\"x\">T</h2>", "x", "<h2 id=\"x\">T</h2>"},
+		"a heading first":  {"# X\n\n<a name=x></a>text", "x", "X"},
+		"spaced name":      {"p\n\n<a name=\"x y\"></a>text", "x y", "text"},
+	} {
+		rows := renderRows(c.src, 60)
+		row, ok := MDRowForAnchor(rows, c.frag)
+		if !ok || strings.TrimSpace(string(rows[row].Runes)) != c.want {
+			t.Errorf("%s: #%s → row %d ok=%v of %q, want the row %q", name, c.frag, row, ok, docText(rows), c.want)
+		}
+	}
+	for _, src := range []string{"`<a name=\"x\">`", "```\n<a name=\"x\">\n```", "<p name=\"x\">",
+		"<a title=' id=\"x\"'>", "<a data-id=\"x\">", "a <a name=\"x\""} {
+		if _, ok := MDRowForAnchor(renderRows(src, 60), "x"); ok {
+			t.Errorf("%q defined #x", src)
+		}
+	}
+}
+
+// TestRenderMarkdown_AnchorTagsAreNotDrawn pins what disappears (a tag
+// that is only an anchor, and its own closing tag) and what still shows.
+func TestRenderMarkdown_AnchorTagsAreNotDrawn(t *testing.T) {
+	for src, want := range map[string]string{
+		"one\n\n<a name=\"x\"></a>\n\ntwo":      "one|two",
+		"a <a name=\"x\">**b**</a> c":           "a b c",
+		"<a name=\"x\">unclosed":                "unclosed",
+		"<a name=x> <a href=y>z</a>":            "<a href=y>z</a>",
+		"<a id=\"x\" href=\"y\">z</a>":          "<a id=\"x\" href=\"y\">z</a>",
+		"a < b, <b>c</b>, <a>d</a>":             "a < b, <b>c</b>, <a>d</a>",
+		"[<a name=\"x\"></a>text](u.md)":        "text",
+		"<a name=\"a_b\"></a>x_y <a name='>'>z": "x_y z",
+	} {
+		if got := docText(renderRows(src, 60)); got != want {
+			t.Errorf("%q reads %q, want %q", src, got, want)
+		}
+	}
+	// A lone anchor leaves no row behind, not even a blank one.
+	if n := len(renderRows("one\n\n<a name=\"x\"></a>\n\ntwo", 60)); n != 3 {
+		t.Errorf("%d rows, want 3", n)
+	}
+}
+
 // TestMDScrollTo_BeatsThePendingSync pins that an explicit target is not
 // overruled by the toggle's "open where the cursor was" at the next draw.
 func TestMDScrollTo_BeatsThePendingSync(t *testing.T) {

@@ -1573,7 +1573,7 @@ In a markdown preview (`Esc v`), click a link to follow it:
 | Link | What a click does |
 |------|-------------------|
 | `chapter.md`, `../guide.md#setup` | Opens the file as a preview too, at that heading |
-| `#section` | Scrolls to the heading, named the way GitHub names them |
+| `#section` | Scrolls to the heading, named the way GitHub names them, or to an HTML anchor (`<a name="section">`, or any tag with that `id`) |
 | `main.go`, `main.go#L42` | Opens the file, on that line |
 | `docs/` | Shows the folder in the file tree |
 | `https://…`, `mailto:…` | Opens your browser or mail app. With no desktop (Linux over SSH) the link is copied instead |
@@ -1593,8 +1593,13 @@ picked, so `Tab` carries on down a table of contents from there. With no
 link picked on screen, `Enter` leaves the preview, as before.
 
 Dragging across a link selects its text. To edit a line, double-click
-beside its links rather than on one. Reference-style links
-(`[text][ref]`) are shown as written and can't be clicked.
+beside its links rather than on one.
+
+Reference-style links (`[text][ref]`, `[ref][]`, `[ref]`) work the same
+way. Their definitions (`[ref]: guide.md`) can be anywhere in the file and
+aren't shown in the preview, and neither are `<a name="…">` tags. A
+reference with no definition stays as written, brackets and all, and so do
+footnotes (`[^1]`).
 
 ### Matching word highlight
 

@@ -37,16 +37,16 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-161**
+**Next ID: N-162**
 
 ## Open
 
-- **N-157** · raised `2026-1222-1503-markdown-preview-links` · value low
-  **Reference-style links are shown as written** (`[text][ref]`, `[ref]`),
-  neither styled nor clickable: `parseLinkAt` skips them because resolving
-  one needs a table of the document's `[ref]: url` definitions, which the
-  renderer doesn't build. HTML anchors (`<a name="x">`) are likewise not
-  `#x` targets.
+- **N-161** · raised `2026-1223-1507-markdown-reference-links` · value low
+  **Two kinds of link in a markdown preview still can't be followed**:
+  footnotes (`[^1]` and their `[^1]: text`) and HTML links
+  (`<a href="x.md">`). Both show as written. A footnote would jump to its
+  text and back; an HTML link would need its tag hidden the way
+  `parseHTMLAnchor` hides `<a name>`.
 
 ## Validate
 
@@ -699,6 +699,15 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-23, `2026-1223-1507-markdown-reference-links` —
+  **N-157** Reference-style links resolve (editor/markdownrefs.go): the
+  block walk runs once first to collect `[ref]: url` definitions, which are
+  no longer drawn; an undefined reference stays as written. `<a name="x">`
+  and any tag's `id` are `#x` targets (`MDRow.Names`). Also fixed:
+  `- [x](url)` was drawn as a ticked task box. Tests:
+  markdownrefs_test.go, `TestMDRowForAnchor_FindsHTMLAnchors`,
+  `TestMDLink_ReferenceToAnHTMLAnchor`; seen in the real binary.
 
 - closed 2026-12-23, `2026-1223-1436-markdown-link-keys` —
   **N-156** `Tab` / `Shift-Tab` pick a link in the markdown preview and

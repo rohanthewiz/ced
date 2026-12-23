@@ -417,3 +417,16 @@ func TestRenderMarkdown_FencedTokensGetBackWhatTheSlabTook(t *testing.T) {
 		t.Errorf("comment (%.2f:1) lifted level with the code; hierarchy flattened", onSlab)
 	}
 }
+
+// TestMDTaskBox_IsNotALink pins that a box needs a space after it: a list
+// item starting with a link called "x" was drawn as a ticked task.
+func TestMDTaskBox_IsNotALink(t *testing.T) {
+	for s, want := range map[string]bool{
+		"[x] done": true, "[ ] todo": true, "[x]": true, "[x]\tdone": true,
+		"[x](u.md)": false, "[x][g]": false, "[x]: y": false,
+	} {
+		if _, _, ok := mdTaskBox(s); ok != want {
+			t.Errorf("mdTaskBox(%q) = %v, want %v", s, ok, want)
+		}
+	}
+}

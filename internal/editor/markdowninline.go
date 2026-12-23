@@ -29,9 +29,11 @@
 //     rides on the span instead (markdownlinks.go), so the app can follow
 //     it on a click and show it on hover. Autolinks and bare URLs are
 //     their own text, so those are not hidden.
-//   - Raw HTML is passed through as muted literal text. Hiding it would
-//     lose content the author wrote; rendering it would need an HTML
-//     parser, which is the dependency this file exists to avoid.
+//   - Raw HTML is passed through as literal text. Hiding it would lose
+//     content the author wrote; rendering it would need an HTML parser,
+//     which is the dependency this file exists to avoid. The exception is
+//     <a name="x">, which has nothing to show: it becomes a "#x" target
+//     (markdownlinks.go) and disappears.
 
 package editor
 
@@ -42,8 +44,9 @@ import (
 )
 
 // parseInline turns one line of markdown into styled spans, starting
-// from base. depth bounds the recursion emphasis nesting can cause.
-func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
+// from base. refs are the document's link definitions, nil without a
+// document. depth bounds the recursion emphasis nesting can cause.
+func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int) []mdSpan {
 	var out []mdSpan
 	var lit strings.Builder
 
@@ -91,7 +94,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 		// An image is a link with a bang, and has to be tested first or
 		// the '[' branch would claim it and leave a stray '!' behind.
 		if r == '!' && i+1 < len(rs) && rs[i+1] == '[' {
-			if alt, _, next, ok := parseLinkAt(rs, i+1); ok {
+			if alt, _, next, ok := mdLinkAt(rs, i+1, refs); ok {
 				label := strings.TrimSpace(alt)
 				if label == "" {
 					label = "image"
@@ -108,15 +111,11 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 		}
 
 		if r == '[' {
-			if text, dest, next, ok := parseLinkAt(rs, i); ok {
+			if text, dest, next, ok := mdLinkAt(rs, i, refs); ok {
 				// The label is parsed as inline too — "[**bold** link]"
 				// is ordinary — but forced onto the link style, so a
 				// link always reads as one whatever it contains.
-				inner := parseInline(text, p.link, p, depth+1)
-				if depth >= mdMaxInlineDepth {
-					inner = []mdSpan{{text: text, style: p.link}}
-				}
-				emit(withLink(inner, mdLinkDest(dest)))
+				emit(withLink(parseNested(text, p.link, p, refs, depth), dest))
 				i = next
 				continue
 			}
@@ -133,6 +132,21 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 					continue
 				}
 			}
+			if names, hide, next := parseHTMLAnchor(rs, i); len(names) > 0 {
+				for _, name := range names {
+					emit([]mdSpan{{anchor: name}})
+				}
+				if hide {
+					i = next
+					if end := anchorTagClose(rs, next); end >= 0 {
+						emit(parseNested(string(rs[next:end]), base, p, refs, depth))
+						i = end + len("</a>")
+					}
+					continue
+				}
+				// Any other tag is shown, so its '<' falls through to be
+				// read as the literal text it always was.
+			}
 		}
 
 		// A bare URL, the form people actually paste. Only at a word
@@ -148,7 +162,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 
 		if r == '~' && runLen(rs, i, '~') >= 2 {
 			if end := findRun(rs, i+2, '~', 2); end >= 0 {
-				emit(parseNested(string(rs[i+2:end]), base.StrikeThrough(true), p, depth))
+				emit(parseNested(string(rs[i+2:end]), base.StrikeThrough(true), p, refs, depth))
 				i = end + 2
 				continue
 			}
@@ -187,7 +201,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 				default:
 					st = st.Italic(true)
 				}
-				emit(parseNested(string(rs[i+want:end]), st, p, depth))
+				emit(parseNested(string(rs[i+want:end]), st, p, refs, depth))
 				i = end + want
 				break
 			}
@@ -214,7 +228,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, depth int) []mdSpan {
 // indentation passes through as the literal text it is.
 func MarkdownInlineText(s string) string {
 	var b strings.Builder
-	for _, sp := range parseInline(s, tcell.StyleDefault, mdPalette{}, 0) {
+	for _, sp := range parseInline(s, tcell.StyleDefault, mdPalette{}, nil, 0) {
 		b.WriteString(sp.text)
 	}
 	return b.String()
@@ -234,44 +248,23 @@ func MarkdownLinkOnly(s string) (text, dest string, ok bool) {
 	return text, dest, true
 }
 
-// parseNested recurses into an emphasis body, or gives up and emits the
-// body flat once the depth bound is reached.
-func parseNested(body string, st tcell.Style, p mdPalette, depth int) []mdSpan {
+// parseNested recurses into the text inside a delimiter pair (emphasis, a
+// link's label), or gives up and emits it flat once the depth bound is
+// reached.
+func parseNested(body string, st tcell.Style, p mdPalette, refs mdRefs, depth int) []mdSpan {
 	if depth >= mdMaxInlineDepth {
 		return []mdSpan{{text: body, style: st}}
 	}
-	return parseInline(body, st, p, depth+1)
+	return parseInline(body, st, p, refs, depth+1)
 }
 
 // parseLinkAt reads "[text](dest)" starting at the '[' in rs[i], and
 // reports the label, the destination, and the index just past the
-// closing paren. Bracket nesting inside the label is tracked so
-// "[see [1]](x)" resolves to the outer pair; a reference-style link
-// ("[text][ref]") is deliberately NOT matched, since resolving it needs
-// a link-definition table this reader does not build — it falls through
-// and renders as the literal brackets the source contains.
+// closing paren. A reference-style link ("[text][ref]") is NOT matched
+// here: that takes the document's definitions, which mdLinkAt adds and
+// MarkdownLinkOnly, with a single line in hand, does without.
 func parseLinkAt(rs []rune, i int) (text, dest string, next int, ok bool) {
-	if i >= len(rs) || rs[i] != '[' {
-		return "", "", 0, false
-	}
-	depth := 0
-	close := -1
-	for j := i; j < len(rs); j++ {
-		switch rs[j] {
-		case '\\':
-			j++
-		case '[':
-			depth++
-		case ']':
-			depth--
-			if depth == 0 {
-				close = j
-			}
-		}
-		if close >= 0 {
-			break
-		}
-	}
+	close := closingBracket(rs, i)
 	if close < 0 || close+1 >= len(rs) || rs[close+1] != '(' {
 		return "", "", 0, false
 	}
@@ -297,6 +290,29 @@ func parseLinkAt(rs []rune, i int) (text, dest string, next int, ok bool) {
 		return "", "", 0, false
 	}
 	return string(rs[i+1 : close]), string(rs[close+2 : end]), end + 1, true
+}
+
+// closingBracket returns the index of the ']' that pairs with the '[' at
+// rs[i], or -1. Nesting is tracked, so "[see [1]](x)" resolves to the
+// outer pair.
+func closingBracket(rs []rune, i int) int {
+	if i >= len(rs) || rs[i] != '[' {
+		return -1
+	}
+	depth := 0
+	for j := i; j < len(rs); j++ {
+		switch rs[j] {
+		case '\\':
+			j++
+		case '[':
+			depth++
+		case ']':
+			if depth--; depth == 0 {
+				return j
+			}
+		}
+	}
+	return -1
 }
 
 // runLen counts how many consecutive copies of r start at rs[i].

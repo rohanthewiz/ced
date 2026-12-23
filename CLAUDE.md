@@ -654,13 +654,23 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - Links (editor/markdownlinks.go, app/mdlinks.go): the destination rides
   on `mdSpan` / `mdCell` and lands in `MDRow.Links` at emit — any new
   layout step must move whole cells. Heading slugs (`MDRow.Anchor`,
-  GitHub's spelling) are stamped by the renderer, never a second scan.
+  GitHub's spelling) are stamped by the renderer, never a second scan;
+  HTML anchors (`MDRow.Names`: `id` on any tag, `name` on `<a>`) ride
+  `mdSpan.anchor` → `mdRenderer.pending` → the next row emitted, and an
+  `<a>` without href is not drawn.
   Followed on RELEASE with nothing selected (a drag selects); a second
   click right after a follow is swallowed. `.md` opens as a preview;
   `navLoc.mdView/mdScroll` is how Go back returns to the row. Only
   http / https / mailto reach the desktop (`browserArgv` / `hostRunAsync`),
   no desktop → copied. Stat before `openFile`: a dead link never creates
   a file. Hover label = `mdLinkTips` in `buttonTips`.
+- Reference links (editor/markdownrefs.go, N-157): definitions are found
+  by the BLOCK WALK itself, run a first time with `collect` set (no text,
+  no Chroma; skipped when no line holds `]:`) — never by a search of the
+  source. A definition draws nothing, so `mdLinkDef` is strict: whatever
+  isn't exactly one stays prose. An undefined reference stays as written.
+  Block text goes through `r.inline`, which carries the table and collects
+  anchors; only `mdVisibleLen` calls `parseInline` directly (it measures).
 - Keyboard (N-156): Tab / Shift-Tab pick (`Tab.MDPickLink`), Enter
   follows. The unit is `MDLinkStop` (a whole link); only `emitWrapped`
   marks a wrapped link's later rows (`MDLink.Cont`) — never infer it from

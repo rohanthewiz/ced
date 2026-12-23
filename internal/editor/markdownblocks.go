@@ -31,6 +31,7 @@ package editor
 import (
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -48,13 +49,28 @@ var mdBulletRunes = []string{"•", "◦", "▪", "‣"}
 // and nothing on the Tab touched — which is what lets the tests drive it
 // directly and the cache above it stay a plain memo.
 func RenderMarkdown(lines []string, width int, th theme.Theme) []MDRow {
-	r := &mdRenderer{
+	r := mdRenderer{
 		lines: lines,
 		width: width,
 		pal:   mdPaletteFor(th),
 		th:    th,
+		refs:  mdRefs{},
 	}
+	if mdMayHaveRefs(lines) {
+		// The first walk fills refs, a map both copies share; the rows it
+		// lays out are empty husks and go with it (markdownrefs.go).
+		first := r
+		first.collect = true
+		first.run()
+	}
+	// Not nil even when nothing is drawn (a file of definitions only): nil
+	// is MarkdownRows' word for "too narrow, show the source".
+	r.out = []MDRow{}
 	r.run()
+	if n := len(r.out); n > 0 {
+		// An anchor below the last block, the usual <a name="bottom">.
+		r.out[n-1].Names = append(r.out[n-1].Names, r.pending...)
+	}
 	uniqueAnchors(r.out)
 	return r.out
 }
@@ -70,6 +86,30 @@ type mdRenderer struct {
 	out     []MDRow
 	srcBase int
 	depth   int // quote nesting, bounded by mdMaxQuoteDepth
+
+	refs    mdRefs // the document's link definitions, shared with sub-renderers
+	collect bool   // the first walk: find definitions, draw nothing
+
+	// pending are HTML anchors read but not yet on a row. The next row
+	// emitted takes them, which puts an anchor inside a block on that
+	// block's first row, and one on a line of its own on whatever follows.
+	pending []string
+}
+
+// inline parses a block's text and notes the HTML anchors in it for the
+// row the block is about to emit. The collecting walk gets no text: where
+// blocks begin and end doesn't depend on it.
+func (r *mdRenderer) inline(s string, base tcell.Style) []mdSpan {
+	if r.collect {
+		return nil
+	}
+	spans := parseInline(s, base, r.pal, r.refs, 0)
+	for _, sp := range spans {
+		if sp.anchor != "" {
+			r.pending = append(r.pending, sp.anchor)
+		}
+	}
+	return spans
 }
 
 // run is the block walk.
@@ -112,6 +152,12 @@ func (r *mdRenderer) block(i int) int {
 	if mdQuoteDepth(ln) > 0 {
 		return r.blockQuote(i)
 	}
+	// Only here, at the start of a block: a definition can't interrupt a
+	// paragraph, so "see\n[x]: y" is all prose.
+	if label, dest, n := mdLinkDef(r.lines, i); n > 0 {
+		r.refs.define(label, dest)
+		return i + n
+	}
 	if cols, aligns, ok := r.tableAt(i); ok {
 		return r.table(i, cols, aligns)
 	}
@@ -139,7 +185,8 @@ func (r *mdRenderer) emit(src int, cells []mdCell) {
 		runes[i] = c.r
 		styles[i] = c.st
 	}
-	r.out = append(r.out, MDRow{Runes: runes, Styles: styles, Src: src, Links: linkRuns(cells)})
+	r.out = append(r.out, MDRow{Runes: runes, Styles: styles, Src: src, Links: linkRuns(cells), Names: r.pending})
+	r.pending = nil
 }
 
 // blank emits one empty row, collapsing a run of them. Markdown treats
@@ -244,16 +291,12 @@ func (r *mdRenderer) heading(src, lvl int, text string) {
 	case 3:
 		st = r.pal.h3
 	}
-	spans := parseInline(text, st, r.pal, 0)
+	spans := r.inline(text, st)
 	first := len(r.out)
 	r.emitWrapped(src, nil, nil, spans)
 	// The slug comes from the RENDERED text, so "## The `ls` command" is
 	// "the-ls-command" with no backticks to strip.
-	var plain strings.Builder
-	for _, sp := range spans {
-		plain.WriteString(sp.text)
-	}
-	r.out[first].Anchor = mdSlug(plain.String())
+	r.out[first].Anchor = mdSlug(mdSpansText(spans))
 	switch lvl {
 	case 1:
 		r.emit(-1, repeatCells('━', r.width, r.pal.rule1))
@@ -326,8 +369,8 @@ func (r *mdRenderer) indentedCode(i int) int {
 // codeRows paints a code block: an optional language chip, then the
 // highlighted body on the block background, hard-wrapped.
 func (r *mdRenderer) codeRows(body []string, srcs []int, lang string) {
-	if len(body) == 0 {
-		return
+	if len(body) == 0 || r.collect {
+		return // Chroma is the one expensive step the first walk would repeat
 	}
 	r.blank()
 	if lang != "" {
@@ -394,7 +437,7 @@ func (r *mdRenderer) blockQuote(i int) int {
 		// Out of bars: render the remaining depth flat rather than
 		// recursing forever on a pathological document.
 		for k, ln := range inner {
-			r.emitWrapped(i+k, bar, bar, parseInline(ln, r.pal.quote, r.pal, 0))
+			r.emitWrapped(i+k, bar, bar, r.inline(ln, r.pal.quote))
 		}
 		return j
 	}
@@ -405,6 +448,8 @@ func (r *mdRenderer) blockQuote(i int) int {
 		th:      r.th,
 		srcBase: r.srcBase + i,
 		depth:   r.depth + 1,
+		refs:    r.refs,
+		collect: r.collect,
 	}
 	if sub.width < 8 {
 		sub.width = 8
@@ -429,12 +474,14 @@ func (r *mdRenderer) blockQuote(i int) int {
 		r.srcBase = saved
 		out := &r.out[len(r.out)-1]
 		out.Anchor = row.Anchor
+		out.Names = append(out.Names, row.Names...)
 		// Re-emitting found the same runs, two columns along; which of them
 		// continue a link is known only from the wrap inside the quote.
 		for k := range out.Links {
 			out.Links[k].Cont = row.Links[k].Cont
 		}
 	}
+	r.pending = append(r.pending, sub.pending...)
 	return j
 }
 
@@ -490,7 +537,7 @@ func (r *mdRenderer) listItem(i int) int {
 		body = remainder
 	}
 	cont := repeatCells(' ', len(head), r.pal.base)
-	r.emitWrapped(i, head, cont, parseInline(body, r.pal.base, r.pal, 0))
+	r.emitWrapped(i, head, cont, r.inline(body, r.pal.base))
 	return j
 }
 
@@ -512,32 +559,22 @@ func (r *mdRenderer) paragraph(i int) int {
 			r.heading(i, lvl, strings.Join(parts, " "))
 			return j + 1
 		}
-		// A block that can interrupt a paragraph ends it. A thematic
-		// break is NOT in this list when it could be a setext rule —
+		// A block that can interrupt a paragraph ends it. A line that
+		// could be a setext rule never gets here as a thematic break —
 		// the branch above already claimed that case.
-		if j > i {
-			if _, _, _, ok := mdFenceOpen(ln); ok {
-				break
-			}
-			if _, _, ok := mdATXHeading(ln); ok {
-				break
-			}
-			if mdQuoteDepth(ln) > 0 {
-				break
-			}
-			if _, _, _, ok := mdListItem(ln); ok {
-				break
-			}
-			if mdThematicBreak(ln) {
-				break
-			}
+		if j > i && mdStartsBlock(ln) {
+			break
 		}
 		parts = append(parts, strings.TrimSpace(ln))
 	}
 	if len(parts) == 0 {
 		return j + 1
 	}
-	r.emitWrapped(i, nil, nil, parseInline(strings.Join(parts, " "), r.pal.base, r.pal, 0))
+	spans := r.inline(strings.Join(parts, " "), r.pal.base)
+	if len(r.pending) > 0 && strings.TrimSpace(mdSpansText(spans)) == "" {
+		return j // anchors and nothing else: they mark what comes next
+	}
+	r.emitWrapped(i, nil, nil, spans)
 	return j
 }
 
@@ -586,7 +623,7 @@ func (r *mdRenderer) table(i, cols int, aligns []int) int {
 	widths := make([]int, cols)
 	for _, rw := range rows {
 		for c := 0; c < cols && c < len(rw.cells); c++ {
-			if n := mdVisibleLen(rw.cells[c], r.pal); n > widths[c] {
+			if n := mdVisibleLen(rw.cells[c], r.pal, r.refs); n > widths[c] {
 				widths[c] = n
 			}
 		}
@@ -614,7 +651,7 @@ func (r *mdRenderer) table(i, cols int, aligns []int) int {
 			if c < len(rw.cells) {
 				txt = rw.cells[c]
 			}
-			spans := parseInline(txt, st, r.pal, 0)
+			spans := r.inline(txt, st)
 			cells = append(cells, alignCells(spansToCells(spans), widths[c], aligns[c], r.pal.base)...)
 			cells = append(cells, mdCell{r: ' ', st: r.pal.base})
 		}
@@ -846,12 +883,18 @@ func hardWrap(cells []mdCell, width int) [][]mdCell {
 
 // mdVisibleLen is how many columns a cell's text will occupy once its
 // markup is gone — what the table layout has to measure.
-func mdVisibleLen(s string, p mdPalette) int {
-	n := 0
-	for _, sp := range parseInline(s, p.base, p, 0) {
-		n += len([]rune(sp.text))
+func mdVisibleLen(s string, p mdPalette, refs mdRefs) int {
+	return utf8.RuneCountInString(mdSpansText(parseInline(s, p.base, p, refs, 0)))
+}
+
+// mdSpansText is the plain text of a run of spans: what will be read,
+// markup gone.
+func mdSpansText(spans []mdSpan) string {
+	var b strings.Builder
+	for _, sp := range spans {
+		b.WriteString(sp.text)
 	}
-	return n
+	return b.String()
 }
 
 // ---------------------------------------------------------------------
@@ -978,6 +1021,21 @@ func mdSetextRule(s string) (level int, ok bool) {
 	return 0, false
 }
 
+// mdStartsBlock reports whether a line opens a block that can interrupt a
+// paragraph, so prose above it ends without needing a blank line.
+func mdStartsBlock(s string) bool {
+	if _, _, _, ok := mdFenceOpen(s); ok {
+		return true
+	}
+	if _, _, ok := mdATXHeading(s); ok {
+		return true
+	}
+	if _, _, _, ok := mdListItem(s); ok {
+		return true
+	}
+	return mdQuoteDepth(s) > 0 || mdThematicBreak(s)
+}
+
 // mdThematicBreak recognises "---" / "***" / "___" with optional spaces.
 func mdThematicBreak(s string) bool {
 	if mdIndentOf(s) > 3 {
@@ -1062,9 +1120,14 @@ func mdListItem(s string) (indent int, marker, rest string, ok bool) {
 	return indent, strconv.Itoa(num) + string(t[n]), strings.TrimSpace(t[n+1:]), true
 }
 
-// mdTaskBox recognises a "[ ]" / "[x]" prefix on a list item's text.
+// mdTaskBox recognises a "[ ]" / "[x]" prefix on a list item's text. The
+// box has to stand alone: "[x](u.md)" and "[x][ref]" are links whose text
+// happens to be an x.
 func mdTaskBox(s string) (checked bool, rest string, ok bool) {
 	if len(s) < 3 || s[0] != '[' || s[2] != ']' {
+		return false, s, false
+	}
+	if len(s) > 3 && s[3] != ' ' && s[3] != '\t' {
 		return false, s, false
 	}
 	switch s[1] {

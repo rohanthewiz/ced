@@ -5,8 +5,9 @@
 // Copyright: 2026 Rohan Allison. All rights reserved.
 // =============================================================================
 
-// mdlinks.go makes the links in a markdown PREVIEW (markdown.go)
-// clickable. The editor package reports which cells carry a link and what
+// mdlinks.go makes the links in a markdown PREVIEW (markdown.go) work, by
+// click or from the keyboard (Tab / Shift-Tab pick one, Enter follows it).
+// The editor package reports which cells carry a link and what
 // was written between its parentheses (editor/markdownlinks.go); this file
 // decides what following it means:
 //
@@ -38,12 +39,18 @@
 //     innocent-looking text must not be able to start an arbitrary
 //     program, file: URLs included.
 //
+//   - THE KEYBOARD PICKS, THEN FOLLOWS. Tab walks the links from what is
+//     on screen; Enter follows only a pick the reader can SEE and
+//     otherwise keeps its own meaning, leaving the preview. The status bar
+//     says where the pick goes, since a keyboard has no hover.
+//
 //   - A LINK NEVER CREATES A FILE. openFile treats a missing path as a
 //     new file, so a dead link has to be refused here, by name.
 
 package app
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -114,6 +121,58 @@ func (a *App) mdLinkRelease(x, y int) {
 	a.lastClick = clickRecord{}
 	a.mdSelClear()
 	a.followMarkdownLink(a.markdownTab(), dest)
+}
+
+// mdLinkStep is Tab / Shift-Tab: pick the next or previous link of t's
+// preview. A drag selection goes, so the page never shows two highlights,
+// and so does a flash, which would cover the pick's status-bar line.
+func (a *App) mdLinkStep(t *editor.Tab, dir int) {
+	_, _, _, eh := a.editorRect()
+	if !t.MDPickLink(a.markdownRows(t), eh, dir) {
+		a.flash("No links in this preview")
+		return
+	}
+	a.mdSelClear()
+	a.statusMsg = ""
+}
+
+// mdLinkPicked is the link picked on the preview in front of the user, if
+// any of it is on screen.
+func (a *App) mdLinkPicked() (editor.MDLinkStop, bool) {
+	_, _, _, eh := a.editorRect()
+	return a.markdownTab().MDPickedLink(eh)
+}
+
+// mdLinkFollowPicked is Enter's first refusal: follow the picked link,
+// reporting false when there is none. The pick stays, so Go back returns
+// to it and Tab carries on down the page from there.
+func (a *App) mdLinkFollowPicked() bool {
+	l, ok := a.mdLinkPicked()
+	if ok {
+		a.followMarkdownLink(a.markdownTab(), l.Dest)
+	}
+	return ok
+}
+
+// mdLinkUnpick is Esc's side effect. Only a pick on screen goes: "Esc o"
+// begins with the same key, and after a jump down the page it must find
+// the pick it is going back to.
+func (a *App) mdLinkUnpick() {
+	if _, ok := a.mdLinkPicked(); ok {
+		a.markdownTab().MDUnpickLink()
+	}
+}
+
+// mdLinkStatus is the status bar's line about the picked link, "" without
+// one. It is derived each frame rather than flashed: a flash runs on for
+// its three seconds after the pick is gone, promising an Enter that by
+// then leaves the preview.
+func (a *App) mdLinkStatus() string {
+	l, ok := a.mdLinkPicked()
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("Link %d/%d  ·  enter: %s  ·  esc clears", l.N, l.Total, mdLinkTipText(l.Dest))
 }
 
 // followMarkdownLink acts on a link found in t's preview. See the file
@@ -286,13 +345,13 @@ func (a *App) mdLinkTips() []buttonTip {
 				continue
 			}
 			tips = append(tips, buttonTip{rect: btnRect{x: x, y: ey + i, w: w},
-				text: []string{mdLinkTipText(l.Dest)}})
+				text: []string{mdLinkTipText(l.Dest)}, keys: "Tab, then Enter"})
 		}
 	}
 	return tips
 }
 
-// mdLinkTipText says what a click on a link will do.
+// mdLinkTipText says what following a link will do.
 func mdLinkTipText(dest string) string {
 	if strings.HasPrefix(dest, "#") {
 		return "Jump to " + dest

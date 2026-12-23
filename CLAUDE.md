@@ -117,7 +117,7 @@ internal/app/
   find.go findall.go findalllive.go projectsearch.go goto.go bracket.go
   markdown.go softwrap.go wordhl.go multicaret.go
   mdselect.go                 Markdown preview drag-select: display-row space, copy on release
-  mdlinks.go                  Markdown preview links: click follows (file / anchor / folder / browser)
+  mdlinks.go                  Markdown preview links: click, or Tab + Enter, follows (file / anchor / folder / browser)
   lsp*.go hovermodal.go diagtip.go diagnote.go diagmerge.go
   lspwatch.go                 workspace/didChangeWatchedFiles: stat-polls watched files, tells gopls
   workspaceedit.go
@@ -661,6 +661,14 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   http / https / mailto reach the desktop (`browserArgv` / `hostRunAsync`),
   no desktop → copied. Stat before `openFile`: a dead link never creates
   a file. Hover label = `mdLinkTips` in `buttonTips`.
+- Keyboard (N-156): Tab / Shift-Tab pick (`Tab.MDPickLink`), Enter
+  follows. The unit is `MDLinkStop` (a whole link); only `emitWrapped`
+  marks a wrapped link's later rows (`MDLink.Cont`) — never infer it from
+  columns. The pick is on the TAB (`mdPick`, stamped rev + width), kept
+  after a follow so Go back finds it. It counts only while ON SCREEN
+  (`MDPickedLink`): else Enter keeps its old meaning (leave the preview)
+  and Esc leaves the pick alone (`Esc o` starts with Esc). Painted
+  reversed; the status line is DERIVED (`mdLinkStatus`), never a flash.
 - Keys swallowed except navigation. Prose word-wraps, code hard-wraps
   with tabs expanded; fences highlighted via one `HighlightLang` pass.
   `md-code-bg` is a derived key (`TestDerive_MDCodeBGIsVisiblyOffTheBackground`).

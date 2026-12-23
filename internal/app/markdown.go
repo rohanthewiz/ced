@@ -192,7 +192,15 @@ func (a *App) handleMarkdownKey(t *editor.Tab, ev *tcell.EventKey) bool {
 		t.MDScroll = 0
 	case tcell.KeyEnd:
 		t.MDScroll = t.MDMaxScroll(total, eh)
+	case tcell.KeyTab:
+		a.mdLinkStep(t, 1)
+	case tcell.KeyBacktab:
+		a.mdLinkStep(t, -1)
 	case tcell.KeyEnter:
+		// A picked link has first call on Enter (mdlinks.go).
+		if a.mdLinkFollowPicked() {
+			break
+		}
 		// Enter is the keyboard twin of the double-click: leave the
 		// preview at whatever the reader was looking at, which is the
 		// row at the TOP of the viewport — the one they scrolled to.
@@ -225,6 +233,9 @@ func (a *App) markdownPress(t *editor.Tab, x, y int) {
 	if x < ex || x >= ex+ew || y < ey || y >= ey+eh {
 		return
 	}
+	// Pointing at the page takes over from the keyboard's pick, which
+	// would otherwise keep Enter on a link the user moved on from.
+	t.MDUnpickLink()
 	now := time.Now()
 	if a.mdLinkPress(x, y, now) {
 		return

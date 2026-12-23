@@ -70,6 +70,12 @@ func (a *App) statusLeftSegments() []statusSegment {
 	if time.Now().Before(a.statusUntil) && a.statusMsg != "" {
 		return []statusSegment{{text: " " + a.statusMsg}}
 	}
+	// A link picked with Tab in a preview says where it goes, a browser's
+	// status line. It covers the ambient facts for the flash's reason, and
+	// goes with the pick (mdlinks.go).
+	if s := a.mdLinkStatus(); s != "" {
+		return []statusSegment{{text: " " + s}}
+	}
 	tab := a.activeTabPtr()
 	if tab == nil {
 		return []statusSegment{{text: " " + filepath.Base(a.rootDir)}}

@@ -323,3 +323,136 @@ func TestNavBack_ReopensAClosedPreviewAsPreview(t *testing.T) {
 		t.Error("Alt+← did not go back from inside a preview")
 	}
 }
+
+// pressKey sends a plain key through handleKey and redraws.
+func pressKey(a *App, k tcell.Key) {
+	a.handleKey(tcell.NewEventKey(k, 0, tcell.ModNone))
+	a.draw()
+}
+
+// pickedDest is the picked link's destination, "" for none.
+func pickedDest(a *App) string {
+	l, _ := a.mdLinkPicked()
+	return l.Dest
+}
+
+// TestMDLinkKeys_TabPicksEnterFollows pins the keyboard way in: Tab and
+// Shift-Tab walk the links, Enter opens the picked one, and Go back finds
+// it still picked, so the next Tab carries on down the page.
+func TestMDLinkKeys_TabPicksEnterFollows(t *testing.T) {
+	a := previewDoc(t, "1. [One](one.md)\n2. [Two](two.md)\n3. [Three](three.md)\n")
+	doc := a.activeTabPtr().Path
+	target := writeFileAt(t, a.rootDir, "two.md", "# Two\n\n[up](doc.md)\n")
+	a.draw()
+
+	for i, step := range []struct {
+		key  tcell.Key
+		want string
+	}{{tcell.KeyTab, "one.md"}, {tcell.KeyBacktab, "three.md"}, {tcell.KeyTab, "one.md"}, {tcell.KeyTab, "two.md"}} {
+		if pressKey(a, step.key); pickedDest(a) != step.want {
+			t.Fatalf("step %d picked %q, want %q", i, pickedDest(a), step.want)
+		}
+	}
+	pressKey(a, tcell.KeyEnter)
+	if tab := a.markdownTab(); tab == nil || tab.Path != target {
+		t.Fatalf("Enter landed on %q, want a preview of %q", a.activeTabPtr().Path, target)
+	}
+	if got := pickedDest(a); got != "" {
+		t.Errorf("the new page opened with %q picked", got)
+	}
+	// Esc o, the way back a keyboard user takes: its Esc must not cost
+	// the pick on the page being returned to.
+	pressKey(a, tcell.KeyEsc)
+	a.handleKey(tcell.NewEventKey(tcell.KeyRune, 'o', tcell.ModNone))
+	a.draw()
+	if tab := a.markdownTab(); tab == nil || tab.Path != doc || pickedDest(a) != "two.md" {
+		t.Fatalf("Go back: on %q with %q picked, want %q with two.md", a.activeTabPtr().Path, pickedDest(a), doc)
+	}
+	if pressKey(a, tcell.KeyTab); pickedDest(a) != "three.md" {
+		t.Errorf("Tab after going back picked %q, want three.md", pickedDest(a))
+	}
+}
+
+// TestMDLinkKeys_InPageJumpKeepsThePick pins the same on one page: the
+// jump scrolls the pick away, and Esc o brings both back.
+func TestMDLinkKeys_InPageJumpKeepsThePick(t *testing.T) {
+	a := previewDoc(t, longDoc())
+	a.draw()
+	pressKey(a, tcell.KeyTab)
+	pressKey(a, tcell.KeyEnter)
+	tab := a.markdownTab()
+	if tab == nil || string(a.markdownRows(tab)[tab.MDScroll].Runes) != "Far section" {
+		t.Fatal("Enter did not jump to the section")
+	}
+	pressKey(a, tcell.KeyEsc)
+	a.handleKey(tcell.NewEventKey(tcell.KeyRune, 'o', tcell.ModNone))
+	a.draw()
+	if tab.MDScroll != 0 || pickedDest(a) != "#far-section" {
+		t.Errorf("back at scroll %d with %q picked", tab.MDScroll, pickedDest(a))
+	}
+}
+
+// TestMDLinkKeys_EnterYieldsOnlyToAVisiblePick pins Enter's own meaning:
+// with nothing picked, or the pick dropped or scrolled away, it leaves the
+// preview exactly as it always did.
+func TestMDLinkKeys_EnterYieldsOnlyToAVisiblePick(t *testing.T) {
+	for name, before := range map[string]func(*App){
+		"nothing picked": func(a *App) {},
+		"esc":            func(a *App) { pressKey(a, tcell.KeyTab); pressKey(a, tcell.KeyEsc) },
+		"scrolled away":  func(a *App) { pressKey(a, tcell.KeyTab); pressKey(a, tcell.KeyEnd) },
+		"clicked beside": func(a *App) {
+			pressKey(a, tcell.KeyTab)
+			ex, ey, _, _ := a.editorRect()
+			mdDrag(a, ex+20, ey+4, ex+20, ey+4)
+		},
+	} {
+		a := previewDoc(t, longDoc())
+		a.draw()
+		before(a)
+		if got := pickedDest(a); got != "" {
+			t.Errorf("%s: %q is still picked", name, got)
+		}
+		pressKey(a, tcell.KeyEnter)
+		if a.markdownTab() != nil {
+			t.Errorf("%s: Enter did not leave the preview", name)
+		}
+	}
+}
+
+// TestMDLinkKeys_ThePickShows pins what the reader sees: the link's own
+// cells reversed and no others, and a status line that names the
+// destination for as long as the pick lasts, over any flash.
+func TestMDLinkKeys_ThePickShows(t *testing.T) {
+	a := previewDoc(t, "see [site](https://a.dev) now\n")
+	x, y := mdLinkCell(t, a, "https://a.dev")
+	reversed := func(x int) bool {
+		_, _, st, _ := a.screen.GetContent(x, y)
+		_, _, attrs := st.Decompose()
+		return attrs&tcell.AttrReverse != 0
+	}
+	a.flash("something else")
+	pressKey(a, tcell.KeyTab)
+	if !reversed(x) || !reversed(x+3) || reversed(x-1) || reversed(x+4) {
+		t.Error("the pick is not drawn on exactly the link's cells")
+	}
+	if got := a.statusLeftSegments()[0].text; got != " Link 1/1  ·  enter: Open https://a.dev  ·  esc clears" {
+		t.Errorf("status = %q", got)
+	}
+	pressKey(a, tcell.KeyEsc)
+	if reversed(x) || strings.Contains(a.statusLeftSegments()[0].text, "Link") {
+		t.Error("Esc left the pick on screen")
+	}
+	if a.markdownTab() == nil {
+		t.Error("Esc left the preview")
+	}
+}
+
+// TestMDLinkKeys_NoLinksSaysSo pins the empty case.
+func TestMDLinkKeys_NoLinksSaysSo(t *testing.T) {
+	a := previewDoc(t, "plain\n")
+	a.draw()
+	pressKey(a, tcell.KeyTab)
+	if a.statusMsg != "No links in this preview" || a.activeTabPtr().Buffer.Lines[0] != "plain" {
+		t.Errorf("flashed %q over %q", a.statusMsg, a.activeTabPtr().Buffer.Lines[0])
+	}
+}

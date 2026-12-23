@@ -190,6 +190,9 @@ func (r *mdRenderer) emitWrapped(src int, first, cont []mdCell, spans []mdSpan) 
 			s = -1
 		}
 		r.emit(s, row)
+		if n > 0 && linkContinues(chunks[n-1], chunk) {
+			r.out[len(r.out)-1].Links[0].Cont = true
+		}
 	}
 }
 
@@ -424,7 +427,13 @@ func (r *mdRenderer) blockQuote(i int) int {
 		r.srcBase = 0
 		r.emit(src, cells)
 		r.srcBase = saved
-		r.out[len(r.out)-1].Anchor = row.Anchor
+		out := &r.out[len(r.out)-1]
+		out.Anchor = row.Anchor
+		// Re-emitting found the same runs, two columns along; which of them
+		// continue a link is known only from the wrap inside the quote.
+		for k := range out.Links {
+			out.Links[k].Cont = row.Links[k].Cont
+		}
 	}
 	return j
 }

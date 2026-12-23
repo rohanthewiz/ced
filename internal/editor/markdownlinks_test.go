@@ -10,6 +10,8 @@ package editor
 import (
 	"strings"
 	"testing"
+
+	"github.com/rohanthewiz/ced/internal/theme"
 )
 
 // linksOf lists every link run in rows as "text→dest".
@@ -154,5 +156,130 @@ func TestMDScrollTo_BeatsThePendingSync(t *testing.T) {
 	tab.MDScrollTo(-3)
 	if tab.MDScroll != 0 {
 		t.Errorf("negative row left scroll at %d", tab.MDScroll)
+	}
+}
+
+// stopTexts lists every stop as its rows' text joined by "/".
+func stopTexts(rows []MDRow) []string {
+	var out []string
+	for _, s := range MDLinkStops(rows) {
+		var parts []string
+		for i, l := range s.Runs {
+			parts = append(parts, string(rows[s.Row+i].Runes[l.Start:l.End]))
+		}
+		out = append(out, strings.Join(parts, "/"))
+	}
+	return out
+}
+
+// TestMDLinkStops_OneStopPerLink pins what Tab counts: a wrapped link is
+// one stop in every block that wraps, and links that merely sit on
+// neighbouring rows stay apart even when they go to the same place.
+func TestMDLinkStops_OneStopPerLink(t *testing.T) {
+	cases := map[string]struct{ src, want string }{
+		"wrapped":           {"[one two three four five six](x.md)", "one two three four/five six"},
+		"wrapped in a list": {"- [one two three four five six](x.md)", "one two three four/five six"},
+		"wrapped in quotes": {"> > [one two three four five](x.md)", "one two three/four five"},
+		"wrapped, then two": {"[one two three four five](x.md) and [b](b.md)", "one two three four/five|b"},
+		"same place, rows":  {"- [a](x.md)\n- [b](x.md)", "a|b"},
+		"same place, prose": {"aaaa bbbb cccc [a](x.md) dddd [b](x.md)", "a|b"},
+		"table":             {"| a |\n|---|\n| [p](x.md) |\n| [q](x.md) |", "p|q"},
+	}
+	for name, c := range cases {
+		if got := strings.Join(stopTexts(renderRows(c.src, 20)), "|"); got != c.want {
+			t.Errorf("%s: stops = %q, want %q", name, got, c.want)
+		}
+	}
+	if s := MDLinkStops(renderRows("[a](a.md) [b](b.md)", 40)); s[1].N != 2 || s[1].Total != 2 {
+		t.Errorf("second stop is %d of %d, want 2 of 2", s[1].N, s[1].Total)
+	}
+}
+
+// pickTab previews src in a tab, scrolled to the top.
+func pickTab(src string) (*Tab, []MDRow) {
+	tab := &Tab{Path: "a.md", Buffer: NewBuffer(src)}
+	tab.SetMarkdownView(true)
+	tab.MDScrollTo(0)
+	return tab, tab.MarkdownRows(theme.Default(), 40)
+}
+
+// TestMDPickLink_StartsFromTheViewport pins the first Tab: the link in
+// front of the reader, not the document's first, and the last visible one
+// for Shift-Tab. A pick scrolled away counts as none.
+func TestMDPickLink_StartsFromTheViewport(t *testing.T) {
+	tab, rows := pickTab(strings.Repeat("[x](x.md)\n\n", 50)) // a link every 2nd row
+	picked := func() int {
+		t.Helper()
+		s, ok := tab.MDPickedLink(10)
+		if !ok {
+			t.Fatal("no pick on screen")
+		}
+		return s.N
+	}
+	tab.MDScroll = 20 // rows 20..29 hold links 11..15
+	tab.MDPickLink(rows, 10, 1)
+	if n := picked(); n != 11 {
+		t.Errorf("Tab picked link %d, want 11", n)
+	}
+	tab.MDPickLink(rows, 10, 1)
+	if n := picked(); n != 12 || tab.MDScroll != 20 {
+		t.Errorf("second Tab: link %d at scroll %d, want 12 with the page still", n, tab.MDScroll)
+	}
+	tab.MDScroll = 60 // rows 60..69 hold links 31..35
+	if _, ok := tab.MDPickedLink(10); ok {
+		t.Error("a pick scrolled off the screen still counts")
+	}
+	tab.MDPickLink(rows, 10, -1)
+	if n := picked(); n != 35 {
+		t.Errorf("Shift-Tab picked link %d, want 35", n)
+	}
+}
+
+// TestMDPickLink_ScrollsAndWraps pins the walk past the screen's edge and
+// past the document's: the pick is always on screen, all of it.
+func TestMDPickLink_ScrollsAndWraps(t *testing.T) {
+	filler := strings.Repeat("filler\n\n", 40)
+	tab, rows := pickTab("[first](a.md)\n\n" + filler +
+		"[one two three four five six seven eight nine](b.md)\n\n" + filler)
+	for i, want := range []string{"a.md", "b.md", "a.md"} {
+		if !tab.MDPickLink(rows, 10, 1) {
+			t.Fatal("no links found")
+		}
+		s, ok := tab.MDPickedLink(10)
+		if !ok || s.Dest != want || s.Row < tab.MDScroll || s.lastRow() >= tab.MDScroll+10 {
+			t.Errorf("step %d: %+v ok=%v at scroll %d, want all of %s on screen", i, s, ok, tab.MDScroll, want)
+		}
+	}
+	tab.MDPickLink(rows, 10, -1)
+	if s, _ := tab.MDPickedLink(10); s.Dest != "b.md" || len(s.Runs) != 2 {
+		t.Errorf("Shift-Tab from the first link = %+v, want the wrapped last one", s)
+	}
+}
+
+// TestMDPickedLink_DiesWithItsLayout pins that rows and columns of an old
+// layout are never read against a new one, and that a document without
+// links has nothing to pick.
+func TestMDPickedLink_DiesWithItsLayout(t *testing.T) {
+	for name, change := range map[string]func(*Tab){
+		"edit":   func(tab *Tab) { tab.EditRev++ },
+		"resize": func(tab *Tab) { tab.MarkdownRows(theme.Default(), 30) },
+		"toggle": func(tab *Tab) { tab.SetMarkdownView(false); tab.SetMarkdownView(true) },
+		"unpick": (*Tab).MDUnpickLink,
+	} {
+		tab, rows := pickTab("[a](a.md)\n")
+		tab.MDPickLink(rows, 10, 1)
+		if _, ok := tab.MDPickedLink(10); !ok {
+			t.Fatalf("%s: nothing was picked", name)
+		}
+		if change(tab); name == "toggle" {
+			tab.MarkdownRows(theme.Default(), 40) // the same layout again
+		}
+		if _, ok := tab.MDPickedLink(10); ok {
+			t.Errorf("%s left the pick alive", name)
+		}
+	}
+	tab, rows := pickTab("plain\n")
+	if tab.MDPickLink(rows, 10, 1) {
+		t.Error("picked a link in a document without one")
 	}
 }

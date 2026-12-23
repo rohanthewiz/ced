@@ -944,7 +944,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Move tool window…` | | Pick a tool, then an edge. |
 | `Reset tool layout` | | Everything back to tree left, editor the rest. |
 | `Dock find-all results right` / `Dock find-all results at top` | | Where the Find-all list sits (`"findalldock"`). |
-| `Preview markdown` / `Show markdown source` | `esc v` | Rendered preview of the active markdown file. Click a link to follow it (see [Links in the markdown preview](#links-in-the-markdown-preview)). Drag across it to select text (copied on release, `⌘C` copies again); double-click a line to edit it. |
+| `Preview markdown` / `Show markdown source` | `esc v` | Rendered preview of the active markdown file. Click a link to follow it, or pick one with `Tab` and press `Enter` (see [Links in the markdown preview](#links-in-the-markdown-preview)). Drag across it to select text (copied on release, `⌘C` copies again); double-click a line to edit it. |
 | `Soft wrap` / `Stop soft wrap` | | Wrap long lines of the active tab at the window edge. See [Soft wrap](#soft-wrap). |
 | `Hide matching word highlight` / `Show matching word highlight` | | The box around other visible uses of the word at the caret (`"wordhl"`). |
 | `Hide inlay hints` / `Show inlay hints` | | Language-server inlay hints at the ends of lines (`"inlayhints"`). |
@@ -1584,6 +1584,13 @@ it goes. Relative links start from the document's own folder, and a
 leading `/` means the top of its repository. A link to a missing file
 says so and creates nothing, and other schemes (`file:`, app links) are
 not opened.
+
+From the keyboard, `Tab` picks the next link and `Shift-Tab` the previous
+one, starting from what is on screen and scrolling when the next one
+isn't. The picked link is drawn reversed, and the status bar says where it
+goes. `Enter` follows it and `Esc` drops it. **Go back** finds it still
+picked, so `Tab` carries on down a table of contents from there. With no
+link picked on screen, `Enter` leaves the preview, as before.
 
 Dragging across a link selects its text. To edit a line, double-click
 beside its links rather than on one. Reference-style links

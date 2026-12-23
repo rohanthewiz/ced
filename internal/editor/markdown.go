@@ -294,6 +294,7 @@ func (t *Tab) SetMarkdownView(on bool) {
 		return
 	}
 	t.mdView = on
+	t.MDUnpickLink()
 	if !on {
 		t.InvalidateMarkdown()
 		return
@@ -455,6 +456,11 @@ func (t *Tab) renderMarkdown(scr tcell.Screen, th theme.Theme, x, y, w, h int, r
 		t.MDScroll = 0
 	}
 
+	// The picked link is drawn REVERSED: its ink already clears the
+	// reading contrast against the page, so the swap does too, on every
+	// theme, and nothing else in a preview is a solid block of ink.
+	picked, _ := t.MDPickedLink(h) // the zero stop covers no cell
+
 	// A one-cell left margin, so text never starts hard against the
 	// pane edge and a code block's background reads as a block rather
 	// than as a stripe running off the side.
@@ -472,6 +478,9 @@ func (t *Tab) renderMarkdown(scr tcell.Screen, th theme.Theme, x, y, w, h int, r
 			st := bgStyle
 			if j < len(row.Styles) {
 				st = row.Styles[j]
+			}
+			if picked.covers(idx, j) {
+				st = st.Reverse(true)
 			}
 			scr.SetContent(cx, y+i, r, nil, st)
 		}

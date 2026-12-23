@@ -37,16 +37,9 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-160**
+**Next ID: N-161**
 
 ## Open
-
-- **N-156** · raised `2026-1222-1503-markdown-preview-links` · value low
-  **No keyboard way to follow a link in the markdown preview.** Links are
-  click-only (`mdlinks.go`). Candidates: `Tab` / `Shift-Tab` to walk the
-  visible links with `Enter` to follow (Enter today leaves the preview on
-  the top row, so it would need to yield only while a link is picked), or
-  a ≡ Nav "Follow link…" picker over the document's links.
 
 - **N-157** · raised `2026-1222-1503-markdown-preview-links` · value low
   **Reference-style links are shown as written** (`[text][ref]`, `[ref]`),
@@ -614,6 +607,12 @@ and `raised`.
   double-click-to-edit ON a link annoys. File links, Go back and the hover
   label were seen in the real binary.
 
+- **N-160** · raised `2026-1223-1436-markdown-link-keys` · value low
+  Hand check of the preview's link keys in tmux and in cats (seen only
+  through run-ced's PTY): `Tab`, `Shift-Tab` and `Enter` reach ced and
+  pick / follow, `Esc o` (which tmux may fold into Alt+o) comes back with
+  the link still picked, and the reversed link reads well on a light theme.
+
 ## Roadmap
 
 Wanted, but not next. Parked, not declined.
@@ -700,6 +699,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-23, `2026-1223-1436-markdown-link-keys` —
+  **N-156** `Tab` / `Shift-Tab` pick a link in the markdown preview and
+  `Enter` follows it (`Tab.MDPickLink`, `mdLinkFollowPicked`). `Enter`
+  yields only to a pick that is on screen; the pick survives a follow, so
+  Go back returns to it. The ≡ Nav picker was not built. Tests:
+  `TestMDLinkStops_*`, `TestMDPickLink_*`, `TestMDLinkKeys_*`; seen in the
+  real binary, tmux / cats left as N-160.
 
 - closed 2026-12-09, `2026-1209-1404-n153-unsaved-git-edit-notice` —
   **N-153** said, not papered over: leaving a git-panel edit whose tab is

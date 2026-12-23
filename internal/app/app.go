@@ -3461,6 +3461,7 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 		a.gitLog.pane.clearSel()
 		a.diffSelClearAll()
 		a.mdSelClear()
+		a.mdLinkUnpick() // …and the preview link Tab picked (mdlinks.go)
 		// …and for an armed compare panel: Esc is the universal "drop
 		// that", and a mode still claiming the next paste is exactly the
 		// thing a user reaches for Esc to get out of.

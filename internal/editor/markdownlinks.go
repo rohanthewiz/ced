@@ -25,6 +25,11 @@
 // decided once, by the renderer — a second scan of the source would have
 // to re-learn that a "# " inside a fence is code.
 //
+// A link can also be PICKED from the keyboard (MDPickLink), which needs
+// whole links rather than runs: one that wraps is one stop, not two. The
+// wrapper is the only code that breaks a link over rows, so it marks the
+// second half (MDLink.Cont) and nobody has to guess from the columns.
+//
 // What a destination MEANS (a file, a web page, a place in this document)
 // is the app's business: it knows the project and the desktop. This file
 // only reports what the author wrote, unwrapped from markdown's syntax.
@@ -39,10 +44,12 @@ import (
 
 // MDLink is one clickable run on a display row: rune columns [Start, End)
 // of MDRow.Runes, and the destination as written (still percent-encoded).
-// A link that wraps has one MDLink per row.
+// A link that wraps has one MDLink per row; Cont marks every one after the
+// first, so the pieces can be put back together (MDLinkStops).
 type MDLink struct {
 	Start, End int
 	Dest       string
+	Cont       bool
 }
 
 // LinkAt returns the link covering a rune column of the row.
@@ -70,6 +77,18 @@ func linkRuns(cells []mdCell) []MDLink {
 		out = append(out, MDLink{Start: i, End: i + 1, Dest: c.link})
 	}
 	return out
+}
+
+// linkContinues reports whether the wrap between two chunks of one block
+// fell inside a link: it ends the first and starts the second. Two
+// neighbouring links to the SAME place pass too, which is harmless — they
+// become one stop that goes where both of them go.
+func linkContinues(prev, next []mdCell) bool {
+	if len(prev) == 0 || len(next) == 0 {
+		return false
+	}
+	l := next[0].link
+	return l != "" && prev[len(prev)-1].link == l
 }
 
 // withLink stamps dest on every span of a link's label. It overwrites:
@@ -181,4 +200,122 @@ func (t *Tab) MDScrollTo(row int) {
 	}
 	t.mdPendingSync = false
 	t.MDScroll = max(row, 0)
+}
+
+// ---------------------------------------------------------------------
+// Picking a link from the keyboard
+// ---------------------------------------------------------------------
+
+// MDLinkStop is one whole link as Tab sees it: Runs[i] is its piece on
+// display row Row+i, so an unwrapped link has exactly one. It is link N of
+// Total in the document, counted from 1.
+type MDLinkStop struct {
+	Row      int
+	Runs     []MDLink
+	Dest     string
+	N, Total int
+}
+
+// lastRow is the display row the link ends on.
+func (s MDLinkStop) lastRow() int { return s.Row + len(s.Runs) - 1 }
+
+// covers reports whether column col of a display row is part of the link.
+func (s MDLinkStop) covers(row, col int) bool {
+	i := row - s.Row
+	return i >= 0 && i < len(s.Runs) && col >= s.Runs[i].Start && col < s.Runs[i].End
+}
+
+// MDLinkStops lists the document's links in reading order. A Cont run is
+// always the first on its row and its other half the last on the row
+// above, so it belongs to the stop collected just before it.
+func MDLinkStops(rows []MDRow) []MDLinkStop {
+	var out []MDLinkStop
+	for i, r := range rows {
+		for _, l := range r.Links {
+			if n := len(out); l.Cont && n > 0 {
+				out[n-1].Runs = append(out[n-1].Runs, l)
+				continue
+			}
+			out = append(out, MDLinkStop{Row: i, Runs: []MDLink{l}, Dest: l.Dest, N: len(out) + 1})
+		}
+	}
+	for i := range out {
+		out[i].Total = len(out)
+	}
+	return out
+}
+
+// mdLinkPick is the link picked on a preview. It lives on the Tab, beside
+// MDScroll, because it is part of where the reader is on THAT page: going
+// back to a table of contents finds the entry they left by still picked.
+//
+// rev and width name the layout the stop's rows and columns belong to. A
+// pick from any other layout is ignored rather than repaired.
+type mdLinkPick struct {
+	set        bool
+	rev, width int
+	stop       MDLinkStop
+}
+
+// MDPickedLink returns the picked link while any of it is on screen.
+// One scrolled out of view does not count: what is highlighted has to be
+// what Enter follows, and nobody remembers a highlight they can't see.
+func (t *Tab) MDPickedLink(viewH int) (MDLinkStop, bool) {
+	if t == nil || !t.mdView {
+		return MDLinkStop{}, false
+	}
+	p := t.mdPick
+	if !p.set || p.rev != t.EditRev || p.width != t.mdWidth ||
+		p.stop.lastRow() < t.MDScroll || p.stop.Row >= t.MDScroll+viewH {
+		return MDLinkStop{}, false
+	}
+	return p.stop, true
+}
+
+// MDPickLink picks the next link (dir > 0) or the previous one, wrapping
+// at the ends of the document and scrolling only when the new pick is not
+// wholly on screen. With nothing picked it starts from the VIEWPORT: the
+// first link the reader can see, or the last one going backwards.
+//
+// It reports false for a document without links. rows must be the tab's
+// current rows (MarkdownRows), viewH the pane's height.
+func (t *Tab) MDPickLink(rows []MDRow, viewH, dir int) bool {
+	stops := MDLinkStops(rows)
+	total := len(stops)
+	if t == nil || total == 0 {
+		return false
+	}
+	var i int
+	picked, ok := t.MDPickedLink(viewH)
+	switch {
+	case ok && dir > 0:
+		i = picked.N // N counts from 1, so this is the one after
+	case ok:
+		i = picked.N - 2
+	case dir > 0:
+		for i < total && stops[i].Row < t.MDScroll {
+			i++
+		}
+	default:
+		i = total - 1
+		for i >= 0 && stops[i].Row >= t.MDScroll+viewH {
+			i--
+		}
+	}
+	stop := stops[(i+total)%total]
+	t.mdPick = mdLinkPick{set: true, rev: t.EditRev, width: t.mdWidth, stop: stop}
+	if stop.Row < t.MDScroll || stop.lastRow() >= t.MDScroll+viewH {
+		// A third of the way down, where the toggle parks its passage too:
+		// a link is read with the sentence above it.
+		t.MDScrollTo(stop.Row - viewH/3)
+		t.MDScrollBy(0, len(rows), viewH) // clamp to the document
+	}
+	return true
+}
+
+// MDUnpickLink drops the pick.
+func (t *Tab) MDUnpickLink() {
+	if t != nil {
+		t.mdPick = mdLinkPick{}
+	}
 }

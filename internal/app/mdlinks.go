@@ -92,8 +92,9 @@ func (a *App) mdLinkAt(x, y int) string {
 	if row < 0 || row >= len(rows) {
 		return ""
 	}
-	// Column 0 is the cell after the preview's one-cell margin.
-	l, _ := rows[row].LinkAt(x - ex - 1)
+	// Column 0 is the cell after the preview's margin.
+	left, _ := t.MDLayout(ew)
+	l, _ := rows[row].LinkAt(x - ex - left)
 	return l.Dest
 }
 
@@ -181,6 +182,10 @@ func (a *App) mdLinkStatus() string {
 // header for the table of outcomes.
 func (a *App) followMarkdownLink(t *editor.Tab, dest string) {
 	if t == nil || dest == "" {
+		return
+	}
+	// The summary of a collapsible block opens or closes it, in place.
+	if t.ToggleMDFold(dest) {
 		return
 	}
 	if m := mdLinkSchemeRe.FindStringSubmatch(dest); m != nil {
@@ -291,6 +296,9 @@ func (a *App) scrollMarkdownTo(t *editor.Tab, frag string) bool {
 
 // openMarkdownTarget opens a linked file or folder.
 func (a *App) openMarkdownTarget(path, frag string) {
+	if a.bookFollowLink(path, frag) {
+		return
+	}
 	// An open tab needs no file behind it: its buffer is there even when
 	// the file has been deleted (gotoNavLoc's rule).
 	if !a.hasTabForPath(path) {
@@ -338,10 +346,11 @@ func (a *App) mdLinkTips() []buttonTip {
 	}
 	rows := a.markdownRows(t)
 	ex, ey, ew, eh := a.editorRect()
+	left, _ := t.MDLayout(ew)
 	var tips []buttonTip
 	for i := 0; i < eh && t.MDScroll+i < len(rows); i++ {
 		for _, l := range rows[t.MDScroll+i].Links {
-			x := ex + 1 + l.Start
+			x := ex + left + l.Start
 			w := min(l.End-l.Start, ex+ew-x)
 			if w <= 0 {
 				continue
@@ -357,6 +366,9 @@ func (a *App) mdLinkTips() []buttonTip {
 func mdLinkTipText(dest string) string {
 	if strings.HasPrefix(dest, "#") {
 		return "Jump to " + dest
+	}
+	if strings.HasPrefix(dest, editor.MDFoldPrefix) {
+		return "Show or hide this block"
 	}
 	return "Open " + dest
 }

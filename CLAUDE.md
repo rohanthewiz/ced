@@ -57,7 +57,7 @@ internal/editor/
   diskstamp.go                Disk version: (mtime,size,inode) stamp + content sum
   encoding.go                 Non-UTF-8 files held as Windows-1252; control-rune stand-ins
   highlight.go syntax.go      Chroma → CLASS grid (1 byte/rune) + palette; re-lex settle policy + grid patch
-  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans
+  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds
   softwrap.go                 Soft-wrap layout, row-unit scroll/hit-test/Up-Down
   find.go replace.go          The one match scanner; replace current/all
   multiedit.go multicaret.go  Multi-range edit (one undo step); secondary carets
@@ -68,6 +68,7 @@ internal/editor/
   jumpmargin.go               Context margin a jump lands with (MarkJump)
   ghost.go                    Ghost-text display form + render-row splice
   conflict.go lens.go         Conflict-marker blocks + resolvers; clickable end-of-line lens
+internal/book/                Folder of markdown → pages in reading order (contents list, names)
 internal/diff/diff.go         Patience line differ + unified rendering
 internal/search/              Project-wide text search over the finder index; rewrite.go
                               (plugin recipes: compiled steps, changed-line scan)
@@ -79,7 +80,7 @@ internal/plugins/             plugin.json manifests; diag.go compiler-output par
 internal/chatstore/           One JSON file per saved conversation
 internal/gonotes/             GoNotes REST client
 internal/session/session.go   state.json: recent folders, per-folder tabs, layout
-internal/history/             <repo>/.ced/history.bytdb: folder index (trie), file ring, bookmarks
+internal/history/             <repo>/.ced/history.bytdb: folder index (trie), file ring, bookmarks, book places
 internal/remote/remote.go     `ced --remote/--wait`: sockets, root-based discovery
 internal/cats/                cats detection, control socket, event stream, hooks
 internal/favorites/           favorites.json: two scopes, walk-up resolver
@@ -117,6 +118,7 @@ internal/app/
   splitter.go treeautofit.go treefilter.go treemarks.go overflow.go
   find.go findall.go findalllive.go projectsearch.go goto.go bracket.go
   markdown.go softwrap.go wordhl.go multicaret.go
+  book.go bookpanel.go        Book mode: page turning, footer, place; the Contents tool window
   mdselect.go                 Markdown preview drag-select: display-row space, copy on release
   mdlinks.go                  Markdown preview links: click, or Tab + Enter, follows (file / anchor / folder / browser)
   lsp*.go hovermodal.go diagtip.go diagnote.go diagmerge.go
@@ -698,10 +700,49 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   accent-soft and syn-constant are purple in most palettes. Fenced syntax
   tokens get `slabInk`: back only what the slab took (target = their
   page contrast, capped at the floor), so comments stay quieter.
+- Collapsible blocks (editor/markdownfold.go): `<details>`/`<summary>`
+  draws as `▸`/`▾` + summary, closed unless `open`. The walk stays flat
+  (open = carry on into the body, closed = jump past it); the summary is
+  a LINK to `MDFoldPrefix` + source line, so click / Tab / Enter / label
+  come from the link code. STRICT like `mdLinkDef`: unclosed or odd shapes
+  are drawn as written. Toggles are per EditRev on the tab.
+- WHERE the text column is = `Tab.MDLayout(paneW)`, asked by every draw and
+  hit-test; never write the margin as `+ 1`. `Tab.MDMeasure` (books only)
+  caps and centres it.
 - No config key. Leader Esc-v; ≡ View row below the terminal rows.
   Each context menu carries only ONE of Preview/Stop Preview (tree:
   keyed by the clicked file via `previewingPath`; previewed editor pane
   gets `openPreviewContext`).
+
+### Book mode (internal/book, app/book.go, bookpanel.go)
+- gkdocs is NOT the engine (HTML over HTTP, needs mkdocs.yml, all
+  `internal/`): pages are ced's own markdown preview.
+- Order (`book.Load`): cover README/index → its contents list (a link that
+  opens a list item or IS the line; never a prose link; `SUMMARY.md`'s
+  list instead when there is one) → other files in natural order →
+  subfolders by the same rules. Links outside the folder aren't pages.
+  Bounded (500 pages, 400 dirs), the cut announced.
+- "Reading" has one test: `bookPage()` — the ACTIVE tab is a page of the
+  open book in preview. Keys, footer and measure hang on it; elsewhere the
+  book just waits.
+- ONE reading tab (`book.tab`): a turn closes the page the BOOK opened, in
+  its strip slot, only while `bookMayClose` (clean, preview, no undo). The
+  user's own tabs are never closed. Every door goes through
+  `bookOpenPage` — chapter links (`bookFollowLink`) and Go back
+  (`bookReopen`) too.
+- Keys: ← → turn; Space / PgDn at the end read on, PgUp at the top goes
+  back to the previous page's end. No leader; ≡ View ▸ Book has the twins,
+  tree right-click "Read as a book" only on folders holding markdown.
+- The footer is a row OUT of `editorRect` (`bookFooterRows`), geometry only
+  via `bookFooterLayout`.
+- Contents = tool window `toolBook`, on the tree's edge by default. The
+  tree comes back on a deliberate close (`hideTool` → `bookGiveBackTree`),
+  never from the hide hook (`claimDock` runs that for another tool). Rows
+  derived (`bookRows`); the list follows the reader only when the place
+  CHANGES, so the wheel is not undone.
+- Place (page + SOURCE line) per book: `books` table in history.bytdb,
+  recency-stamped inside the write. That a book was open:
+  `session.Entry.Book`, restored BEFORE the layout, its page after the tabs.
 
 ### Soft wrap (editor/softwrap.go, app/softwrap.go)
 - Per-tab view flag, rides the session (`TabState.Wrap`); restore calls
@@ -1509,7 +1550,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   scrolled by `gitPanel.revealLine`. Selecting another file ends it.
 
 ### Tool windows + layout (app/toolwindow.go, tool*.go, splitter.go)
-- Every panel (tree, git panels, conflicts, problems, compare, terminal, chat) is a
+- Every panel (tree, git panels, conflicts, problems, compare, terminal, chat,
+  book contents) is a
   tool window on one of three edges; ONE visible per edge
   (`claimDock`). The bottom edge spans the whole width; side docks stop
   above it (`dockSplitterHit` is row-aware).
@@ -1869,9 +1911,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   terminal rows spends the above-the-fold budget.
 - **Adding a menu row means updating the pins** — a README menu-reference
   row first, then the layout counts:
-  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 202 group
-  actions + 16 headers (220), 36 splits, height 262, dividers
-  `[2, 5, 259]`; also the Git fold height (37 rows + 8 splits = 45) in
+  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 208 group
+  actions + 17 headers (227), 36 splits, height 269, dividers
+  `[2, 5, 266]`; also the Git fold height (37 rows + 8 splits = 45) in
   `TestMenuLayout_CollapseHidesSectionRows`,
   `TestMenuLayout_WithCustomActions`, the two tall-window heights in
   `TestMenuModalRect_*`, and `TestMenuLayout_TerminalRowsAboveTheFold`.

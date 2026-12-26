@@ -351,3 +351,43 @@ func TestInkFloor_FollowsAnUnreachableBody(t *testing.T) {
 		t.Errorf("high-contrast theme floor = %.2f, want %.1f", f, mdInkContrast)
 	}
 }
+
+// TestMDLayout_MeasureCentresAWidePane pins the reading measure: a wide pane
+// centres the column, a narrow one and a tab without a measure are as ever.
+func TestMDLayout_MeasureCentresAWidePane(t *testing.T) {
+	plain, page := &Tab{}, &Tab{MDMeasure: 80}
+	for _, c := range []struct {
+		tab         *Tab
+		pane        int
+		left, width int
+	}{{plain, 122, 1, 120}, {page, 122, 21, 80}, {page, 82, 1, 80}, {page, 60, 1, 58}, {nil, 60, 1, 58}} {
+		if l, w := c.tab.MDLayout(c.pane); l != c.left || w != c.width {
+			t.Errorf("MDLayout(%d) = %d, %d, want %d, %d", c.pane, l, w, c.left, c.width)
+		}
+	}
+}
+
+// TestMDScrollToLine_WaitsForTheDraw pins a saved place: MDTopLine answers
+// with it at once, the draw turns it into a row, and a later scroll wins.
+func TestMDScrollToLine_WaitsForTheDraw(t *testing.T) {
+	tab := &Tab{Path: "/x/a.md", Buffer: &Buffer{Lines: strings.Split(strings.Repeat("para\n\n", 60), "\n")}, mdView: true}
+	rows := tab.MarkdownRows(theme.Default(), 60)
+	tab.MDScrollToLine(40)
+	if tab.MDScroll != 0 || tab.MDTopLine(rows) != 40 {
+		t.Fatalf("before: scroll %d, top line %d", tab.MDScroll, tab.MDTopLine(rows))
+	}
+	scr := tcell.NewSimulationScreen("UTF-8")
+	if err := scr.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer scr.Fini()
+	tab.Render(scr, theme.Default(), 0, 0, 62, 10)
+	if tab.MDTopLine(rows) != 40 || rows[tab.MDScroll].Src != 40 {
+		t.Errorf("after: scroll %d, top line %d", tab.MDScroll, tab.MDTopLine(rows))
+	}
+	tab.MDScrollToLine(10)
+	tab.MDScrollTo(3)
+	if tab.MDTopLine(rows) != MDLineForRow(rows, 3) {
+		t.Error("a scroll should drop the pending place")
+	}
+}

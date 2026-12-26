@@ -114,6 +114,11 @@ type Entry struct {
 	// order. Per project for the layout's reason: a group names a part
 	// of THIS tree ("api", "docs"), and is meaningless in any other.
 	Groups []TabGroup `json:"groups,omitempty"`
+
+	// Book is the folder being read as a book (app/book.go), "" for none.
+	// Only THAT it was open: the place in it is a fact about the checkout
+	// and lives in the repository's history.
+	Book string `json:"book,omitempty"`
 }
 
 // TabGroup is one tab group as it goes to disk. Membership is stored by

@@ -74,6 +74,12 @@ type History struct {
 	bmStored map[string]string
 	bmWant   map[string]string
 	bmSet    bool
+
+	// books is where each folder read as a book was left, by absolute
+	// path, and bookTouched the ones moved since the last write, oldest
+	// first (books.go).
+	books       map[string]bookRow
+	bookTouched []string
 }
 
 // New returns an empty history for the repository at root.
@@ -90,6 +96,8 @@ func New(root string) *History {
 		searchRemoved: map[string]bool{},
 
 		bmStored: map[string]string{},
+
+		books: map[string]bookRow{},
 	}
 }
 
@@ -123,7 +131,7 @@ func (h *History) RemoveFile(path string) {
 // Dirty reports whether a write has anything to do.
 func (h *History) Dirty() bool {
 	return h.Folders.Dirty() || len(h.touched) > 0 || len(h.removed) > 0 || h.searchesDirty() ||
-		h.bookmarksDirty()
+		h.bookmarksDirty() || len(h.bookTouched) > 0
 }
 
 // Inside reports whether path (in either spelling) lies strictly inside

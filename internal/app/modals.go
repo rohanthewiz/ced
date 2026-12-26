@@ -18,6 +18,7 @@ package app
 import (
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/book"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/filetree"
 )
@@ -1343,6 +1344,12 @@ func (a *App) openTreeContext(n *filetree.Node, x, y int) {
 	// click produces (the ≡ toggle convention) and the action reads the
 	// same tab it does, so the popup can never offer "Preview" on a file
 	// it is already previewing.
+	// Read as a book (book.go) is Preview for a folder of documents, and
+	// conditional for Preview's reason: most folders have no markdown in
+	// them. ≡ twin: View ▸ Book.
+	if n.IsDir && book.HasPages(n.Path) {
+		items = append(items, contextItem{label: "Read as a book", action: ctxReadAsBook})
+	}
 	if !n.IsDir && editor.IsMarkdownPath(n.Path) {
 		if a.previewingPath(n.Path) {
 			items = append(items, contextItem{label: a.ctxPreviewSourceLabel(n), action: ctxStopMarkdownPreview})

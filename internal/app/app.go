@@ -612,6 +612,18 @@ func builtinMenuGroups() []menuGroup {
 			{label: "Customize theme…", action: (*App).menuThemeCustomize, enabled: alwaysTrue},
 			{label: "Reload themes", action: (*App).menuThemeReload, enabled: alwaysTrue},
 		}},
+		// Book mode (book.go): a folder of markdown read as a book. Under
+		// View because it is a way of LOOKING at files; its own section
+		// because six rows would bury the rest of View. Every row stays
+		// live and says how to start when no book is open.
+		{title: "Book", collapsible: true, parent: "View", items: []menuItemDef{
+			{label: "Read a folder as a book…", action: (*App).menuReadBook, enabled: alwaysTrue},
+			{label: "Go to chapter…", action: (*App).menuBookGoTo, enabled: alwaysTrue},
+			{label: "Next chapter", shortcut: "→", action: (*App).menuBookNext, enabled: alwaysTrue},
+			{label: "Previous chapter", shortcut: "←", action: (*App).menuBookPrev, enabled: alwaysTrue},
+			{action: (*App).menuToggleBookContents, enabled: alwaysTrue, labelFor: (*App).bookContentsToggleLabel},
+			{label: "Close book", action: (*App).menuCloseBook, enabled: alwaysTrue},
+		}},
 		// Command palette lives OUTSIDE this group — it's promoted to the
 		// pinned top zone in menuLayout so it stays the menu's headline
 		// entry even when every section is folded (the startup default).
@@ -1636,6 +1648,9 @@ type App struct {
 	// mark. Named for the panel because `conflicts` is the disk-reconcile
 	// map's.
 	conflictPanel conflictPanelState
+
+	// book is the folder being read as a book, if any (book.go).
+	book bookState
 
 	// projectSearchSeq generation-stamps "Find in project" runs so a
 	// result launched before the user changed their mind can't open a
@@ -2802,6 +2817,9 @@ func (a *App) handleEvent(ev tcell.Event) {
 	// (re-)arm its didChange debounce. Runs unconditionally because
 	// edits arrive through many paths (keys, paste, modals, reloads on
 	// the refresh tick) and this is a few integer compares when idle.
+	// Before the hooks that save or record: a book's page has its width and
+	// the reader's place is known (book.go).
+	a.bookAfterEvent()
 	a.lspAfterEvent()
 	a.inlayAfterEvent()
 	// And the completion popup: keep an open list honest against the
@@ -2942,6 +2960,7 @@ func (a *App) refreshTreePipeline(gitInline bool) {
 		a.refreshGitStatus()
 		a.finderTickRebuild(changed)
 	}
+	a.bookRefresh()
 	a.reconcileOpenTabsWithDisk()
 	a.requestOpenTabDiffs()
 	// Files rewritten or deleted behind a language server's back (a
@@ -3176,6 +3195,8 @@ func (a *App) editorRect() (x, y, w, h int) {
 	top := a.findAllPanelHeight()
 	h = a.editorBandRows() - top
 	w = a.editorBandCols() - a.findAllPanelWidth()
+	// A book's page has a footer under it (book.go).
+	h -= a.bookFooterRows(h)
 	return lw, 1 + top, w, h
 }
 
@@ -4380,6 +4401,10 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		switch {
 		case a.sidebarContains(x, y):
 			a.sidebarPress(x, y, ev.Modifiers()&tcell.ModShift != 0)
+		// The contents panel stands where the tree does, so it is tested
+		// where the tree is: before the tab-bar row.
+		case a.bookPanelContains(x, y):
+			a.bookPanelPress(x, y)
 		// The chat strip spans y==0 like a left-docked terminal, so its
 		// hit-test also runs before the tab-bar row case.
 		case a.chatPanelContains(x, y):
@@ -4423,6 +4448,8 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		// the Aa toggle would land in the file behind it and move the
 		// cursor there.
 		case a.findBarPress(x, y):
+		// A book page's footer, between the editor and the find bar.
+		case a.bookFooterPress(x, y):
 		// The status bar owns the bottom row; its segments carry their
 		// own click targets (statusbar.go). Placed after every panel
 		// case — none of them reaches the bottom row — and before the
@@ -4598,6 +4625,10 @@ func (a *App) scrollAt(x, y, delta int) {
 	}
 	if a.compare.open && a.comparePanelContains(x, y) {
 		a.comparePanelScroll(delta)
+		return
+	}
+	if a.bookPanelContains(x, y) {
+		a.bookPanelScroll(delta)
 		return
 	}
 	if a.problemsContains(x, y) {
@@ -6148,6 +6179,10 @@ func (a *App) draw() {
 	if a.conflictPanel.open {
 		a.drawConflictPanel()
 	}
+	if a.book.open {
+		a.drawBookPanel()
+	}
+	a.drawBookFooter()
 	if a.term.open {
 		a.drawTermPanel()
 	}

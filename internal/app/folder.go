@@ -179,6 +179,9 @@ func (a *App) sessionEntry() session.Entry {
 	// Tab groups ride the same write; membership is stored by path and
 	// re-resolved against whichever tabs come back (tabgroups.go).
 	e.Groups = a.encodeTabGroups()
+	if a.book.book != nil {
+		e.Book = a.book.book.Dir
+	}
 	return e
 }
 
@@ -283,6 +286,10 @@ func (a *App) restoreSession() {
 	// against the default one; unconditionally, because "I closed every
 	// file but I keep the terminal on the left here" is a real and
 	// ordinary state to leave a project in.
+	// The book comes before the layout, whose contents panel lists it, and
+	// its page after the tabs, being one of them (book.go).
+	a.restoreBook(e.Book)
+	defer a.restoreBookPage()
 	a.applyToolLayout(e.Layout)
 	// Groups come back LAST, on every return path below: ad-hoc
 	// membership resolves against the tabs that actually reopened, and a

@@ -1,0 +1,187 @@
+// =============================================================================
+// File: internal/editor/markdownfold.go
+// Author: Rohan Allison <rohanthewiz@gmail.com>
+// Created: 2026-12-25
+// Copyright: 2026 Rohan Allison. All rights reserved.
+// =============================================================================
+
+// markdownfold.go draws GitHub's collapsible block as one:
+//
+//	<details>                      ▸ Answers          ← closed
+//	<summary>Answers</summary>
+//	                               ▾ Answers          ← open
+//	…any markdown…
+//	                               …any markdown…
+//	</details>
+//
+// It is the one piece of HTML with a meaning a reader needs: the author
+// put the answers to an exercise in there so they would NOT be seen yet.
+// Drawing the tags as text and the answers under them gives that away.
+//
+// The walk stays flat (markdownblocks.go). An open fold emits its summary
+// and lets the walk carry on into the body, whose closing tag then draws
+// nothing; a closed one jumps past the closing tag. Nesting needs no case
+// of its own.
+//
+// The summary row is a LINK, to an address only ced understands
+// (MDFoldPrefix). That buys the click, the Tab stop, the picked-link
+// highlight and the hover label from markdownlinks.go for free, and the
+// app has one more destination to act on.
+//
+// STRICT, as mdLinkDef is: a block that isn't exactly one of the shapes
+// above, or is never closed, is drawn as written. Folding away text by
+// mistake is worse than showing a tag.
+
+package editor
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// MDFoldPrefix starts the destination of a fold's summary; the source line
+// of its <details> tag follows. Shaped like a URL scheme so no relative
+// path can be mistaken for one.
+const MDFoldPrefix = "ced-fold:"
+
+// mdMaxSummaryLines bounds how far down a <summary> may close.
+const mdMaxSummaryLines = 10
+
+var (
+	mdDetailsRe = regexp.MustCompile(`(?i)^ {0,3}<details((?:\s[^<>]*)?)>\s*(.*)$`)
+	mdSummaryRe = regexp.MustCompile(`(?is)^<summary(?:\s[^<>]*)?>(.*?)</summary>\s*$`)
+	mdOpenRe    = regexp.MustCompile(`(?i)(?:^|\s)open(?:\s|=|$)`)
+)
+
+// mdFold is a parsed block: body is its first line, end its closing tag's.
+type mdFold struct {
+	label     string
+	open      bool // the author's own <details open>
+	body, end int
+}
+
+// mdFoldAt parses the fold opening at lines[i].
+func mdFoldAt(lines []string, i int) (mdFold, bool) {
+	m := mdDetailsRe.FindStringSubmatch(lines[i])
+	if m == nil {
+		return mdFold{}, false
+	}
+	f := mdFold{label: "Details", open: mdOpenRe.MatchString(m[1]), body: i + 1}
+	// The summary may share the tag's line, follow it, or span several.
+	text, j := strings.TrimSpace(m[2]), i
+	if text == "" && i+1 < len(lines) {
+		if next := strings.TrimSpace(lines[i+1]); strings.HasPrefix(strings.ToLower(next), "<summary") {
+			text, j = next, i+1
+		}
+	}
+	if text != "" {
+		for k := 0; k < mdMaxSummaryLines && j+1 < len(lines) &&
+			!strings.Contains(strings.ToLower(text), "</summary>"); k++ {
+			j++
+			text += " " + strings.TrimSpace(lines[j])
+		}
+		s := mdSummaryRe.FindStringSubmatch(text)
+		if s == nil {
+			return mdFold{}, false
+		}
+		if t := strings.Join(strings.Fields(s[1]), " "); t != "" {
+			f.label = t
+		}
+		f.body = j + 1
+	}
+	depth, fence := 1, ""
+	for k := f.body; k < len(lines); k++ {
+		if fence != "" {
+			if mdFenceCloses(lines[k], fence) {
+				fence = ""
+			}
+			continue
+		}
+		if fc, _, _, ok := mdFenceOpen(lines[k]); ok {
+			fence = fc
+			continue
+		}
+		switch {
+		case mdDetailsRe.MatchString(lines[k]):
+			depth++
+		case mdFoldCloses(lines[k]):
+			if depth--; depth == 0 {
+				f.end = k
+				return f, true
+			}
+		}
+	}
+	return mdFold{}, false
+}
+
+// mdFoldCloses reports whether a line is a closing tag and nothing else.
+func mdFoldCloses(s string) bool {
+	return strings.EqualFold(strings.TrimSpace(s), "</details>")
+}
+
+// fold renders the block at line i, reporting false when there is none.
+// next is where the walk goes on.
+func (r *mdRenderer) fold(i int) (next int, ok bool) {
+	if r.openFolds > 0 && mdFoldCloses(r.lines[i]) {
+		r.openFolds--
+		r.blank()
+		return i + 1, true
+	}
+	f, ok := mdFoldAt(r.lines, i)
+	if !ok {
+		return 0, false
+	}
+	line := i + r.srcBase
+	open := f.open != r.toggled[line]
+	mark := "▸ "
+	if open {
+		mark = "▾ "
+	}
+	dest := MDFoldPrefix + strconv.Itoa(line)
+	head := styleCells(mark, r.pal.bullet)
+	for k := range head {
+		head[k].link = dest
+	}
+	r.blank()
+	r.emitWrapped(i, head, styleCells("  ", r.pal.base), withLink(r.inline(f.label, r.pal.link), dest))
+	r.blank()
+	// The collecting walk reads closed bodies too: a link definition in one
+	// serves the whole document.
+	if open || r.collect {
+		r.openFolds++
+		return f.body, true
+	}
+	return f.end + 1, true
+}
+
+// ToggleMDFold opens or closes the fold a link destination names, and
+// reports whether it named one.
+//
+// The set holds the folds NOT in their author's state, by source line, and
+// belongs to one revision of the text: after an edit the lines are other
+// lines, and starting over beats opening the wrong block.
+func (t *Tab) ToggleMDFold(dest string) bool {
+	num, ok := strings.CutPrefix(dest, MDFoldPrefix)
+	if !ok {
+		return false
+	}
+	line, err := strconv.Atoi(num)
+	if t == nil || err != nil {
+		return false
+	}
+	if t.mdFolds == nil || t.mdFoldsRev != t.EditRev {
+		t.mdFolds, t.mdFoldsRev = map[int]bool{}, t.EditRev
+	}
+	t.mdFolds[line] = !t.mdFolds[line]
+	t.InvalidateMarkdown()
+	return true
+}
+
+// mdFoldState is the toggled set for the text as it is now.
+func (t *Tab) mdFoldState() map[int]bool {
+	if t.mdFoldsRev != t.EditRev {
+		return nil
+	}
+	return t.mdFolds
+}

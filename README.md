@@ -50,9 +50,13 @@ The goals, in order:
 
 - **VS Code-shaped layout** — file tree on the left, tab bar across the
   top, editor in the middle, status bar at the bottom.
+- **Book mode** — read a folder of markdown files as one book: chapters in
+  their own order, a contents panel, `←` / `→` to turn the page, `Space`
+  to read straight through, and your place kept for next time. See
+  [Reading a folder as a book](#reading-a-folder-as-a-book).
 - **Tool windows** — the file tree, git panel, git log, conflicts panel,
-  problems list, compare view, terminal and chat each dock **left, right
-  or bottom**,
+  problems list, compare view, terminal, chat and a book's contents each
+  dock **left, right or bottom**,
   and the arrangement is remembered per project. See
   [Tool windows](#tool-windows).
 - **Mouse-driven everything** — click to place cursor, drag to select,
@@ -309,8 +313,8 @@ ced --help       # print short usage
 
 Every panel that isn't the editor is a **tool window**: the file tree,
 the git changes panel, the git log, the conflicts panel, the problems
-list, the compare view, the terminal, and the chat. Each one lives on an edge of the
-window — **left, right, or bottom** — and you can move it to another.
+list, the compare view, the terminal, the chat, and the contents of the
+book you are reading. Each one lives on an edge of the window — **left, right, or bottom** — and you can move it to another.
 
 A fresh project starts with the file tree on the left and the editor
 taking everything else. Nothing else is open.
@@ -325,6 +329,7 @@ taking everything else. Nothing else is open.
 | `Compare` | bottom | any ≡ File ▸ Compare row |
 | `Terminal` | bottom | `` Esc ` `` · ≡ View → *Show terminal* |
 | `Chat` | right | `Esc a c` · ≡ AI ▸ Copilot → *Show … chat* |
+| `Contents` | left | ≡ View ▸ Book → *Show book contents* (and on its own when you open a book, in the file tree's place) |
 
 **To move one**, two picks:
 
@@ -961,6 +966,19 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Customize theme…` | | Write the current theme out as an editable `-custom` file and open it. |
 | `Reload themes` | | Re-read `~/.config/ced/themes/`. |
 
+#### View ▸ Book
+
+See [Reading a folder as a book](#reading-a-folder-as-a-book).
+
+| Row | Key | What it does |
+| --- | --- | --- |
+| `Read a folder as a book…` | | Asks for a folder of markdown files, anywhere on disk, and opens it where you left it. |
+| `Go to chapter…` | | Every page of the book in a list you can filter. |
+| `Next chapter` | `→` | Turn the page. The key works while you are reading. |
+| `Previous chapter` | `←` | Turn back. |
+| `Show book contents` / `Hide book contents` | | The contents panel. With no book open it picks up the last one you read here. |
+| `Close book` | | Put the book away and keep your place in it. |
+
 #### Find
 
 | Row | Key | What it does |
@@ -1164,6 +1182,7 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 | `Copy name` | everywhere | Put its name on the system clipboard. |
 | `Copy rel path` | everywhere | Put its project-relative path on the system clipboard. |
 | `Copy abs path` | everywhere | Put its absolute path on the system clipboard. |
+| `Read as a book` | folders with Markdown files in them | Read the folder as one book. See [Reading a folder as a book](#reading-a-folder-as-a-book). |
 | `Preview` / `Stop Preview` | Markdown files | Open the file rendered, or go back to its source. |
 | `Soft Wrap` / `Stop Soft Wrap` | text files | Wrap the file's long lines at the pane edge, or stop. |
 | `Select` / `Unselect` | not the project | Tick it into the tree's multi-selection. |
@@ -1602,6 +1621,55 @@ way. Their definitions (`[ref]: guide.md`) can be anywhere in the file and
 aren't shown in the preview, and neither are `<a name="…">` tags. A
 reference with no definition stays as written, brackets and all, and so do
 footnotes (`[^1]`).
+
+A collapsible block (`<details>` with a `<summary>`) is drawn closed, as
+`▸` and its summary. Click it, or pick it with `Tab` and press `Enter`, to
+open or close it.
+
+### Reading a folder as a book
+
+A folder of markdown files, a chapter in each, can be read as one book.
+Right-click the folder in the tree and choose **Read as a book**, or use
+**≡ → View ▸ Book → Read a folder as a book…**, which takes a path anywhere
+on disk.
+
+Nothing needs to be set up. ced works out the order of the pages itself:
+
+1. The cover is the folder's `README.md` (or `index.md`).
+2. Then come the pages its contents list links to, in that order and under
+   the same part headings. A link counts when it starts a list item or has
+   the line to itself; links inside sentences don't. If there is a
+   `SUMMARY.md`, as in mdBook, its list is used instead.
+3. Any other markdown file follows, by name, with `2-` before `10-`, and
+   then subfolders by the same rules.
+
+A book holds up to 500 pages, and says so when the folder has more.
+
+**The contents panel** takes the file tree's place while you read. It lists
+the parts and pages, and under the page you are on, that page's sections.
+Click any of them to go there. Closing the panel brings the tree back.
+
+| Key | While reading |
+| --- | --- |
+| `→` / `←` | Next / previous page |
+| `Space` or `PgDn` | Scroll; at the end of a page, go on to the next |
+| `PgUp` | Scroll; at the top of a page, back to the end of the one before |
+| `Tab`, `Enter` | Pick a link, follow it. A link to another page turns to it |
+| `Esc o` | Go back, page turns included |
+
+The row under the text names the pages on either side; click one to go
+there, or the page count to pick from a list. On a wide window the text is
+kept to a readable width, in the middle.
+
+A page is an ordinary preview, so everything in
+[Links in the markdown preview](#links-in-the-markdown-preview) works, and
+a double-click opens the source on that line. The whole book uses one tab:
+turning the page replaces it. A page you edit, or had open already, keeps
+its own tab.
+
+ced remembers your place in every book, with the project's other history
+in `.ced/` (in a project that isn't a git repository, only until you quit).
+A book left open is open again the next time you start ced there.
 
 ### Matching word highlight
 
@@ -3365,11 +3433,12 @@ and `rc.grsh` (sourced by the terminal panel).
 │   ├── gonotes/              # GoNotes REST client (send a selection as a note)
 │   ├── customactions/        # Loader for ~/.config/ced/actions.json
 │   ├── session/              # state.json: recent folders, per-project tabs and layout
-│   ├── history/              # .ced/history.bytdb: recent files and locations, bookmarks, search history
+│   ├── history/              # .ced/history.bytdb: recent files and locations, bookmarks, search history, places in books
 │   ├── favorites/            # favorites.json: named locations for `ced fav`
 │   ├── remote/               # `ced --remote` / `--wait`: hand a file to a running ced
 │   ├── userconfig/           # config.json, read key by key
 │   ├── theme/                # Named themes: palette derivation, contrast, registry
+│   ├── book/                 # A folder of markdown files in reading order, for book mode
 │   ├── cats/                 # cats host detection, control socket, event stream, hooks
 │   ├── crash/                # Panic guard for goroutines + rescue of unsaved buffers
 │   ├── child/                # Detached child processes (git, formatters, plugins)

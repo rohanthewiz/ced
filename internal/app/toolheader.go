@@ -142,6 +142,9 @@ func (a *App) toolHeaderTitle(id toolID) string {
 	if id == toolConflicts {
 		title += a.conflictPanelHeaderTitle()
 	}
+	if id == toolBook {
+		title += a.bookHeaderTitle()
+	}
 	return title + " "
 }
 

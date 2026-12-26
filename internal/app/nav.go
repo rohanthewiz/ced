@@ -165,7 +165,9 @@ func (a *App) gotoNavLoc(loc navLoc) bool {
 		}
 	}
 	a.nav.suppress = true
-	a.openFile(loc.path)
+	if wasOpen || !a.bookReopen(loc) { // book.go
+		a.openFile(loc.path)
+	}
 	a.nav.suppress = false
 	t := a.activeTabPtr()
 	if t == nil || t.Path != loc.path {

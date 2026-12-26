@@ -77,13 +77,15 @@ const mdMinContent = 20
 // Links are the row's clickable runs. Anchor is the "#fragment" name of
 // the heading that starts here, "" on any other row, and Names are the
 // fragments HTML anchors (<a name="x">) put here. All three are explained
-// in markdownlinks.go.
+// in markdownlinks.go. Level is the heading's (1–6) on the row Anchor is
+// on, 0 elsewhere, which is what an outline of the page is read from.
 type MDRow struct {
 	Runes  []rune
 	Styles []tcell.Style
 	Src    int
 	Links  []MDLink
 	Anchor string
+	Level  int
 	Names  []string
 }
 
@@ -339,7 +341,7 @@ func (t *Tab) MarkdownRows(th theme.Theme, width int) []MDRow {
 	if t.mdValid && t.mdWidth == width && t.mdRev == t.EditRev {
 		return t.mdRows
 	}
-	t.mdRows = RenderMarkdown(t.Buffer.Lines, width, th)
+	t.mdRows = renderMarkdownFolds(t.Buffer.Lines, width, th, t.mdFoldState())
 	t.mdWidth = width
 	t.mdRev = t.EditRev
 	t.mdValid = true
@@ -354,6 +356,22 @@ func (t *Tab) MarkdownRows(th theme.Theme, width int) []MDRow {
 // against a different width would map clicks to the wrong row.
 func MDContentWidth(paneW int) int {
 	return paneW - 2
+}
+
+// MDLayout is where a pane of paneW cells puts this tab's document: its
+// first column, counted from the pane's edge, and its layout width. That is
+// the margin and MDContentWidth unless the tab has a reading measure
+// (MDMeasure), when a wide pane centres a column of that width instead.
+//
+// Every caller that draws or hit-tests a preview asks HERE. The column was
+// a constant 1 before measures, and a "+ 1" written out at one of them is
+// how a click would land beside the link it was aimed at.
+func (t *Tab) MDLayout(paneW int) (left, width int) {
+	width = MDContentWidth(paneW)
+	if t == nil || t.MDMeasure <= 0 || width <= t.MDMeasure {
+		return 1, width
+	}
+	return 1 + (width-t.MDMeasure)/2, t.MDMeasure
 }
 
 // MDMaxScroll is MaxScroll for the preview: the largest MDScroll that
@@ -454,6 +472,12 @@ func (t *Tab) renderMarkdown(scr tcell.Screen, th theme.Theme, x, y, w, h int, r
 			t.MDScroll = 0
 		}
 	}
+	// A pending PLACE is the other half: a page reopened where it was left,
+	// with the line that was at the top back at the top.
+	if t.mdPendingTop > 0 {
+		t.MDScroll = MDRowForLine(rows, t.mdPendingTop-1)
+		t.mdPendingTop = 0
+	}
 	if max := t.MDMaxScroll(len(rows), h); t.MDScroll > max {
 		t.MDScroll = max
 	}
@@ -466,7 +490,8 @@ func (t *Tab) renderMarkdown(scr tcell.Screen, th theme.Theme, x, y, w, h int, r
 	// theme, and nothing else in a preview is a solid block of ink.
 	picked, _ := t.MDPickedLink(h) // the zero stop covers no cell
 
-	// A one-cell left margin, so text never starts hard against the
+	left, _ := t.MDLayout(w)
+	// At least a one-cell left margin, so text never starts hard against the
 	// pane edge and a code block's background reads as a block rather
 	// than as a stripe running off the side.
 	for i := 0; i < h; i++ {
@@ -476,7 +501,7 @@ func (t *Tab) renderMarkdown(scr tcell.Screen, th theme.Theme, x, y, w, h int, r
 		}
 		row := rows[idx]
 		for j, r := range row.Runes {
-			cx := x + 1 + j
+			cx := x + left + j
 			if cx >= x+w {
 				break
 			}

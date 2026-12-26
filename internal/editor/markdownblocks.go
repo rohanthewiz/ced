@@ -49,12 +49,19 @@ var mdBulletRunes = []string{"•", "◦", "▪", "‣"}
 // and nothing on the Tab touched — which is what lets the tests drive it
 // directly and the cache above it stay a plain memo.
 func RenderMarkdown(lines []string, width int, th theme.Theme) []MDRow {
+	return renderMarkdownFolds(lines, width, th, nil)
+}
+
+// renderMarkdownFolds is RenderMarkdown with some collapsible blocks not in
+// the state their author gave them, by source line (markdownfold.go).
+func renderMarkdownFolds(lines []string, width int, th theme.Theme, toggled map[int]bool) []MDRow {
 	r := mdRenderer{
-		lines: lines,
-		width: width,
-		pal:   mdPaletteFor(th),
-		th:    th,
-		refs:  mdRefs{},
+		lines:   lines,
+		width:   width,
+		pal:     mdPaletteFor(th),
+		th:      th,
+		refs:    mdRefs{},
+		toggled: toggled,
 	}
 	if mdMayHaveRefs(lines) {
 		// The first walk fills refs, a map both copies share; the rows it
@@ -94,6 +101,11 @@ type mdRenderer struct {
 	// emitted takes them, which puts an anchor inside a block on that
 	// block's first row, and one on a line of its own on whatever follows.
 	pending []string
+
+	// toggled are the collapsible blocks not in their author's state, and
+	// openFolds how many the walk is inside of (markdownfold.go).
+	toggled   map[int]bool
+	openFolds int
 }
 
 // inline parses a block's text and notes the HTML anchors in it for the
@@ -151,6 +163,9 @@ func (r *mdRenderer) block(i int) int {
 	}
 	if mdQuoteDepth(ln) > 0 {
 		return r.blockQuote(i)
+	}
+	if next, ok := r.fold(i); ok {
+		return next
 	}
 	// Only here, at the start of a block: a definition can't interrupt a
 	// paragraph, so "see\n[x]: y" is all prose.
@@ -297,6 +312,7 @@ func (r *mdRenderer) heading(src, lvl int, text string) {
 	// The slug comes from the RENDERED text, so "## The `ls` command" is
 	// "the-ls-command" with no backticks to strip.
 	r.out[first].Anchor = mdSlug(mdSpansText(spans))
+	r.out[first].Level = lvl
 	switch lvl {
 	case 1:
 		r.emit(-1, repeatCells('━', r.width, r.pal.rule1))
@@ -450,6 +466,7 @@ func (r *mdRenderer) blockQuote(i int) int {
 		depth:   r.depth + 1,
 		refs:    r.refs,
 		collect: r.collect,
+		toggled: r.toggled,
 	}
 	if sub.width < 8 {
 		sub.width = 8
@@ -473,7 +490,7 @@ func (r *mdRenderer) blockQuote(i int) int {
 		r.emit(src, cells)
 		r.srcBase = saved
 		out := &r.out[len(r.out)-1]
-		out.Anchor = row.Anchor
+		out.Anchor, out.Level = row.Anchor, row.Level
 		out.Names = append(out.Names, row.Names...)
 		// Re-emitting found the same runs, two columns along; which of them
 		// continue a link is known only from the wrap inside the quote.
@@ -1033,7 +1050,7 @@ func mdStartsBlock(s string) bool {
 	if _, _, _, ok := mdListItem(s); ok {
 		return true
 	}
-	return mdQuoteDepth(s) > 0 || mdThematicBreak(s)
+	return mdQuoteDepth(s) > 0 || mdThematicBreak(s) || mdFoldCloses(s) || mdDetailsRe.MatchString(s)
 }
 
 // mdThematicBreak recognises "---" / "***" / "___" with optional spaces.

@@ -78,6 +78,7 @@
 //	search_history(k PK, last)       — k = "<kind>:<text>" (searches.go)
 //	bookmarks(path PK, marks)        — one row per file, marks = JSON set
 //	                                   (bookmarks.go)
+//	books(dir PK, page, line, last)  — where each book was left (books.go)
 //	history_meta(k PK, v)            — 'folder_seq', 'file_seq', 'search_seq'
 //
 // Searches follow the recent-file recipe exactly: touched entries are
@@ -147,6 +148,12 @@ var schema = []string{
 	`CREATE TABLE IF NOT EXISTS bookmarks (
 		path TEXT PRIMARY KEY,
 		marks TEXT NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS books (
+		dir TEXT PRIMARY KEY,
+		page TEXT NOT NULL,
+		line BIGINT NOT NULL,
+		last BIGINT NOT NULL
 	)`,
 	`CREATE TABLE IF NOT EXISTS history_meta (
 		k TEXT PRIMARY KEY,
@@ -400,7 +407,11 @@ func (h *History) load(db *sql.DB) error {
 	if err := h.loadSearches(db); err != nil {
 		return err
 	}
-	return h.loadBookmarks(db)
+	if err := h.loadBookmarks(db); err != nil {
+		return err
+	}
+	h.books, err = h.readBooks(db)
+	return err
 }
 
 // loadSearches reads the search lists (searches.go).
@@ -471,6 +482,9 @@ func (h *History) Write(dbPath string, ring []string) error {
 	if err == nil {
 		err = h.writeBookmarks(tx)
 	}
+	if err == nil {
+		err = h.writeBooks(tx)
+	}
 	if err != nil {
 		_ = tx.Rollback()
 		return err
@@ -484,6 +498,7 @@ func (h *History) Write(dbPath string, ring []string) error {
 	h.searchTouched = map[string]bool{}
 	h.searchRemoved = map[string]bool{}
 	h.adoptBookmarkWrite()
+	h.bookTouched = nil
 	compactIfLarge(db, dbPath)
 	return nil
 }

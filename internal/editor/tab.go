@@ -266,6 +266,16 @@ type Tab struct {
 	mdValid       bool
 	mdPendingSync bool
 
+	// mdPendingTop is a source line, plus one, for the next draw to put at
+	// the top of the preview (MDScrollToLine); 0 is none. MDMeasure caps
+	// the preview's text width, 0 for the pane's (MDLayout). mdFolds are
+	// the collapsible blocks the reader opened or closed, valid for
+	// revision mdFoldsRev (markdownfold.go).
+	mdPendingTop int
+	MDMeasure    int
+	mdFolds      map[int]bool
+	mdFoldsRev   int
+
 	// Find state — populated when the user opens the find bar and
 	// types a query. The UI layer (App) owns the bar geometry and
 	// keystroke routing; the tab owns the query, the resolved match
@@ -1264,7 +1274,8 @@ func (t *Tab) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 	// painting an empty pane — the view degrades, the file is still
 	// readable, and nothing about the tab has changed underneath.
 	if t.mdView {
-		if rows := t.MarkdownRows(th, MDContentWidth(w)); rows != nil {
+		_, mdWidth := t.MDLayout(w)
+		if rows := t.MarkdownRows(th, mdWidth); rows != nil {
 			t.renderMarkdown(scr, th, x, y, w, h, rows)
 			return
 		}

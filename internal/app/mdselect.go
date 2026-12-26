@@ -57,7 +57,8 @@ func (a *App) mdSelClear() { a.mdSel = mdSelState{} }
 // same question markdownRows asks.
 func (a *App) mdSelLayoutWidth() int {
 	_, _, ew, _ := a.editorRect()
-	return editor.MDContentWidth(ew)
+	_, width := a.markdownTab().MDLayout(ew)
+	return width
 }
 
 // mdSelRange returns the live selection ordered start → end, or ok=false
@@ -82,7 +83,7 @@ func (a *App) mdSelRange() (start, end diffSelPos, ok bool) {
 // mdSelPosAt maps a screen cell to a selection position, clamped into
 // the pane and onto real rows, so a drag that wanders outside keeps
 // extending sensibly. Column 0 of a row is the cell after the preview's
-// one-cell left margin (renderMarkdown).
+// left margin (MDLayout).
 func (a *App) mdSelPosAt(t *editor.Tab, rows []editor.MDRow, x, y int) diffSelPos {
 	ex, ey, ew, eh := a.editorRect()
 	ly := y - ey
@@ -103,7 +104,8 @@ func (a *App) mdSelPosAt(t *editor.Tab, rows []editor.MDRow, x, y int) diffSelPo
 	if lx >= ew {
 		lx = ew - 1
 	}
-	col := lx - 1
+	left, _ := t.MDLayout(ew)
+	col := lx - left
 	if col < 0 {
 		col = 0
 	}
@@ -230,6 +232,7 @@ func (a *App) paintMarkdownSelection() {
 	t := a.mdSel.tab
 	rows := a.markdownRows(t)
 	ex, ey, ew, eh := a.editorRect()
+	left, _ := t.MDLayout(ew)
 	for i := 0; i < eh; i++ {
 		r := t.MDScroll + i
 		if r < start.row || r > end.row || r >= len(rows) {
@@ -243,7 +246,7 @@ func (a *App) paintMarkdownSelection() {
 			to = min(end.col, to)
 		}
 		for c := from; c < to; c++ {
-			cx := ex + 1 + c
+			cx := ex + left + c
 			if cx >= ex+ew {
 				break
 			}

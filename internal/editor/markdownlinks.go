@@ -274,8 +274,27 @@ func (t *Tab) MDScrollTo(row int) {
 	if t == nil {
 		return
 	}
-	t.mdPendingSync = false
+	t.mdPendingSync, t.mdPendingTop = false, 0
 	t.MDScroll = max(row, 0)
+}
+
+// MDScrollToLine is MDScrollTo for a SOURCE line. It takes effect at the
+// next draw, which knows the pane's width and so which row the line is on;
+// a place saved in another session has no better answer before that.
+func (t *Tab) MDScrollToLine(line int) {
+	if t == nil {
+		return
+	}
+	t.mdPendingSync, t.mdPendingTop = false, max(line, 0)+1
+}
+
+// MDTopLine is the source line at the top of the preview, or the one the
+// next draw will put there: MDScrollToLine's other half.
+func (t *Tab) MDTopLine(rows []MDRow) int {
+	if t.mdPendingTop > 0 {
+		return t.mdPendingTop - 1
+	}
+	return MDLineForRow(rows, t.MDScroll)
 }
 
 // ---------------------------------------------------------------------

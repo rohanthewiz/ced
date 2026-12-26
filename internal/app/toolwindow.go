@@ -106,6 +106,7 @@ const (
 	toolCompare   toolID = "compare"   // the diff panel
 	toolTerminal  toolID = "terminal"  // the embedded grsh strip
 	toolChat      toolID = "chat"      // the ACP chat panel
+	toolBook      toolID = "book"      // the contents of the book being read
 )
 
 // dockSide names one of the window's three edges. Same string-not-int
@@ -340,6 +341,19 @@ func init() {
 			show:    func(a *App) bool { return a.showChatTool() },
 			hide:    func(a *App) { a.chatClosePanel() },
 		},
+		{
+			// Book mode's table of contents (bookpanel.go), on the file
+			// tree's edge and at its width: while a book is open it is the
+			// tree's stand-in.
+			id: toolBook, title: "Contents", defDock: dockLeft,
+			minW: toolMinSideCols, minH: toolMinBottomRows,
+			autoW:   func(a *App) int { return defaultSidebarWidth },
+			autoH:   func(a *App) int { return a.height / 3 },
+			isOpen:  func(a *App) bool { return a.book.open },
+			setOpen: func(a *App, v bool) { a.book.open = v },
+			show:    func(a *App) bool { return a.showBookTool() },
+			hide:    func(a *App) { a.book.open = false },
+		},
 	}
 }
 
@@ -533,8 +547,12 @@ func (a *App) showTool(id toolID) bool {
 	if d.isOpen(a) {
 		return true
 	}
+	tree := a.sidebarShown
 	a.claimDock(id)
 	ok = d.show(a)
+	if id == toolBook {
+		a.bookTookDock(ok, tree)
+	}
 	a.saveToolLayout()
 	return ok
 }
@@ -547,6 +565,9 @@ func (a *App) hideTool(id toolID) {
 		return
 	}
 	d.hide(a)
+	if id == toolBook {
+		a.bookGiveBackTree()
+	}
 	a.saveToolLayout()
 }
 

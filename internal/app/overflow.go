@@ -590,6 +590,14 @@ func (a *App) overflowMarkers() []overflowMarker {
 		}
 	}
 
+	// The book's contents, whose last column drawBookPanel leaves free.
+	if a.book.open {
+		px, py, pw, ph := a.toolBodyRect(toolBook)
+		if pw > 0 && ph > 0 {
+			pane(px+pw-1, py, ph, a.book.scroll, len(a.bookRows()), "row")
+		}
+	}
+
 	// Terminal: the scrollback between the header rule and the input
 	// row. Counted in LINES — the strip truncates rather than wraps, so a
 	// row is a line of output. Deliberately uncolored: stderr rows are

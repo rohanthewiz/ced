@@ -147,7 +147,8 @@ func (a *App) markdownRows(t *editor.Tab) []editor.MDRow {
 		return nil
 	}
 	_, _, ew, _ := a.editorRect()
-	return t.MarkdownRows(a.theme, editor.MDContentWidth(ew))
+	_, width := t.MDLayout(ew)
+	return t.MarkdownRows(a.theme, width)
 }
 
 // markdownScroll moves a preview's viewport, the wheel's entry point.
@@ -166,6 +167,10 @@ func (a *App) handleMarkdownKey(t *editor.Tab, ev *tcell.EventKey) bool {
 	page := eh - 2
 	if page < 1 {
 		page = 1
+	}
+	// A page of a book has keys of its own, for the pages around it.
+	if a.handleBookKey(t, ev, total, eh) {
+		return true
 	}
 	switch ev.Key() {
 	case tcell.KeyUp:

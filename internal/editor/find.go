@@ -629,7 +629,15 @@ func (t *Tab) SetFindOptions(opts FindOptions) {
 // dangling selection from an earlier action) to the start of the
 // currently-pointed match. No-op when FindIndex is out of range, so
 // callers don't have to re-check it themselves.
+//
+// On a markdown preview this and the two steppers below walk the hits on
+// the PAGE instead (markdownfind.go): the reader has no other way to see
+// where a match is.
 func (t *Tab) FocusCurrentMatch() {
+	if t.mdView {
+		t.mdFindStep(0)
+		return
+	}
 	if t.FindIndex < 0 || t.FindIndex >= len(t.FindMatches) {
 		return
 	}
@@ -648,6 +656,10 @@ func (t *Tab) FocusCurrentMatch() {
 // the cursor onto the new match. No-op when there are no matches. Used
 // by Enter inside the find bar and by the Esc-g "again" leader.
 func (t *Tab) FindNext() {
+	if t.mdView {
+		t.mdFindStep(1)
+		return
+	}
 	if len(t.FindMatches) == 0 {
 		return
 	}
@@ -659,6 +671,10 @@ func (t *Tab) FindNext() {
 // moves the cursor onto the new match. Used by Shift-Enter inside the
 // find bar.
 func (t *Tab) FindPrev() {
+	if t.mdView {
+		t.mdFindStep(-1)
+		return
+	}
 	if len(t.FindMatches) == 0 {
 		return
 	}
@@ -676,4 +692,5 @@ func (t *Tab) ClearFind() {
 	t.FindQuery = ""
 	t.FindMatches = nil
 	t.FindIndex = -1
+	t.mdFind = mdFind{}
 }

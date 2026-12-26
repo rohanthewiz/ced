@@ -974,6 +974,7 @@ See [Reading a folder as a book](#reading-a-folder-as-a-book).
 | --- | --- | --- |
 | `Read a folder as a book…` | | Asks for a folder of markdown files, anywhere on disk, and opens it where you left it. |
 | `Go to chapter…` | | Every page of the book in a list you can filter. |
+| `Find in book…` | | Search every page and list the hits by chapter. See [Finding in a preview](#finding-in-a-preview). |
 | `Next chapter` | `→` | Turn the page. The key works while you are reading. |
 | `Previous chapter` | `←` | Turn back. |
 | `Show book contents` / `Hide book contents` | | The contents panel. With no book open it picks up the last one you read here. |
@@ -1597,6 +1598,25 @@ and quotes:
   between them.
 - **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written.
 
+### Finding in a preview
+
+`Esc f` on a preview searches the text as you see it, not the source under
+it. `the ls command` finds "the `ls` command", a phrase is found across the
+end of a line, and words in link addresses and comments don't count. Every
+hit is lit, `Enter` and `Shift+Enter` scroll to the next and the previous
+one, and a hit inside a closed block opens the block. `Esc` goes back to
+where you were reading, `Alt+Enter` stays; after that `Esc v` shows the
+source at that place. With text selected on the page, the search starts on
+the selection.
+
+Replacing works on the source only, so switch to it first.
+
+In a [book](#reading-a-folder-as-a-book), **≡ → View ▸ Book → Find in
+book…** searches all the pages and lists what it finds in reading order,
+each hit beside the title of its chapter. Click one to turn to that page.
+It is the list [Find in project](#find-in-file) uses: `/` narrows it, `p`
+keeps it open while you read, `r` goes back to the page you started from.
+
 ### Links in the markdown preview
 
 In a markdown preview (`Esc v`), click a link to follow it:
@@ -1666,6 +1686,9 @@ Click any of them to go there. Closing the panel brings the tree back.
 | `PgUp` | Scroll; at the top of a page, back to the end of the one before |
 | `Tab`, `Enter` | Pick a link, follow it. A link to another page turns to it |
 | `Esc o` | Go back, page turns included |
+
+`Esc f` searches the page you are on, and **≡ → View ▸ Book → Find in
+book…** all of them ([Finding in a preview](#finding-in-a-preview)).
 
 The row under the text names the pages on either side; click one to go
 there, or the page count to pick from a list. On a wide window the text is

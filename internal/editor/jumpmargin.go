@@ -55,9 +55,15 @@ const JumpMargin = 5
 // reveals the caret with JumpMargin rows of context rather than parking
 // it on an edge row. It also sets cursorMoved, so a jump to a position
 // that was already the cursor's still gets its margin.
+//
+// A markdown preview has no caret to reveal, so there the page goes to the
+// caret's line instead (markdownfind.go).
 func (t *Tab) MarkJump() {
 	t.cursorMoved = true
 	t.jumpReveal = true
+	if t.mdView && t.Buffer != nil {
+		t.mdFollowCursor()
+	}
 }
 
 // jumpMarginFor is the margin a viewH-row view can afford: JumpMargin,

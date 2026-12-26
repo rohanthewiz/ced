@@ -57,13 +57,13 @@ import (
 // MDLink is one clickable run on a display row: rune columns [Start, End)
 // of MDRow.Runes, and the destination as written (still percent-encoded).
 // A link that wraps has one MDLink per row; Cont marks every one after the
-// first, and text is the logical text they all belong to (mdCell.text), so
+// first, and text is the logical text they all belong to (mdCell.at), so
 // the pieces can be put back together (MDLinkStops).
 type MDLink struct {
 	Start, End int
 	Dest       string
 	Cont       bool
-	text       int
+	text       int32
 }
 
 // LinkAt returns the link covering a rune column of the row.
@@ -89,11 +89,11 @@ func linkRuns(cells []mdCell) []MDLink {
 			if out[n-1].text == 0 {
 				// A fold's arrow is furniture, its label isn't: the run is
 				// the label's, or a label that wraps would lose its half.
-				out[n-1].text = c.text
+				out[n-1].text = c.at.text
 			}
 			continue
 		}
-		out = append(out, MDLink{Start: i, End: i + 1, Dest: c.link, Cont: c.cont, text: c.text})
+		out = append(out, MDLink{Start: i, End: i + 1, Dest: c.link, Cont: c.cont, text: c.at.text})
 	}
 	return out
 }
@@ -283,7 +283,7 @@ func (t *Tab) MDScrollTo(row int) {
 	if t == nil {
 		return
 	}
-	t.mdPendingSync, t.mdPendingTop = false, 0
+	t.mdPendingSync, t.mdPendingTop, t.mdReveal = false, 0, mdRevealNone
 	t.MDScroll = max(row, 0)
 }
 
@@ -294,7 +294,7 @@ func (t *Tab) MDScrollToLine(line int) {
 	if t == nil {
 		return
 	}
-	t.mdPendingSync, t.mdPendingTop = false, max(line, 0)+1
+	t.mdPendingSync, t.mdPendingTop, t.mdReveal = false, max(line, 0)+1, mdRevealNone
 }
 
 // MDTopLine is the source line at the top of the preview, or the one the

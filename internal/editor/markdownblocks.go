@@ -56,19 +56,29 @@ func RenderMarkdown(lines []string, width int, th theme.Theme) []MDRow {
 // renderMarkdownFolds is RenderMarkdown with some collapsible blocks not in
 // the state their author gave them, by source line (markdownfold.go).
 func renderMarkdownFolds(lines []string, width int, th theme.Theme, toggled map[int]bool) []MDRow {
-	r := mdRenderer{
+	return newMDRenderer(lines, width, th, toggled).render()
+}
+
+// newMDRenderer prepares the walk of a whole document.
+func newMDRenderer(lines []string, width int, th theme.Theme, toggled map[int]bool) *mdRenderer {
+	return &mdRenderer{
 		lines:   lines,
 		width:   width,
 		pal:     mdPaletteFor(th),
 		th:      th,
 		refs:    mdRefs{},
 		toggled: toggled,
-		texts:   new(int),
+		texts:   &mdTexts{},
 	}
-	if mdMayHaveRefs(lines) {
+}
+
+// render walks the document and returns its rows; r.texts then holds its
+// texts.
+func (r *mdRenderer) render() []MDRow {
+	if mdMayHaveRefs(r.lines) {
 		// The first walk fills refs, a map both copies share; the rows it
 		// lays out are empty husks and go with it (markdownrefs.go).
-		first := r
+		first := *r
 		first.collect = true
 		first.run()
 	}
@@ -109,20 +119,49 @@ type mdRenderer struct {
 	toggled   map[int]bool
 	openFolds int
 
-	// texts counts the logical texts laid out so far: a paragraph, a list
-	// item, one table cell. Shared with sub-renderers, so a number names one
-	// text in the whole document (mdCell.text).
-	texts *int
+	// texts files the logical texts laid out so far: a paragraph, a list
+	// item, one table cell (markdownfind.go). Shared with sub-renderers, so
+	// a number names one text in the whole document. closed are the closed
+	// blocks this renderer is reading the inside of.
+	texts  *mdTexts
+	closed []int
+
+	// plain leaves out the syntax colouring, for a caller after the texts.
+	plain bool
 }
 
-// textCells is spansToCells for one logical text, stamping its number on
-// every cell so the pieces wrapping makes of it can be told from their
-// neighbours'.
-func (r *mdRenderer) textCells(spans []mdSpan) []mdCell {
-	*r.texts++
+// sub is a renderer for some of r's lines, the first of them line from,
+// drawing width columns. What it shares with r is what belongs to the
+// document rather than to the place in it.
+func (r *mdRenderer) sub(lines []string, from, width int) *mdRenderer {
+	return &mdRenderer{
+		lines:   lines,
+		width:   max(width, 8),
+		pal:     r.pal,
+		th:      r.th,
+		srcBase: r.srcBase + from,
+		depth:   r.depth,
+		refs:    r.refs,
+		collect: r.collect,
+		toggled: r.toggled,
+		texts:   r.texts,
+		closed:  r.closed,
+		plain:   r.plain,
+	}
+}
+
+// textCells is spansToCells for one logical text starting on line src. It
+// files the text and stamps its number, and each rune's place in it, on the
+// cells: the pieces wrapping makes of it can then be told from their
+// neighbours', and a search can find its way back to them.
+func (r *mdRenderer) textCells(src int, spans []mdSpan) []mdCell {
 	cells := spansToCells(spans)
+	if r.collect || len(cells) == 0 {
+		return cells
+	}
+	n := r.texts.add(mdText{src: src + r.srcBase, s: mdSpansText(spans), closed: r.closed})
 	for i := range cells {
-		cells[i].text = *r.texts
+		cells[i].at = mdAt{int32(n), int32(i)}
 	}
 	return cells
 }
@@ -224,11 +263,13 @@ func (r *mdRenderer) emit(src int, cells []mdCell) {
 	}
 	runes := make([]rune, len(cells))
 	styles := make([]tcell.Style, len(cells))
+	at := make([]mdAt, len(cells))
 	for i, c := range cells {
 		runes[i] = c.r
 		styles[i] = c.st
+		at[i] = c.at
 	}
-	r.out = append(r.out, MDRow{Runes: runes, Styles: styles, Src: src, Links: linkRuns(cells), Names: r.pending})
+	r.out = append(r.out, MDRow{Runes: runes, Styles: styles, Src: src, Links: linkRuns(cells), Names: r.pending, at: at})
 	r.pending = nil
 }
 
@@ -254,7 +295,7 @@ func (r *mdRenderer) trimTrailingBlanks() {
 // first and every continuation with cont. The two prefixes are what give
 // a list item its hanging indent and a block quote its bar on every row.
 func (r *mdRenderer) emitWrapped(src int, first, cont []mdCell, spans []mdSpan) {
-	body := r.textCells(spans)
+	body := r.textCells(src, spans)
 	avail := r.width - len(first)
 	if avail < 4 {
 		avail = 4
@@ -306,7 +347,7 @@ func (r *mdRenderer) frontMatter() int {
 		return 0
 	}
 	for j := 1; j < end; j++ {
-		r.emit(j, styleCells(strings.TrimRight(r.lines[j], " \t"), r.pal.meta))
+		r.emit(j, r.textCells(j, []mdSpan{{text: strings.TrimRight(r.lines[j], " \t"), style: r.pal.meta}}))
 	}
 	r.blank()
 	return end + 1
@@ -397,7 +438,7 @@ func (r *mdRenderer) indentedCode(i int) int {
 			}
 			break
 		}
-		if !mdIndentedCode(r.lines[j]) {
+		if !mdIndentedCode(r.lines[j]) || r.closesFold(r.lines[j]) {
 			break
 		}
 		body = append(body, mdStripIndent(r.lines[j], 4))
@@ -424,7 +465,10 @@ func (r *mdRenderer) codeRows(body []string, srcs []int, lang string) {
 	// is stateful (a string literal spans lines), and per-line calls
 	// would restart it on every row and mis-color every multi-line
 	// construct in the file.
-	grid := HighlightLang(lang, strings.Join(body, "\n"), r.th, r.pal.code)
+	var grid [][]tcell.Style
+	if !r.plain {
+		grid = HighlightLang(lang, strings.Join(body, "\n"), r.th, r.pal.code)
+	}
 	// The grid's colours were tuned for the page background, not the
 	// slab; slabInk restores what the slab took (see its doc comment).
 	// Untokenised cells already carry pal.code, which is lifted.
@@ -438,7 +482,7 @@ func (r *mdRenderer) codeRows(body []string, srcs []int, lang string) {
 				styles[k] = slabInk(r.th, floor, styles[k], inks)
 			}
 		}
-		cells := codeCells(line, styles, r.pal.code)
+		cells := codeCells(line, styles, r.pal.code, r.texts.add(mdText{src: srcs[n] + r.srcBase, s: line, closed: r.closed}))
 		for k, chunk := range hardWrap(cells, r.width-1) {
 			src := srcs[n]
 			if k > 0 {
@@ -464,8 +508,9 @@ func (r *mdRenderer) blockQuote(i int) int {
 			// A lazy continuation — an unmarked line directly under a
 			// quoted one — belongs to the quote, per the spec and per
 			// how people actually wrap quoted paragraphs. A blank ends
-			// the quote.
-			if strings.TrimSpace(ln) == "" || len(inner) == 0 {
+			// the quote, and so does a line that opens a block of its
+			// own: it is no continuation of anything.
+			if strings.TrimSpace(ln) == "" || len(inner) == 0 || mdStartsBlock(ln) {
 				break
 			}
 			inner = append(inner, ln)
@@ -482,22 +527,16 @@ func (r *mdRenderer) blockQuote(i int) int {
 		}
 		return j
 	}
-	sub := &mdRenderer{
-		lines:   inner,
-		width:   r.width - len(bar),
-		pal:     r.pal,
-		th:      r.th,
-		srcBase: r.srcBase + i,
-		depth:   r.depth + 1,
-		refs:    r.refs,
-		collect: r.collect,
-		toggled: r.toggled,
-		texts:   r.texts,
-	}
-	if sub.width < 8 {
-		sub.width = 8
-	}
+	sub := r.sub(inner, i, r.width-len(bar))
+	sub.depth++
 	sub.run()
+	r.emitSub(sub, bar)
+	return j
+}
+
+// emitSub takes over the rows of a sub-renderer, putting bar in front of
+// each one.
+func (r *mdRenderer) emitSub(sub *mdRenderer, bar []mdCell) {
 	for _, row := range sub.out {
 		cells := append([]mdCell{}, bar...)
 		for k, ru := range row.Runes {
@@ -506,9 +545,11 @@ func (r *mdRenderer) blockQuote(i int) int {
 				st = row.Styles[k]
 			}
 			link, _ := row.LinkAt(k)
-			cells = append(cells, mdCell{
-				r: ru, st: st, link: link.Dest, text: link.text, cont: link.Cont && k == link.Start,
-			})
+			c := mdCell{r: ru, st: st, link: link.Dest, cont: link.Cont && k == link.Start}
+			if k < len(row.at) {
+				c.at = row.at[k]
+			}
+			cells = append(cells, c)
 		}
 		// The sub-renderer already offset Src into buffer numbering, so
 		// this row is emitted with srcBase temporarily neutralised.
@@ -522,7 +563,6 @@ func (r *mdRenderer) blockQuote(i int) int {
 		out.Names = append(out.Names, row.Names...)
 	}
 	r.pending = append(r.pending, sub.pending...)
-	return j
 }
 
 // listItem renders one item and every line that continues it. Nesting
@@ -547,7 +587,7 @@ func (r *mdRenderer) listItem(i int) int {
 		if _, _, _, ok := mdListItem(ln); ok {
 			break
 		}
-		if mdIndentOf(ln) <= indent {
+		if mdIndentOf(ln) <= indent || r.closesFold(ln) {
 			break
 		}
 		text = append(text, strings.TrimSpace(ln))
@@ -719,7 +759,7 @@ func (r *mdRenderer) table(i, cols int, aligns []int) int {
 		wrapped[n] = make([][][]mdCell, cols)
 		heights[n] = 1
 		for c := 0; c < cols && c < len(rw.cells); c++ {
-			lines := wrapCells(r.textCells(r.inline(rw.cells[c], st)), widths[c])
+			lines := wrapCells(r.textCells(rw.src, r.inline(rw.cells[c], st)), widths[c])
 			wrapped[n][c] = lines
 			heights[n] = max(heights[n], len(lines))
 		}
@@ -902,7 +942,10 @@ func padCells(cells []mdCell, width int, st tcell.Style) []mdCell {
 // cell it emits is drawn literally — so an unexpanded tab would paint
 // as one blank cell and collapse a Go file's indentation to nothing.
 // Same TabStop, so a fence and the file it was copied from line up.
-func codeCells(line string, styles []tcell.Style, base tcell.Style) []mdCell {
+//
+// text is the line's number among the page's texts. The cells a tab becomes
+// all stand for that one rune of it.
+func codeCells(line string, styles []tcell.Style, base tcell.Style, text int) []mdCell {
 	rs := []rune(line)
 	out := make([]mdCell, 0, len(rs))
 	for i, r := range rs {
@@ -910,11 +953,13 @@ func codeCells(line string, styles []tcell.Style, base tcell.Style) []mdCell {
 		if i < len(styles) {
 			st = styles[i]
 		}
+		n := 1
 		if r == '\t' {
-			out = append(out, repeatCells(' ', RuneVisualWidth(r, len(out)), st)...)
-			continue
+			r, n = ' ', RuneVisualWidth(r, len(out))
 		}
-		out = append(out, mdCell{r: r, st: st})
+		for ; n > 0; n-- {
+			out = append(out, mdCell{r: r, st: st, at: mdAt{int32(text), int32(i)}})
+		}
 	}
 	return out
 }
@@ -985,7 +1030,7 @@ func wrapCells(cells []mdCell, width int) [][]mdCell {
 			// A space at a wrap boundary is dropped rather than carried
 			// to the next row, where it would look like a stray indent.
 			if len(line) > 0 && len(line) < width {
-				line = append(line, mdCell{r: ' ', st: c.st, link: c.link})
+				line = append(line, mdCell{r: ' ', st: c.st, link: c.link, at: c.at})
 			}
 			continue
 		}

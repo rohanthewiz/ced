@@ -467,13 +467,28 @@ func (a *App) overflowMarkers() []overflowMarker {
 		if ew > 0 && eh > 0 {
 			if t.IsMarkdownView() {
 				// A preview's viewport is measured in DISPLAY ROWS, and
-				// none of the sources editorOffscreen reads have
-				// anything to say about it: a diagnostic's line number
-				// does not name a row, and there is no caret. So the
-				// count is the whole answer, and the unit says what is
-				// being counted (the Find-all list's rule).
-				total := len(a.markdownRows(t))
-				pane(ex+ew-1, ey, eh, t.MDScroll, total, "row")
+				// the sources editorOffscreen reads have nothing to say
+				// about it: a diagnostic's line number does not name a
+				// row, and there is no caret. So the count is the answer,
+				// the unit says what is being counted (the Find-all
+				// list's rule), and the page's own find hits are the one
+				// thing that can colour it.
+				rows := a.markdownRows(t)
+				above := offscreen{lines: t.MDScroll}
+				below := offscreen{lines: len(rows) - (t.MDScroll + eh)}
+				if t.FindQuery != "" {
+					for _, row := range t.MDHitRows(rows) {
+						switch {
+						case row < 0: // in a closed block, neither way
+						case row < t.MDScroll:
+							above.hits++
+						case row >= t.MDScroll+eh:
+							below.hits++
+						}
+					}
+				}
+				add(ex+ew-1, ey, false, "row", eh, above)
+				add(ex+ew-1, ey+eh-1, true, "row", eh, below)
 			} else {
 				// LastVisibleLine rather than ScrollY+eh-1: under soft
 				// wrap the lines above the bottom row take several rows

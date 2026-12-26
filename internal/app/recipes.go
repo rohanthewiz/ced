@@ -161,10 +161,21 @@ func (a *App) handleRecipeScan(e *recipeScanEvent) {
 // recipeArrow separates a row's old text from its new.
 const recipeArrow = " → "
 
-// recipeLeadMax is how much of the line before the change a row keeps.
-// Unlike a search row, which is found by its hit, this row IS the review:
-// a change at column 200 must not be drawn past the list's right edge.
-const recipeLeadMax = 40
+// rowLeadMax is how much of the text before a change a row keeps. Unlike a
+// search row, which is found by its hit, this row IS the review: a change
+// at column 200 must not be drawn past the list's right edge. Find in book
+// (booksearch.go) needs it too, its rows being whole paragraphs.
+const rowLeadMax = 40
+
+// rowLead compacts what a row shows before its hit by the lists' own rules,
+// leading indentation off and tabs as one space, then cuts it to rowLeadMax.
+func rowLead(s string) string {
+	s = strings.ReplaceAll(strings.TrimLeft(s, " \t"), "\t", " ")
+	if r := []rune(s); len(r) > rowLeadMax {
+		s = "…" + string(r[len(r)-(rowLeadMax-1):])
+	}
+	return s
+}
 
 // recipeRows builds one row per changed line. The row's col / width are
 // the changed span in the BUFFER, so opening it lands on the change and
@@ -175,12 +186,7 @@ func (a *App) recipeRows(changes []search.Change) []findAllRow {
 	for _, ch := range changes {
 		col, width, becomes := changedSpan(ch.Before, ch.After)
 		before := []rune(ch.Before)
-		// Compacted piece by piece, by the lists' own rules: leading
-		// indentation off, interior tabs as one space.
-		lead := strings.ReplaceAll(strings.TrimLeft(string(before[:col]), " \t"), "\t", " ")
-		if r := []rune(lead); len(r) > recipeLeadMax {
-			lead = "…" + string(r[len(r)-(recipeLeadMax-1):])
-		}
+		lead := rowLead(string(before[:col]))
 		edit := recipeText(string(before[col:col+width])) + recipeArrow + recipeText(becomes)
 		tail := strings.ReplaceAll(string(before[col+width:]), "\t", " ")
 		rows = append(rows, findAllRow{

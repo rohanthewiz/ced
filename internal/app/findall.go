@@ -135,6 +135,11 @@ type findAllRow struct {
 	path  string
 	label string
 
+	// nth is which of its source line's hits a Find in book row is, counted
+	// from 0: its col is a column of the page's text, not of the line
+	// (booksearch.go).
+	nth int
+
 	// before and becomes are a RECIPE row's edit (recipes.go): the whole
 	// line as scanned, which must still be there for the row to apply, and
 	// the text that replaces [col, col+width) of it. Unset on every other
@@ -218,6 +223,7 @@ type findAllModal struct {
 	originAnchor  editor.Position
 	originScrollY int
 	originScrollX int
+	originPage    editor.MDPlace // the preview's half; zero off one
 
 	// Find state the tab carried before the popup borrowed it to paint
 	// every occurrence. Restored on both exits, so the highlight set
@@ -300,7 +306,17 @@ type findAllModal struct {
 	// and ⟳ runs the recipe again. Rows, filter, pin, dock, dismissal and
 	// the Esc contract are the project list's own.
 	recipe *recipeRun
+	// book marks the list Find in book opens (booksearch.go). Its rows are
+	// places on PAGES: opening one turns to the page instead of opening a
+	// file, and there is no replacing, the text not being the source's.
+	book bool
+	// originLoc is the origin as a navigation entry, for the list whose
+	// origin tab may not be there to go back to. Unset on the others.
+	originLoc navLoc
 }
+
+// filterOnly reports whether the list has a filter box and no replace box.
+func (m *findAllModal) filterOnly() bool { return m.recipe != nil || m.book }
 
 // -----------------------------------------------------------------------------
 // Entry points
@@ -379,6 +395,7 @@ func (a *App) openFindAllFromBar() {
 	if m, ok := a.modal.(*findAllModal); ok && from.tab != nil && from.tab == m.originTab {
 		m.origin, m.originAnchor = from.cursor, from.anchor
 		m.originScrollY, m.originScrollX = from.scrollY, from.scrollX
+		m.originPage = from.page
 	}
 }
 
@@ -410,7 +427,18 @@ func (a *App) openFindAllFromBar() {
 //
 // With regex on, the selection comes back QUOTED (findLiteral): it is
 // still "exactly that text", spelled as a pattern.
+//
+// On a markdown preview the selection is the one dragged over the page. The
+// source's own is out of sight there, so searching for it would answer a
+// question the user can't see being asked.
 func (a *App) findAllSelectionQuery() string {
+	if a.markdownTab() != nil {
+		sel := strings.TrimSpace(a.mdSelText())
+		if strings.ContainsRune(sel, '\n') {
+			return ""
+		}
+		return a.findLiteral(sel)
+	}
 	tab := a.activeTabPtr()
 	if tab == nil || tab.Buffer == nil || !tab.HasSelection() {
 		return ""
@@ -448,8 +476,8 @@ func (a *App) findAllPromptSeed() string {
 // doesn't.
 func (a *App) caretWordSeed() string {
 	tab := a.activeTabPtr()
-	if tab == nil || tab.Buffer == nil {
-		return ""
+	if tab == nil || tab.Buffer == nil || tab.IsMarkdownView() {
+		return "" // a preview shows no caret to guess from
 	}
 	if tab.Cursor.Line < 0 || tab.Cursor.Line >= len(tab.Buffer.Lines) {
 		return ""
@@ -527,7 +555,7 @@ func (a *App) showFindAll(query string) {
 	// first" rule the find bar uses, so opening the list from where you
 	// are doesn't jump you to the top of the file. Fresh list: view
 	// position and match index still coincide.
-	if idx := editor.FirstMatchAtOrAfter(matches, tab.Cursor); idx > 0 {
+	if idx := editor.FirstMatchAtOrAfter(matches, a.findStartPos(tab)); idx > 0 {
 		m.selected = idx
 	}
 	// A fresh list replaces any pinned survivor from an earlier search —
@@ -535,6 +563,22 @@ func (a *App) showFindAll(query string) {
 	a.dropFindAllPin()
 	a.openModal(m)
 	m.preview(a)
+}
+
+// findStartPos is where in the source a list of tab's matches starts from:
+// the caret. A preview shows no caret, so there it is the line at the top
+// of the pane, unless the caret's line is in view, which is where the find
+// bar leaves it.
+func (a *App) findStartPos(tab *editor.Tab) editor.Position {
+	if !tab.IsMarkdownView() {
+		return tab.Cursor
+	}
+	rows := a.markdownRows(tab)
+	_, _, _, eh := a.editorRect()
+	if row := editor.MDRowForLine(rows, tab.Cursor.Line); row >= tab.MDScroll && row < tab.MDScroll+eh {
+		return tab.Cursor
+	}
+	return editor.Position{Line: max(tab.MDTopLine(rows), 0)}
 }
 
 // hasFindAll reports whether the active tab can be searched — the ≡ row's
@@ -802,6 +846,7 @@ func (m *findAllModal) replaced(a *App) {
 func (m *findAllModal) abort(a *App) {
 	if tab := m.tab(a); tab != nil && m.previewed {
 		tab.RestoreView(m.origin, m.originAnchor, m.originScrollY, m.originScrollX)
+		tab.MDReturnTo(m.originPage)
 	}
 	m.restoreFind(a)
 	a.closeModal()
@@ -822,6 +867,7 @@ func (m *findAllModal) captureOrigin(a *App) {
 	m.originAnchor = tab.Anchor
 	m.originScrollY = tab.ScrollY
 	m.originScrollX = tab.ScrollX
+	m.originPage = tab.MDPlace()
 }
 
 // escape is the list's Esc, and it depends on whether a row was PICKED
@@ -913,6 +959,10 @@ func (m *findAllModal) revertLocation(a *App) {
 		return // opened with no tab: there is no location to go back to
 	}
 	idx := a.tabIndexOf(tab)
+	if idx < 0 && m.originLoc.path != "" {
+		a.gotoNavLoc(m.originLoc) // flashes if the file is gone too
+		return
+	}
 	if idx < 0 {
 		a.flash("Revert location: the tab the list was opened from is closed")
 		return
@@ -921,6 +971,7 @@ func (m *findAllModal) revertLocation(a *App) {
 	// auto-save of the departing tab); it is a no-op on the active tab.
 	a.switchToTab(idx)
 	tab.RestoreView(m.origin, m.originAnchor, m.originScrollY, m.originScrollX)
+	tab.MDReturnTo(m.originPage)
 }
 
 // menuFindAllRevert is the ≡ Find row "Find all: revert location" — the
@@ -1450,6 +1501,11 @@ func (m *findAllModal) fieldsLayout(a *App) findAllFields {
 	if inner < 16 {
 		return f
 	}
+	if m.book {
+		// Neither a replace box nor a button: the filter has the row.
+		f.filter = btnRect{x: mx + 4, y: f.y, w: inner - 2}
+		return f
+	}
 	btnLabel := m.replaceBtnLabel()
 	btnW := runeLen(btnLabel)
 	if m.recipe != nil {
@@ -1724,9 +1780,9 @@ func (m *findAllModal) handleFieldKey(a *App, ev *tcell.EventKey) {
 		m.focus = findAllFocusList
 		return
 	case tcell.KeyTab:
-		// Tab hops between the two boxes — they're one row of form. A
-		// recipe's list has only the filter, so Tab leaves it.
-		if m.recipe != nil {
+		// Tab hops between the two boxes — they're one row of form. Where
+		// there is only the filter, Tab leaves it.
+		if m.filterOnly() {
 			m.focus = findAllFocusList
 		} else if m.focus == findAllFocusFilter {
 			m.focus = findAllFocusReplace
@@ -2278,6 +2334,9 @@ func (m *findAllModal) drawRow(a *App, mx, ry, mw, digits int, r findAllRow, sel
 	// common width from the front, and right-aligning them would put the
 	// ellipses in a ragged column.
 	num := rowLabelText(r.label, digits)
+	if m.book {
+		num = elide(r.label, digits) // a title is told by its start, a path by its end
+	}
 	numStart := mx + 2
 	if !m.project {
 		numStart += digits - runeLen(num)
@@ -2388,6 +2447,10 @@ func (m *findAllModal) rerun(a *App) {
 	if m.recipe != nil {
 		// Through the command's own door, so the kill switch is asked again.
 		a.runPluginCommand(m.recipe.plugin, m.recipe.cmd)
+		return
+	}
+	if m.book {
+		a.startBookSearch(m.query, m.opts)
 		return
 	}
 	if m.project {

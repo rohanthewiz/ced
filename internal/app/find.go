@@ -112,7 +112,11 @@ func (a *App) openFind() {
 		// collapse to the selection's START first: the highlighted text
 		// becomes the current match and Enter moves on to the next one,
 		// instead of the bar opening by jumping the view somewhere else.
-		tab.MoveCursorTo(selStart, false)
+		if tab.IsMarkdownView() {
+			a.mdFindFromSelection(tab)
+		} else {
+			tab.MoveCursorTo(selStart, false)
+		}
 		a.findApplyQuery()
 	}
 }
@@ -134,7 +138,23 @@ func (a *App) openReplace() {
 	if !a.findOpen {
 		return // openFind refused (no editable tab)
 	}
+	if a.replaceRefusedOnPreview() {
+		return
+	}
 	a.findReplaceOpen = true
+}
+
+// replaceRefusedOnPreview says why there is no replacing on a markdown
+// preview, and reports whether the active tab is one. What the bar counts
+// and lights there are the words on the page; what a replace would edit is
+// the source, which can hold more of them (in a link's address, in a
+// comment) and none of which the user can see.
+func (a *App) replaceRefusedOnPreview() bool {
+	if a.markdownTab() == nil {
+		return false
+	}
+	a.flash("Replace works on the source — alt+enter stays here, then esc v")
+	return true
 }
 
 // closeFind hides the bar AND clears the active tab's find state so the
@@ -205,6 +225,7 @@ type viewMark struct {
 	tab              *editor.Tab
 	cursor, anchor   editor.Position
 	scrollY, scrollX int
+	page             editor.MDPlace // the preview's half; zero off one
 }
 
 // markView captures tab's caret and view; nil gives the zero mark.
@@ -218,22 +239,28 @@ func markView(tab *editor.Tab) viewMark {
 		anchor:  tab.Anchor,
 		scrollY: tab.ScrollY,
 		scrollX: tab.ScrollX,
+		page:    tab.MDPlace(),
 	}
 }
 
 // restore puts the marked view back, but only on the tab it was taken
 // from, only while that tab is still the ACTIVE one, and only when the
-// caret has actually moved off the mark (see escapeFind for why each).
+// caret has actually moved off the mark, or a search has moved the preview
+// (see escapeFind for why each).
 // RestoreView rather than MoveCursorTo, so the restored scroll isn't
 // second-guessed by the next Render (findAllModal.abort's reasoning).
 func (v viewMark) restore(a *App) {
 	if v.tab == nil || a.activeTabPtr() != v.tab || v.tab.Buffer == nil {
 		return
 	}
-	if v.tab.Cursor == v.cursor && v.tab.Anchor == v.anchor {
+	jumped := v.tab.MDJumpedFrom(v.page)
+	if v.tab.Cursor == v.cursor && v.tab.Anchor == v.anchor && !jumped {
 		return
 	}
 	v.tab.RestoreView(v.cursor, v.anchor, v.scrollY, v.scrollX)
+	if jumped {
+		v.tab.MDReturnTo(v.page)
+	}
 }
 
 // rememberFindBar records the bar's query in the find history as the bar
@@ -459,7 +486,7 @@ func (a *App) findPrev() {
 // nothing — the user pressed a button and is owed an answer.
 func (a *App) replaceCurrent() {
 	tab := a.activeTabPtr()
-	if tab == nil {
+	if tab == nil || a.replaceRefusedOnPreview() {
 		return
 	}
 	if !tab.ReplaceCurrent(a.replField.String()) {
@@ -484,7 +511,7 @@ func (a *App) rememberReplace() {
 // entirely off-screen.
 func (a *App) replaceAll() {
 	tab := a.activeTabPtr()
-	if tab == nil {
+	if tab == nil || a.replaceRefusedOnPreview() {
 		return
 	}
 	n := tab.ReplaceAll(a.replField.String())
@@ -873,6 +900,9 @@ func (a *App) findBarAltChords() []altChord {
 // visible yet reads as a broken bar.
 func (a *App) findSwitchField() {
 	if !a.findReplaceOpen {
+		if a.replaceRefusedOnPreview() {
+			return
+		}
 		a.findReplaceOpen = true
 		a.findFocus = findFocusReplace
 		return
@@ -1097,10 +1127,11 @@ func (a *App) findCounterText() string {
 	if err := editor.FindQueryError(a.findField.String(), a.findOptions()); err != nil {
 		return "regex: " + err.Error()
 	}
-	if len(tab.FindMatches) == 0 {
+	cur, total := tab.FindCount()
+	if total == 0 {
 		return "no results"
 	}
-	return fmt.Sprintf("%d of %d", tab.FindIndex+1, len(tab.FindMatches))
+	return fmt.Sprintf("%d of %d", cur, total)
 }
 
 // findHasNoMatches reports whether the user has typed a query that
@@ -1110,5 +1141,9 @@ func (a *App) findHasNoMatches() bool {
 		return false
 	}
 	tab := a.activeTabPtr()
-	return tab != nil && len(tab.FindMatches) == 0
+	if tab == nil {
+		return false
+	}
+	_, total := tab.FindCount()
+	return total == 0
 }

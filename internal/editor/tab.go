@@ -276,6 +276,20 @@ type Tab struct {
 	mdFolds      map[int]bool
 	mdFoldsRev   int
 
+	// Find on the preview (markdownfind.go). mdText is the page's texts at
+	// revision mdTextRev, mdTextGen counts their re-readings, and mdFind is
+	// the search over them. mdReveal is what the next draw should scroll to, with
+	// mdRevealAbove rows at the pane's end covered by a box. mdJumps counts
+	// the times something asked for that, so "has a search moved the page"
+	// has an answer.
+	mdText        *mdTexts
+	mdTextRev     int
+	mdTextGen     int
+	mdFind        mdFind
+	mdReveal      mdReveal
+	mdRevealAbove int
+	mdJumps       int
+
 	// Find state — populated when the user opens the find bar and
 	// types a query. The UI layer (App) owns the bar geometry and
 	// keystroke routing; the tab owns the query, the resolved match
@@ -1140,6 +1154,7 @@ func (t *Tab) RestoreView(cursor, anchor Position, scrollY, scrollX int) {
 	t.ScrollY, t.ScrollX = scrollY, scrollX
 	t.cursorMoved = false
 	t.jumpReveal = false
+	t.mdReveal = mdRevealNone
 }
 
 // CursorLineVisible reports whether the cursor's line falls inside a

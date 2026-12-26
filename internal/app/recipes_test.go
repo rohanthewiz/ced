@@ -327,7 +327,7 @@ func TestRecipeRows_KeepTheChangeOnScreen(t *testing.T) {
 		{Path: filepath.Join(root, "a"), Before: "x = 1;", After: "x = 1"},
 		{Path: filepath.Join(root, "a"), Before: "\ta;b", After: "\ta\nb"},
 	})
-	if r := rows[0]; r.hit != recipeLeadMax || !strings.HasPrefix(r.text, "…") || !strings.HasSuffix(r.text, "old → new") {
+	if r := rows[0]; r.hit != rowLeadMax || !strings.HasPrefix(r.text, "…") || !strings.HasSuffix(r.text, "old → new") {
 		t.Errorf("long lead: hit %d, text %q", r.hit, r.text)
 	}
 	if got := rows[1].text; got != "x = 1; → (nothing)" {

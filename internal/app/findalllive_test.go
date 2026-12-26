@@ -364,3 +364,30 @@ func TestFindAllLive_ReplacedRestoresViewAndFindState(t *testing.T) {
 		t.Errorf("find state: %q ×%d, want int ×%d", tab.FindQuery, len(tab.FindMatches), prior)
 	}
 }
+
+// TestFindAllLive_OnAPreview pins the live prompt over a preview: the page
+// scrolls to the hit, above the box, starting from what is on screen, and
+// Esc puts the page back.
+func TestFindAllLive_OnAPreview(t *testing.T) {
+	a, tab := previewFindApp(t)
+	tab.MDScroll = 90 // past the first hit
+	a.draw()
+	a.openFindAll()
+	m, ok := a.modal.(*promptModal)
+	if !ok {
+		t.Fatalf("modal = %T", a.modal)
+	}
+	retype(a, m, "needle")
+	a.draw()
+	_, ey, _, _ := a.editorRect()
+	_, py, _, _ := m.rect(a)
+	hits := tab.MDHitRows(a.markdownRows(tab))
+	if row := ey + hits[1] - tab.MDScroll; row < ey || row >= py {
+		t.Errorf("the second hit is on row %d; the pane starts at %d, the box at %d", row, ey, py)
+	}
+	m.handleKey(a, keyEv(tcell.KeyEsc, 0))
+	a.draw()
+	if tab.MDScroll != 90 {
+		t.Errorf("Esc left the page at row %d, want 90", tab.MDScroll)
+	}
+}

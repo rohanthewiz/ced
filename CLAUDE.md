@@ -57,7 +57,7 @@ internal/editor/
   diskstamp.go                Disk version: (mtime,size,inode) stamp + content sum
   encoding.go                 Non-UTF-8 files held as Windows-1252; control-rune stand-ins
   highlight.go syntax.go      Chroma → CLASS grid (1 byte/rune) + palette; re-lex settle policy + grid patch
-  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, comments
+  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, comments, find
   softwrap.go                 Soft-wrap layout, row-unit scroll/hit-test/Up-Down
   find.go replace.go          The one match scanner; replace current/all
   multiedit.go multicaret.go  Multi-range edit (one undo step); secondary carets
@@ -119,6 +119,7 @@ internal/app/
   find.go findall.go findalllive.go projectsearch.go goto.go bracket.go
   markdown.go softwrap.go wordhl.go multicaret.go
   book.go bookpanel.go        Book mode: page turning, footer, place; the Contents tool window
+  booksearch.go               ≡ View ▸ Book "Find in book…": every page's text as drawn, listed by chapter
   mdselect.go                 Markdown preview drag-select: display-row space, copy on release
   mdlinks.go                  Markdown preview links: click, or Tab + Enter, follows (file / anchor / folder / browser)
   lsp*.go hovermodal.go diagtip.go diagnote.go diagmerge.go
@@ -187,7 +188,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   `_test.go`, on SYNTHETIC input (`benchGoSource`, `benchApp`) — never a
   repo file. Parsers of what ced didn't write get a `Fuzz*` (LSP frames,
   ndjson, compiler output, conflict markers, SQL lexer, JSON check, the
-  read→EncodedBytes round trip); a fuzz find is fixed with a unit test
+  read→EncodedBytes round trip, the markdown renderer and its text
+  stamps); a fuzz find is fixed with a unit test
   and its `testdata/fuzz` entry committed. A perf fix adds a loose
   budget test beside its benchmark. `newTestApp` takes `testing.TB`.
 - `make test` (race detector) / `make coverage`. CI does NOT actually run
@@ -704,7 +706,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   `fitColumns` (longest words first, the rest where it saves most lines).
   Rules between body rows only when a blank first cell can't say "same row"
   (`mdTallRow`). Two columns can each hold half a link on one row, so runs
-  are joined by their text's number (`mdCell.text`), not by order.
+  are joined by their text's number (`mdCell.at.text`), not by order.
 - HTML comments draw nothing (editor/markdowncomment.go): a block that has
   its lines to itself is jumped over, one in a line is dropped by the inline
   scanner. Never closed → shown. `book.proseLines` keeps the same rules for
@@ -715,6 +717,19 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   a LINK to `MDFoldPrefix` + source line, so click / Tab / Enter / label
   come from the link code. STRICT like `mdLinkDef`: unclosed or odd shapes
   are drawn as written. Toggles are per EditRev on the tab.
+- Find (editor/markdownfind.go) searches the page's TEXTS, not the source
+  and not the rows: a text is one paragraph / item / cell / code line with
+  its markup gone (`mdText`), and every drawn cell is stamped with its text
+  and offset (`mdAt`), so a hit survives wrapping and any width. A new
+  block kind files its text through `textCells` / `codeCells`, or find
+  can't see it. Texts are numbered the SAME whether a block is open or
+  closed (`closed` lists the folds a text is inside; stepping to a hit
+  opens them). `FindNext/Prev`, `FocusCurrentMatch` and `MarkJump` branch
+  on the preview themselves: callers don't. Read the counter from
+  `Tab.FindCount`, never `FindMatches` (the source's). Going back =
+  `MDPlace` (scroll + folds). Lists start at `findStartPos`; seeds come
+  from the page's drag selection only. Replace is refused on a preview
+  (`replaceRefusedOnPreview`).
 - WHERE the text column is = `Tab.MDLayout(paneW)`, asked by every draw and
   hit-test; never write the margin as `+ 1`. `Tab.MDMeasure` (books only)
   caps and centres it.
@@ -749,6 +764,12 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   never from the hide hook (`claimDock` runs that for another tool). Rows
   derived (`bookRows`); the list follows the reader only when the place
   CHANGES, so the wheel is not undone.
+- "Find in book…" (booksearch.go) reads the pages' texts off the loop
+  (`editor.SearchMarkdown`; open tabs from their buffers) and opens the
+  project list with `findAllModal.book`. A hit is (page, source line, nth
+  hit of that line), never a row. Shares `projectSearchSeq`. A pick goes
+  through `bookOpenPage`; ↺ uses `originLoc`, the origin's tab being closed
+  by then.
 - Place (page + SOURCE line) per book: `books` table in history.bytdb,
   recency-stamped inside the write. That a book was open:
   `session.Entry.Book`, restored BEFORE the layout, its page after the tabs.
@@ -893,7 +914,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - Non-search producers (references, locations, workspace-edit receipt)
   may change ONLY `findAllModal.heading`. The one exception is a plugin
   RECIPE (`findAllModal.recipe`): no replace box, the button / `y` APPLY,
-  ⟳ re-runs the recipe; everything else stays the project list's.
+  ⟳ re-runs the recipe; everything else stays the project list's. Find in
+  book (`findAllModal.book`) is the other list with no replace
+  (`filterOnly`): its text isn't the source's.
 - "Replace in N" and a recipe's Apply share `buildRowPlan` (per-row
   liveness + new text) and `confirmPlan` (what the edit reaches) — never
   word that question twice.
@@ -1925,9 +1948,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   terminal rows spends the above-the-fold budget.
 - **Adding a menu row means updating the pins** — a README menu-reference
   row first, then the layout counts:
-  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 208 group
-  actions + 17 headers (227), 36 splits, height 269, dividers
-  `[2, 5, 266]`; also the Git fold height (37 rows + 8 splits = 45) in
+  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 209 group
+  actions + 17 headers (228), 36 splits, height 270, dividers
+  `[2, 5, 267]`; also the Git fold height (37 rows + 8 splits = 45) in
   `TestMenuLayout_CollapseHidesSectionRows`,
   `TestMenuLayout_WithCustomActions`, the two tall-window heights in
   `TestMenuModalRect_*`, and `TestMenuLayout_TerminalRowsAboveTheFold`.

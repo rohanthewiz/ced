@@ -84,6 +84,11 @@ type findAllLive struct {
 	originAnchor  editor.Position
 	originScrollY int
 	originScrollX int
+	originPage    editor.MDPlace // the preview's half; zero off one
+
+	// start is where the search starts from: the origin, or on a preview
+	// what the reader has in front of them (findStartPos).
+	start editor.Position
 
 	priorQuery   string
 	priorMatches []editor.Match
@@ -110,7 +115,9 @@ func newFindAllLive(a *App) *findAllLive {
 	}
 	l.tab = tab
 	l.origin, l.originAnchor = tab.Cursor, tab.Anchor
+	l.start = a.findStartPos(tab)
 	l.originScrollY, l.originScrollX = tab.ScrollY, tab.ScrollX
+	l.originPage = tab.MDPlace()
 	l.priorQuery, l.priorMatches = tab.FindQuery, tab.FindMatches
 	l.priorIndex, l.priorOpts = tab.FindIndex, tab.FindOpts
 	return l
@@ -152,7 +159,7 @@ func (l *findAllLive) update(a *App, value string) {
 	}
 	// The list's starting row (showFindAll): the first hit at or after
 	// where the user WAS. FirstMatchAtOrAfter wraps to 0 past the last.
-	idx := max(editor.FirstMatchAtOrAfter(matches, l.origin), 0)
+	idx := max(editor.FirstMatchAtOrAfter(matches, l.start), 0)
 	// Installed the way showFindAll installs them — options first, so the
 	// tint and idx index the same match list.
 	tab.SetFindOptions(opts)
@@ -179,6 +186,17 @@ func (l *findAllLive) preview(a *App, tab *editor.Tab, hit editor.Match) {
 	tab.MoveCursorTo(editor.MatchPosition(hit), false)
 	tab.MarkJump()
 	_, _, ew, eh := a.editorRect()
+	if tab.IsMarkdownView() {
+		// The draw scrolls a preview (editor/markdownfind.go), so it is told
+		// about the box instead of being asked where the hit ended up.
+		if pm, ok := a.modal.(*promptModal); ok {
+			_, ey, _, _ := a.editorRect()
+			_, py, _, _ := pm.rect(a)
+			tab.MDRevealAbove(ey + eh - py)
+		}
+		l.moved = true
+		return
+	}
 	if !tab.CursorLineVisible(eh) || l.hiddenByPrompt(a, tab, ew, eh) {
 		tab.CenterOnCursor(ew, eh)
 	}
@@ -214,6 +232,7 @@ func (l *findAllLive) restoreView(tab *editor.Tab) {
 		return
 	}
 	tab.RestoreView(l.origin, l.originAnchor, l.originScrollY, l.originScrollX)
+	tab.MDReturnTo(l.originPage)
 	l.moved = false
 }
 
@@ -279,6 +298,10 @@ func (l *findAllLive) inherit(from viewMark) {
 	}
 	l.origin, l.originAnchor = from.cursor, from.anchor
 	l.originScrollY, l.originScrollX = from.scrollY, from.scrollX
+	l.originPage = from.page
+	if !l.tab.IsMarkdownView() {
+		l.start = l.origin
+	}
 	l.moved = true
 }
 

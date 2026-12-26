@@ -79,6 +79,8 @@ const mdMinContent = 20
 // fragments HTML anchors (<a name="x">) put here. All three are explained
 // in markdownlinks.go. Level is the heading's (1–6) on the row Anchor is
 // on, 0 elsewhere, which is what an outline of the page is read from.
+//
+// at says, cell for cell, what the runes were drawn from (markdownfind.go).
 type MDRow struct {
 	Runes  []rune
 	Styles []tcell.Style
@@ -87,6 +89,7 @@ type MDRow struct {
 	Anchor string
 	Level  int
 	Names  []string
+	at     []mdAt
 }
 
 // mdSpan is a run of text sharing one style, the inline parser's output.
@@ -102,14 +105,15 @@ type mdSpan struct {
 // mdCell is one rune with its style. Word wrapping happens at this
 // granularity because a single word can carry several styles ("**bo**ld")
 // and breaking a line must not lose them. The link rides along for the
-// same reason (markdownlinks.go), and so do text, the number of the logical
-// text the rune belongs to (0 for furniture: a bullet, a border), and cont,
-// set on the first cell of a line that starts in the middle of a link.
+// same reason (markdownlinks.go), and so do at, the place in the page's
+// texts the rune is from (markdownfind.go; zero for furniture: a bullet, a
+// border), and cont, set on the first cell of a line that starts in the
+// middle of a link.
 type mdCell struct {
 	r    rune
 	st   tcell.Style
 	link string
-	text int
+	at   mdAt
 	cont bool
 }
 
@@ -305,6 +309,7 @@ func (t *Tab) SetMarkdownView(on bool) {
 		return
 	}
 	t.mdView = on
+	t.mdReveal = mdRevealNone
 	t.MDUnpickLink()
 	if !on {
 		t.InvalidateMarkdown()
@@ -323,6 +328,7 @@ func (t *Tab) InvalidateMarkdown() {
 		return
 	}
 	t.mdRows = nil
+	t.mdText = nil
 	t.mdValid = false
 }
 
@@ -345,7 +351,9 @@ func (t *Tab) MarkdownRows(th theme.Theme, width int) []MDRow {
 	if t.mdValid && t.mdWidth == width && t.mdRev == t.EditRev {
 		return t.mdRows
 	}
-	t.mdRows = renderMarkdownFolds(t.Buffer.Lines, width, th, t.mdFoldState())
+	r := newMDRenderer(t.Buffer.Lines, width, th, t.mdFoldState())
+	t.mdRows = r.render()
+	t.setMDTexts(r.texts)
 	t.mdWidth = width
 	t.mdRev = t.EditRev
 	t.mdValid = true
@@ -482,6 +490,9 @@ func (t *Tab) renderMarkdown(scr tcell.Screen, th theme.Theme, x, y, w, h int, r
 		t.MDScroll = MDRowForLine(rows, t.mdPendingTop-1)
 		t.mdPendingTop = 0
 	}
+	if t.mdReveal != mdRevealNone {
+		t.mdSettleReveal(rows, h) // a find hit, or a jump (markdownfind.go)
+	}
 	if max := t.MDMaxScroll(len(rows), h); t.MDScroll > max {
 		t.MDScroll = max
 	}
@@ -493,6 +504,12 @@ func (t *Tab) renderMarkdown(scr tcell.Screen, th theme.Theme, x, y, w, h int, r
 	// reading contrast against the page, so the swap does too, on every
 	// theme, and nothing else in a preview is a solid block of ink.
 	picked, _ := t.MDPickedLink(h) // the zero stop covers no cell
+
+	// The find query's hits wear the source view's two colours.
+	var find *mdFind
+	if t.FindQuery != "" {
+		find = t.mdFinder()
+	}
 
 	left, _ := t.MDLayout(w)
 	// At least a one-cell left margin, so text never starts hard against the
@@ -515,6 +532,14 @@ func (t *Tab) renderMarkdown(scr tcell.Screen, th theme.Theme, x, y, w, h int, r
 			}
 			if picked.covers(idx, j) {
 				st = st.Reverse(true)
+			}
+			if find != nil && j < len(row.at) {
+				switch k := find.at(row.at[j]); {
+				case k >= 0 && k == find.cur:
+					st = st.Reverse(false).Background(th.FindCurrent).Foreground(th.BG)
+				case k >= 0:
+					st = st.Reverse(false).Background(th.FindMatch)
+				}
 			}
 			scr.SetContent(cx, y+i, r, nil, st)
 		}

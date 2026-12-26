@@ -488,6 +488,10 @@ func (m *findAllModal) jumpToSelected(a *App) {
 		return
 	}
 	r := *rp
+	if m.book {
+		a.bookLandOn(m, r)
+		return
+	}
 	a.openFile(r.path)
 	tab := a.activeTabPtr()
 	if tab == nil || tab.Path != r.path {
@@ -606,6 +610,9 @@ func (m *findAllModal) titleText() string {
 		// A folder-scoped search names its folder, so a list that
 		// covers one subtree never reads as the whole project's answer.
 		verb = "Find in " + m.scopeName
+	}
+	if m.book {
+		verb = "Find in book"
 	}
 	if m.heading != "" {
 		verb = m.heading

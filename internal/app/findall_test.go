@@ -2384,3 +2384,30 @@ func TestFindAll_MenuRevertRowExplainsWithNoList(t *testing.T) {
 		t.Error("≡ Find should carry the \"Find all: revert location\" row")
 	}
 }
+
+// TestFindAll_WalksAPreview pins the list over a preview: its rows are lines
+// of the source, and walking them moves the page. Esc before a pick and ↺
+// both bring it back.
+func TestFindAll_WalksAPreview(t *testing.T) {
+	a, tab := previewFindApp(t)
+	tab.MDScroll = 2
+	a.showFindAll("needle")
+	m, ok := a.modal.(*findAllModal)
+	if !ok || len(m.rows) != 2 {
+		t.Fatalf("modal %T; the source has two matches", a.modal)
+	}
+	a.draw()
+	if !screenHasText(t, a, "First needle here") {
+		t.Error("the list's first row is not shown on the page")
+	}
+	m.selectRow(a, 1)
+	a.draw()
+	if cur, _ := tab.FindCount(); cur != 2 || !screenHasText(t, a, "Second needle.") {
+		t.Errorf("the second row shows hit %d", cur)
+	}
+	m.revertLocation(a)
+	a.draw()
+	if tab.MDScroll != 2 {
+		t.Errorf("↺ left the page at row %d, want 2", tab.MDScroll)
+	}
+}

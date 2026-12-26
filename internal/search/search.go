@@ -174,6 +174,11 @@ func scanFiles[T any](rootDir string, paths []string, scan func(path string) []T
 	return out
 }
 
+// ReadFile loads a file the way a search does, under the default size
+// ceiling, or returns nil. For a search with a walk of its own (Find in
+// book), so that both skip the same files and decode the rest alike.
+func ReadFile(path string) *editor.Buffer { return readSearchable(path, DefaultMaxFileBytes) }
+
 // readSearchable loads one file for scanning, or nil when it can't or
 // shouldn't be read: gone, a directory, over maxBytes, or binary.
 func readSearchable(path string, maxBytes int64) *editor.Buffer {

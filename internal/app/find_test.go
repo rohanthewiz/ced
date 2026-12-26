@@ -1079,3 +1079,109 @@ func TestViewMark_RestoreOnlyWhenTheCaretMoved(t *testing.T) {
 	}
 	viewMark{}.restore(a) // the zero mark is a no-op, not a panic
 }
+
+// previewFindApp opens a long previewed document with three needles, one of
+// them split by markup and one in a link's address, and draws it.
+func previewFindApp(t *testing.T) (*App, *editor.Tab) {
+	t.Helper()
+	a := newTestApp(t, t.TempDir())
+	filler := strings.Repeat("Some text to read.\n\n", 40)
+	openMD(t, a, "doc.md", filler+"First need`le` here, not [there](needle.md).\n\n"+filler+"Second needle.\n\n"+filler)
+	a.toggleMarkdownView()
+	a.draw()
+	return a, a.activeTabPtr()
+}
+
+// findKey sends a key through the real dispatch and draws, as the loop does.
+func findKey(a *App, k tcell.Key, r rune, mod tcell.ModMask) {
+	a.handleKey(tcell.NewEventKey(k, r, mod))
+	a.draw()
+}
+
+// TestFind_OnAPreviewScrollsToTheHit is the report behind it: the bar counted
+// the source's matches on a preview and showed none of them. It must count
+// what is on the page, step through it on screen, and go back on Esc.
+func TestFind_OnAPreviewScrollsToTheHit(t *testing.T) {
+	a, tab := previewFindApp(t)
+	tab.MDScroll = 4
+	a.openFind()
+	typeFind(a, "needle")
+	a.draw()
+	if got := a.findCounterText(); got != "1 of 2" {
+		t.Errorf("counter = %q, want 1 of 2", got)
+	}
+	if !screenHasText(t, a, "First needle here") {
+		t.Error("the first hit is not on screen")
+	}
+	findKey(a, tcell.KeyEnter, 0, tcell.ModNone)
+	if got := a.findCounterText(); got != "2 of 2" || !screenHasText(t, a, "Second needle") {
+		t.Errorf("after Enter: %q, second hit on screen %v", got, screenHasText(t, a, "Second needle"))
+	}
+	findKey(a, tcell.KeyEsc, 0, tcell.ModNone)
+	if a.findOpen || tab.MDScroll != 4 {
+		t.Errorf("Esc left the page at row %d, want 4", tab.MDScroll)
+	}
+
+	// Alt+Enter stays, and the source then opens at the hit.
+	a.openFind()
+	typeFind(a, "second needle")
+	a.draw()
+	findKey(a, tcell.KeyEnter, 0, tcell.ModAlt)
+	if a.findOpen || !screenHasText(t, a, "Second needle") {
+		t.Error("Alt+Enter should close the bar and stay on the hit")
+	}
+	a.toggleMarkdownView()
+	a.draw()
+	if line := tab.Buffer.Lines[tab.Cursor.Line]; line != "Second needle." || !screenHasText(t, a, "Second needle.") {
+		t.Errorf("the source opened with the caret on %q", line)
+	}
+}
+
+// TestFind_OnAPreviewSeedsFromThePage pins the seed: what is selected on the
+// page, never the source's own selection, and the search starts on it.
+func TestFind_OnAPreviewSeedsFromThePage(t *testing.T) {
+	a, tab := previewFindApp(t)
+	recordCopies(t)
+	tab.Anchor, tab.Cursor = editor.Position{}, editor.Position{Col: 4} // out of sight
+	a.openFind()
+	if got := a.findField.String(); got != "" {
+		t.Errorf("seeded with %q, a selection the user can't see", got)
+	}
+	a.escapeFind()
+	tab.MDScroll = 0
+	a.draw()
+	ex, ey, ew, _ := a.editorRect()
+	left, _ := tab.MDLayout(ew)
+	mdDrag(a, ex+left+5, ey+4, ex+left+9, ey+4) // "text" in the third paragraph
+	a.openFind()
+	if got := a.findField.String(); got != "text" {
+		t.Fatalf("seeded with %q, want the text selected on the page", got)
+	}
+	if got := a.findCounterText(); got != "3 of 120" {
+		t.Errorf("counter = %q, want the search to start on the selection: 3 of 120", got)
+	}
+	if a.mdSelLive() {
+		t.Error("the selection still covers the find colours")
+	}
+}
+
+// TestReplace_RefusedOnAPreview pins that nothing is written to a source the
+// user isn't looking at, by any of the doors.
+func TestReplace_RefusedOnAPreview(t *testing.T) {
+	a, tab := previewFindApp(t)
+	rev := tab.EditRev
+	a.openReplace()
+	if !a.findOpen || a.findReplaceOpen || !strings.Contains(a.statusMsg, "source") {
+		t.Errorf("openReplace: bar %v, replace row %v, said %q", a.findOpen, a.findReplaceOpen, a.statusMsg)
+	}
+	typeFind(a, "needle")
+	findKey(a, tcell.KeyTab, 0, tcell.ModNone)
+	if a.findReplaceOpen {
+		t.Error("Tab opened the replace row")
+	}
+	a.replaceCurrent()
+	a.replaceAll()
+	if tab.EditRev != rev {
+		t.Error("a replace went through on a preview")
+	}
+}

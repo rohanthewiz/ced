@@ -614,11 +614,12 @@ func builtinMenuGroups() []menuGroup {
 		}},
 		// Book mode (book.go): a folder of markdown read as a book. Under
 		// View because it is a way of LOOKING at files; its own section
-		// because six rows would bury the rest of View. Every row stays
+		// because seven rows would bury the rest of View. Every row stays
 		// live and says how to start when no book is open.
 		{title: "Book", collapsible: true, parent: "View", items: []menuItemDef{
 			{label: "Read a folder as a book…", action: (*App).menuReadBook, enabled: alwaysTrue},
 			{label: "Go to chapter…", action: (*App).menuBookGoTo, enabled: alwaysTrue},
+			{label: "Find in book…", action: (*App).menuFindInBook, enabled: alwaysTrue},
 			{label: "Next chapter", shortcut: "→", action: (*App).menuBookNext, enabled: alwaysTrue},
 			{label: "Previous chapter", shortcut: "←", action: (*App).menuBookPrev, enabled: alwaysTrue},
 			{action: (*App).menuToggleBookContents, enabled: alwaysTrue, labelFor: (*App).bookContentsToggleLabel},
@@ -2625,6 +2626,8 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.handleProjectSearch(e)
 	case *recipeScanEvent:
 		a.handleRecipeScan(e)
+	case *bookSearchEvent:
+		a.handleBookSearch(e)
 	case *treeRefreshEvent:
 		a.refreshTreeNow()
 	case *gitStatusEvent:

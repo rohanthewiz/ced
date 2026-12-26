@@ -124,10 +124,15 @@ func mdFoldCloses(s string) bool {
 	return strings.EqualFold(strings.TrimSpace(s), "</details>")
 }
 
+// closesFold reports whether a line ends the block the walk is inside of.
+// The blocks that take indented lines as their own have to ask: the tag may
+// be as indented as they are.
+func (r *mdRenderer) closesFold(s string) bool { return r.openFolds > 0 && mdFoldCloses(s) }
+
 // fold renders the block at line i, reporting false when there is none.
 // next is where the walk goes on.
 func (r *mdRenderer) fold(i int) (next int, ok bool) {
-	if r.openFolds > 0 && mdFoldCloses(r.lines[i]) {
+	if r.closesFold(r.lines[i]) {
 		r.openFolds--
 		r.blank()
 		return i + 1, true
@@ -156,7 +161,23 @@ func (r *mdRenderer) fold(i int) (next int, ok bool) {
 		r.openFolds++
 		return f.body, true
 	}
+	r.readClosed(f.body, f.end, line)
 	return f.end + 1, true
+}
+
+// readClosed files the texts of a closed block, lines from up to to, whose
+// tag is on source line line. The rows it lays out on the way are dropped.
+//
+// Block by block rather than through run: a leading "---" is front matter
+// to run, and only a rule to the walk that reads the block when it is open.
+// Both must file the same texts.
+func (r *mdRenderer) readClosed(from, to, line int) {
+	sub := r.sub(r.lines[from:to], from, r.width)
+	sub.closed = closedWith(r.closed, line)
+	sub.plain = true
+	for i := 0; i < len(sub.lines); {
+		i = sub.block(i)
+	}
 }
 
 // ToggleMDFold opens or closes the fold a link destination names, and
@@ -174,12 +195,19 @@ func (t *Tab) ToggleMDFold(dest string) bool {
 	if t == nil || err != nil {
 		return false
 	}
+	t.toggleMDFold(line)
+	return true
+}
+
+// toggleMDFold opens or closes the fold whose tag is on a source line.
+func (t *Tab) toggleMDFold(line int) {
 	if t.mdFolds == nil || t.mdFoldsRev != t.EditRev {
 		t.mdFolds, t.mdFoldsRev = map[int]bool{}, t.EditRev
 	}
-	t.mdFolds[line] = !t.mdFolds[line]
+	if t.mdFolds[line] = !t.mdFolds[line]; !t.mdFolds[line] {
+		delete(t.mdFolds, line) // so equal states are equal maps (MDReturnTo)
+	}
 	t.InvalidateMarkdown()
-	return true
 }
 
 // mdFoldState is the toggled set for the text as it is now.

@@ -1084,3 +1084,22 @@ func TestEditorOffscreen_CountsBookmarksWithoutColoring(t *testing.T) {
 		t.Errorf("popup = %q, want the count row then \"3 bookmarks\"", got)
 	}
 }
+
+// TestOverflowMarkers_PreviewCountsHits pins the preview's markers taking the
+// find colour for hits on the page that way.
+func TestOverflowMarkers_PreviewCountsHits(t *testing.T) {
+	a, tab := previewFindApp(t)
+	tab.SetFindQuery("needle")
+	tab.MDScroll = 90 // between the two hits
+	var ups, downs int
+	for _, m := range a.overflowMarkers() {
+		if m.unit == "row" && m.down {
+			downs = m.off.hits
+		} else if m.unit == "row" {
+			ups = m.off.hits
+		}
+	}
+	if ups != 1 || downs != 1 {
+		t.Errorf("%d hits above and %d below, want one each way", ups, downs)
+	}
+}

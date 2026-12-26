@@ -221,6 +221,17 @@ func (a *App) mdSelLive() bool {
 	return ok
 }
 
+// mdFindFromSelection makes a search of t's page start at the selection it
+// was opened on, the way the source view's starts at the caret's. The
+// highlight goes: the find colours are about to say the same thing, and it
+// would cover them.
+func (a *App) mdFindFromSelection(t *editor.Tab) {
+	if start, _, ok := a.mdSelRange(); ok {
+		t.MDFindFrom(a.markdownRows(t), start.row, start.col)
+	}
+	a.mdSelClear()
+}
+
 // paintMarkdownSelection washes the selected cells with the selection
 // background, over what renderMarkdown drew — the editor's selection
 // colour, so a highlight reads the same in both views.

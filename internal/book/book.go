@@ -75,6 +75,11 @@ type Page struct {
 	Path  string // absolute, spelled under Book.Dir
 	Title string // as a contents list would show it, number included
 	Part  string // the group it is filed under, "" for none
+
+	// Listed is set when a contents list or a nav put the page where it is,
+	// rather than its name or its being a cover. For the check an author
+	// runs (.claude/skills/ced-book).
+	Listed bool
 }
 
 // Book is a folder's pages in reading order.
@@ -272,7 +277,7 @@ func (l *loader) pagesOf(dir, part string, entries []entry) []Page {
 			continue
 		}
 		seen[target] = true
-		p := Page{Path: target, Title: e.title, Part: e.part}
+		p := Page{Path: target, Title: e.title, Part: e.part, Listed: true}
 		if p.Title == "" {
 			p.Title = pageTitle(target)
 		}

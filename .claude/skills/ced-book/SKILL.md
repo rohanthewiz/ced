@@ -1,12 +1,13 @@
 ---
 name: ced-book
-description: Write, restructure or check a folder of markdown so it reads well as a book in ced's book mode (the terminal editor's "Read as a book"). Covers how ced picks the page order and part headings, how to write the contents list, hidden answers, links between chapters, code and table widths, and what the terminal preview can't draw, with a checker that runs ced's own loader. Use whenever asked to write a book, tutorial, guide or multi-page docs to be read in ced, to turn a docs folder into a book, or to work out why pages come up in the wrong order, are missing from the contents, or look wrong in book mode.
+description: Write, restructure or check a folder of markdown so it reads well as a book in ced's book mode (the terminal editor's "Read as a book"). Covers how ced picks the page order and part headings, how to write the contents list, hidden answers, boxed notes, links between chapters, code width, and what the terminal preview can't draw, with a checker that runs ced's own loader. Use whenever asked to write a book, tutorial, guide or multi-page docs to be read in ced, to turn a docs folder into a book, or to work out why pages come up in the wrong order, are missing from the contents, or look wrong in book mode.
 ---
 
 # Writing a book for ced
 
 ced reads a folder of markdown as a book: a contents panel, ← → to turn the
-page, Space to read on, and the reader's place kept. There is no manifest.
+page, Space to read on, a search over the whole book, and the reader's
+place kept. There is no manifest to write.
 **The folder is the book**, and its order comes from a list you would write
 anyway, so the same files still read well on GitHub.
 
@@ -65,8 +66,12 @@ chapters, and it is the usual reason for a page in the wrong place.
   page itself.
 - A page left out of the list still appears, after the listed ones, by file
   name. Subfolders come last, each by these same rules with its own cover.
-- `mkdocs.yml` is not read. Where one holds the order, copy it into the
-  cover's list.
+- An `mkdocs.yml`, in the folder or up to four above it in the same
+  repository, orders the book by its `nav` (titles and sections too) when
+  that names **more** of the folder's pages than the cover's list. So a
+  documentation site needs no list on its cover, and a cover that lists
+  every page keeps its own order and numbers. Only plain entries are read:
+  `- page.md`, `- Title: page.md`, `- Section:` with entries under it.
 
 ## Writing a page
 
@@ -78,6 +83,9 @@ chapters, and it is the usual reason for a page in the wrong place.
   the files are also read on GitHub.
 - Link chapters by relative path, with `#a-heading` if useful. The link
   turns the page, and Go back returns.
+- Give the chapter the words a reader would look for. "Find in book…" lists
+  its hits beside the chapter titles, and it searches the text as shown,
+  hidden answers included, not link addresses or comments.
 - Say in the cover what the conventions are: what a prompt looks like, and
   whether output is shown.
 
@@ -94,21 +102,39 @@ one, and leave a blank line around the body:
 </details>
 ```
 
+**Boxed notes.** MkDocs' form is drawn as a box, coloured by its kind. The
+body is any markdown, indented by four spaces:
+
+```markdown
+!!! warning "Back up first"
+
+    The file is rewritten in place.
+
+??? note "Why?"
+
+    Closed until the reader opens it; `???+` starts open.
+```
+
+- Green: `tip`, `hint`, `success`. Amber: `warning`, `caution`,
+  `important`. Red: `danger`, `error`, `bug`. Anything else is plain.
+- Some terminals show little colour, so let the title say what matters.
+- GitHub shows this form as typed, and its own `> [!NOTE]` is what ced can't
+  draw. For a book read in both places, write `> **Note.** …`, and
+  `<details>` for what should be hidden.
+
 **Widths.** The text column is 84 at most, and narrower in a small window.
 
 - Code: up to 80 columns. Longer lines wrap mid-word, which spoils output
   and anything meant to be copied.
-- Tables: cells are **cut with `…`, not wrapped**, and the reader can't see
-  the rest without opening the source. Use tables for short facts, and a
-  list for anything with sentences in it.
+- Tables: cells wrap, so nothing is lost, but a row of long cells is hard
+  to read across. Use tables for short facts, and a list for anything with
+  sentences in it.
 
 ## What doesn't come across
 
 | Written | In ced | Instead |
 | --- | --- | --- |
-| `!!! note`, `??? note` | shown as typed | `> **Note.** …`, or `<details>` |
-| `> [!NOTE]` | the tag shows in the quote | `> **Note.** …` |
-| `<!-- comment -->` | shown as typed | leave it out |
+| `> [!NOTE]` | the tag shows in the quote | a boxed note, or `> **Note.** …` |
 | front matter | shown as text | leave it out |
 | a `mermaid` block | its source | a small `text` drawing, or say it in words |
 | an image | its alt text | alt text that carries the point |
@@ -128,11 +154,11 @@ go run ./.claude/skills/ced-book/check /path/to/docs/book
 
 It prints the pages and parts as ced will order them, then:
 
-- **Fix**: dead links, pages missing from their folder's list, and markup
-  shown as typed. Exit status 1 when there are any.
-- **Look at**: code that wraps, tables that are cut, and links on a cover
-  that weren't read as entries. Judge these; a long line of real output may
-  be right as it is.
+- **Fix**: dead links, pages that no list names, and markup shown as typed
+  (a box with no indented body, a `<details>` never closed). Exit status 1
+  when there are any.
+- **Look at**: code that wraps, and links on a cover that weren't read as
+  entries. Judge these; a long line of real output may be right as it is.
 
 Read the outline first. A wrong order or a missing part there is the
 mistake a reader meets first. The checker doesn't look for front matter,

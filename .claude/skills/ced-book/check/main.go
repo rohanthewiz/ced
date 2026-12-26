@@ -7,7 +7,7 @@
 
 // Command check prints how ced's book mode will read a folder, then what in
 // it needs fixing (a dead link, a page out of the list, markup shown as
-// typed) and what is only worth a look (wide code and tables):
+// typed) and what is only worth a look (wide code, links passed over):
 //
 //	go -C <ced checkout> run ./.claude/skills/ced-book/check <book folder>
 //
@@ -47,8 +47,11 @@ var (
 	// spelling: (<with spaces.md>) or (plain.md "title").
 	linkRe  = regexp.MustCompile(`\]\(\s*(?:<([^>#]+)[^>]*>|([^)<>#\s]+))[^)]*\)`)
 	fenceRe = regexp.MustCompile("^\\s*(```|~~~)")
-	// rawRe is markup the preview has no drawing for and shows as typed.
-	rawRe = regexp.MustCompile(`^\s*(!!!|\?\?\?\+?)\s|^>\s*\[!\w+\]|^<!--|^\s*</?details|^\s*<summary`)
+	// rawRe is a DRAWN row that still has its markup: a GitHub alert, which
+	// the preview doesn't know, or a box, fold or comment that isn't written
+	// quite right. Quote bars may stand before it. A space may not: code rows
+	// have one, and markup shown in code is meant to be seen.
+	rawRe = regexp.MustCompile(`^(?:▎ )*(?:!!!|\?\?\?\+?|\[!\w+\]|<!--|</?details|<summary)(?:[\s>]|$)`)
 	// buriedRe is a list item or table row with a page link that does not
 	// open it, which the contents list passes over: "- **[A](a.md)**".
 	buriedRe = regexp.MustCompile(`^\s*(?:(?:[-*+]|\d+[.)])\s+[^\[\s]|\|).*\]\([^)]*\.(?:md|markdown)[)#]`)
@@ -134,30 +137,27 @@ func check(w io.Writer, dir string) (int, error) {
 		r.fix = append(r.fix, finding{".", 0, fmt.Sprintf("holds more than a book can; only %d pages were taken", len(b.Pages))})
 	}
 	for _, p := range b.Pages {
-		r.checkPage(rel(p.Path), p.Path)
+		r.checkPage(b, rel(p.Path), p.Path)
 	}
-	// Each folder is ordered by its own list, as the loader does it, so a page
-	// is only missing from the list of the folder it is in. One link is not a
-	// list: a cover that mentions one page is still a folder read by name.
-	lists := map[string]map[string]bool{}
+	// A page is missing from a list only where there is one: a folder read by
+	// name has nothing to be missing from. One page is not a list either; a
+	// cover that mentions one is still a folder read by name.
+	listed := map[string]int{}
 	for _, p := range b.Pages {
-		d := filepath.Dir(p.Path)
-		if lists[d] == nil {
-			lists[d] = map[string]bool{}
-			if c := contentsOf(d); c != "" {
-				lists[d][c] = true // the cover is placed by being the cover
-				if isSummary(c) {
-					r.checkPage(rel(c), c) // it is no page, but its links count
-				}
-				for _, t := range pageLinks(c) {
-					if filepath.Dir(t) == d {
-						lists[d][t] = true
-					}
-				}
-			}
+		if d := filepath.Dir(p.Path); p.Listed {
+			listed[d]++
+		} else if _, ok := listed[d]; !ok {
+			listed[d] = 0
 		}
-		if len(lists[d]) > 2 && !lists[d][p.Path] && !isCover(p.Path) {
-			r.fix = append(r.fix, finding{rel(p.Path), 0, "not in its folder's contents list, so it is placed by file name"})
+	}
+	for _, p := range b.Pages {
+		if listed[filepath.Dir(p.Path)] > 1 && !p.Listed && !isCover(p.Path) {
+			r.fix = append(r.fix, finding{rel(p.Path), 0, "in no contents list, so it is placed by its file name"})
+		}
+	}
+	for d := range listed {
+		if s := summaryOf(d); s != "" {
+			r.checkPage(b, rel(s), s) // it is no page, but its links count
 		}
 	}
 	r.print(w, "Fix", r.fix)
@@ -172,17 +172,12 @@ func isCover(path string) bool {
 	return strings.EqualFold(b, "README.md") || strings.EqualFold(b, "index.md")
 }
 
-// contentsOf returns the file holding a folder's contents list, in the
-// loader's order of preference, or "".
-func contentsOf(dir string) string {
-	found := map[string]string{}
+// summaryOf returns a folder's SUMMARY.md, however it is spelled, or "".
+func summaryOf(dir string) string {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		found[strings.ToLower(e.Name())] = filepath.Join(dir, e.Name())
-	}
-	for _, name := range []string{"summary.md", "readme.md", "index.md"} {
-		if p := found[name]; p != "" {
-			return p
+		if isSummary(e.Name()) {
+			return filepath.Join(dir, e.Name())
 		}
 	}
 	return ""
@@ -215,23 +210,20 @@ func target(path, dest string) string {
 	return filepath.Join(filepath.Dir(path), filepath.FromSlash(dest))
 }
 
-// pageLinks lists the files the page at path links to outside its code.
-func pageLinks(path string) (out []string) {
-	fence := false
-	for _, l := range readLines(path) {
-		if fenceRe.MatchString(l) {
-			fence = !fence
-		} else if !fence {
-			for _, m := range linkRe.FindAllStringSubmatch(l, -1) {
-				out = append(out, target(path, m[1]+m[2]))
-			}
+// passedOver reports whether a link on line l of the page at path goes to a
+// page that no list placed. A link that opens no entry does no harm when the
+// page is listed anyway, by the nav of an mkdocs.yml say.
+func passedOver(b *book.Book, path, l string) bool {
+	for _, m := range linkRe.FindAllStringSubmatch(l, -1) {
+		if i := b.PageIndex(target(path, m[1]+m[2])); i >= 0 && !b.Pages[i].Listed {
+			return true
 		}
 	}
-	return out
+	return false
 }
 
 // checkPage reports on one page.
-func (r *report) checkPage(name, path string) {
+func (r *report) checkPage(b *book.Book, name, path string) {
 	lines := readLines(path)
 	contents := isSummary(path) || isCover(path)
 	fence := false
@@ -252,25 +244,14 @@ func (r *report) checkPage(name, path string) {
 				r.fix = append(r.fix, finding{name, i + 1, "links to " + dest + ", which does not exist"})
 			}
 		}
-		if contents && buriedRe.MatchString(l) {
+		if contents && buriedRe.MatchString(l) && passedOver(b, path, l) {
 			r.look = append(r.look, finding{name, i + 1, "not read as a contents entry: the link has to open the list item"})
 		}
 	}
-	// The rest is asked of the renderer: what it cut, and what it could only
-	// show as typed.
-	seen := map[int]bool{}
+	// The rest is asked of the renderer: what it could only show as typed.
 	for _, row := range editor.RenderMarkdown(lines, width, theme.Default()) {
-		if row.Src < 0 || row.Src >= len(lines) || seen[row.Src] {
-			continue
-		}
-		text, src := string(row.Runes), lines[row.Src]
-		switch {
-		case strings.HasPrefix(text, "│ ") && strings.Contains(text, "…") && !strings.Contains(src, "…"):
-			seen[row.Src] = true
-			r.look = append(r.look, finding{name, row.Src + 1, "table row too wide: a cell is cut with …"})
-		case rawRe.MatchString(src) && len(row.Links) == 0:
-			seen[row.Src] = true
-			r.fix = append(r.fix, finding{name, row.Src + 1, "shown as typed: " + strings.TrimSpace(src)})
+		if row.Src >= 0 && row.Src < len(lines) && rawRe.MatchString(string(row.Runes)) {
+			r.fix = append(r.fix, finding{name, row.Src + 1, "shown as typed: " + strings.TrimSpace(lines[row.Src])})
 		}
 	}
 }

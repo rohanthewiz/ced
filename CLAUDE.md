@@ -786,7 +786,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - The AUTHOR's side is the skill `.claude/skills/ced-book`: what to write
   so a folder reads well, plus `check/`, which runs the real loader and
   renderer. A change to the order rules, or to what the preview draws,
-  updates its tables. The dot folder is outside `./...`:
+  updates its tables. The checker asks the loader (`Page.Listed`) rather
+  than repeating its rules. The dot folder is outside `./...`:
   `go test ./.claude/skills/ced-book/check`.
 
 ### Soft wrap (editor/softwrap.go, app/softwrap.go)

@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-166**
+**Next ID: N-169**
 
 ## Open
 
@@ -75,6 +75,21 @@ plus the LSP work done in the seeding session itself
   off again. Pinning first avoids it. Likely fix: `confirmPlan` arms
   `cancelHook` to reopen the same list (its find tint was handed back, so
   that has to be borrowed again).
+
+- **N-166** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
+  **Two gaps in how a book finds its order** (internal/book). A contents
+  entry written `[Title](<a b.md>)` is not read as a chapter (`entryRe`
+  allows no space; `%20` works, and the ced-book skill says so), so the page
+  is placed by its file name. And an `mkdocs.yml` CREATED while the book is
+  open is not noticed until it is reopened: `bookStamp` watches only the one
+  found at load. Edits to that one are noticed.
+
+- **N-167** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
+  **What a preview still shows as written**, left out of the five book mode
+  additions: mermaid blocks (24 of the 26 cats pages have one), GitHub's
+  `> [!NOTE]`, front matter, images. Decide which are worth drawing. The
+  alert is now cheap, being a box (markdownadmonition.go) with another
+  opening line; mermaid is a project. Footnotes are N-161.
 
 ## Validate
 
@@ -649,6 +664,14 @@ and `raised`.
   folding, `y`, a real click on `[ Apply to N ]` and on a row's `✕`, the
   list docked right and pinned, `⟳`, and a recipe over a big real repo
   (scan time, and any stall when many files are applied at once).
+
+- **N-168** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
+  Hand check of book mode in tmux and in cats (seen only through run-ced's
+  PTY, by keyboard): `← →`, Space and PgUp at a page's ends, real clicks on
+  the contents panel, the footer, a box's title and a Find in book row,
+  `Esc f` then `Esc` through tmux's Esc folding, ↺ and a pinned Find in book
+  list, the place kept after a restart, and the box colours on a light
+  theme.
 
 ## Roadmap
 

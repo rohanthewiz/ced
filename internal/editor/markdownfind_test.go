@@ -380,6 +380,7 @@ func FuzzMDTexts(f *testing.F) {
 	f.Add("<details>\n    code\n    </details>\n| a | b |\n|--|--|\n| c\td |")
 	f.Add("<details open><summary>a</summary>\n<details>\n---\nx: y\n---\n</details>\n</details>")
 	f.Add("???+ tip \"t\"\n    ---\n    a: b\n    ---\n\n    ??? note\n        x\n    > y\n!!! z\n  w")
+	f.Add("> [!note]\n> ---\n> a: b\n> ---\n> > [!TIP]\n> <details>\n> x\n\n> [!CAUTION]\nlazy")
 	f.Add("<details>\n!!! note\n    <details>\n    a\n    </details>\n    b\n    </details>\n")
 	f.Fuzz(func(t *testing.T, src string) {
 		texts := layoutTexts(t, src)

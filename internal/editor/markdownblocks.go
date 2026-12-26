@@ -504,7 +504,8 @@ func (r *mdRenderer) codeRows(body []string, srcs []int, lang string) {
 // blockQuote strips one level of "> " off a run of quoted lines, renders
 // what is left with a FRESH renderer, and prefixes every row that comes
 // back with a bar. Recursing is what gets nested quotes, and lists and
-// code inside quotes, for free rather than as special cases.
+// code inside quotes, for free rather than as special cases. A quote that
+// is one of GitHub's alerts is drawn as a box (markdownadmonition.go).
 func (r *mdRenderer) blockQuote(i int) int {
 	inner := make([]string, 0, 8)
 	j := i
@@ -531,6 +532,10 @@ func (r *mdRenderer) blockQuote(i int) int {
 		for k, ln := range inner {
 			r.emitWrapped(i+k, bar, bar, r.inline(ln, r.pal.quote))
 		}
+		return j
+	}
+	if a, ok := mdAlert(inner); ok {
+		r.alert(i, a, inner)
 		return j
 	}
 	sub := r.sub(inner, i, r.width-len(bar))

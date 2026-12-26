@@ -41,7 +41,7 @@ func TestCheck_CleanBook(t *testing.T) {
 	got, n := run(t, map[string]string{
 		"README.md": "# Book\n\n**Part One**\n\n1. [One](1.md)\n\n**Part Two**\n\n2. [Two](2.md#x)\n",
 		"1.md":      "# 1. One\n\n<details>\n<summary>Answers</summary>\n\n```sh\nls\n```\n\n</details>\n\n[web](https://x.org/a.md)\n",
-		"2.md": "<!-- Generated. -->\n# 2. Two\n\n!!! tip \"T\"\n    x\n\n??? note\n    y\n\n```md\n!!! shown\n```\n\n" +
+		"2.md": "<!-- Generated. -->\n# 2. Two\n\n!!! tip \"T\"\n    x\n\n??? note\n    y\n\n> [!TIP]\n> z\n\n```md\n!!! shown\n```\n\n" +
 			"| a | b |\n|---|---|\n| " + strings.Repeat("word ", 20) + "| " + strings.Repeat("word ", 20) + "|\n",
 	})
 	want := "Book — 3 pages\n    1  Book  (README.md)\n  [Part One]\n    2  1. One  (1.md)\n  [Part Two]\n    3  2. Two  (2.md)\n"
@@ -55,7 +55,7 @@ func TestCheck_Findings(t *testing.T) {
 	got, n := run(t, map[string]string{
 		"README.md": "# Book\n\n- [One](1.md)\n- **[Two](2.md)**\n- [Gone](gone.md)\n- [Spaced](a%20b.md)\n\nAgain: [here](<a b.md>).\n",
 		"1.md": "# One\n\n<!-- never closed\n\n!!! tip\nnot indented\n\n```\n[not a link](nope.md)\n" + strings.Repeat("x", 84) + "\n```\n\n" +
-			"> [!NOTE]\n> x\n\n<details>\nno end\n",
+			"> [!NOTE] Title\n> x\n\n<details>\nno end\n",
 		"2.md": "# Two\n", "3.md": "# Three\n", "a b.md": "# Spaced\n",
 	})
 	fix, look, ok := strings.Cut(got, "\nLook at (2):")
@@ -63,7 +63,7 @@ func TestCheck_Findings(t *testing.T) {
 		t.Fatalf("%d to fix:\n%s", n, got)
 	}
 	for _, s := range []string{"README.md:5: links to gone.md", "1.md:3: shown as typed: <!--", "1.md:5: shown as typed: !!! tip",
-		"1.md:13: shown as typed: > [!NOTE]", "1.md:16: shown as typed: <details>", "2.md: in no contents list", "3.md: in no contents list"} {
+		"1.md:13: shown as typed: > [!NOTE] Title", "1.md:16: shown as typed: <details>", "2.md: in no contents list", "3.md: in no contents list"} {
 		if !strings.Contains(fix, s) {
 			t.Errorf("Fix lacks %q:\n%s", s, got)
 		}

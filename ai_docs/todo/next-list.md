@@ -50,11 +50,16 @@ plus the LSP work done in the seeding session itself
   found at load. Edits to that one are noticed.
 
 - **N-167** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
-  **What a preview still shows as written**, left out of the five book mode
-  additions: mermaid blocks (24 of the 26 cats pages have one), GitHub's
-  `> [!NOTE]`, front matter, images. Decide which are worth drawing. The
-  alert is now cheap, being a box (markdownadmonition.go) with another
-  opening line; mermaid is a project.
+  **Should the preview draw mermaid blocks?** They show as their source, and
+  24 of the 26 cats pages have one. This is the owner's call, being a project
+  either way: a layout engine of ced's own (no Go library draws mermaid as
+  text without a browser or CGO), for flowcharts first and sequence diagrams
+  next. The cheap alternative is to leave it, or to label the block "diagram
+  (source)". Recommended: leave it until a diagram is missed while reading.
+  The rest of this item is settled
+  (`2026-1226-0905-n161-n167-n166-footnotes-alerts-book-order`): GitHub's
+  `> [!NOTE]` is drawn as a box, front matter was already drawn (muted), and
+  an image stays `▣` and its alt text.
 
 ## Validate
 

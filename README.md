@@ -1600,7 +1600,9 @@ and quotes:
   indented by four spaces under it. The colour says what kind it is: green
   for a tip, amber for a warning, red for a danger, plain for the rest.
   `??? note "Title"` is closed until you click its title or pick it with
-  `Tab` and press `Enter`, and `???+` starts open.
+  `Tab` and press `Enter`, and `???+` starts open. GitHub's alerts
+  (`> [!NOTE]`, and the same for `TIP`, `IMPORTANT`, `WARNING` and
+  `CAUTION`) are drawn as boxes too.
 - **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written,
   except [links](#links-in-the-markdown-preview) and a `<details>` block,
   which opens and closes the same way.

@@ -26,6 +26,15 @@
 //
 // STRICT, as a fold is: "!!! look at this" in someone's prose is prose. A
 // box needs a body under it, or a title in quotes.
+//
+// GitHub's alerts are boxes too, written as a quote whose first line is the
+// kind and nothing else:
+//
+//	> [!WARNING]                       ▎ Warning
+//	> The file is rewritten.           ▎ The file is rewritten.
+//
+// GitHub knows five kinds and no titles or folds, so that is what is read.
+// "> [!NOTE] Title" (Obsidian's form) stays the quote GitHub shows it as.
 
 package editor
 
@@ -63,6 +72,50 @@ var mdNoteKinds = map[string]mdNote{
 	"warning": mdNoteWarn, "caution": mdNoteWarn, "attention": mdNoteWarn, "important": mdNoteWarn,
 	"danger": mdNoteBad, "error": mdNoteBad, "bug": mdNoteBad,
 	"failure": mdNoteBad, "fail": mdNoteBad, "missing": mdNoteBad,
+}
+
+// mdAlertKinds are GitHub's five. Not looked up in mdNoteKinds, where
+// "caution" is another word for a warning: here it is the one above it.
+var mdAlertKinds = map[string]mdAdmonition{
+	"[!NOTE]":      {note: mdNotePlain, title: "Note"},
+	"[!TIP]":       {note: mdNoteGood, title: "Tip"},
+	"[!IMPORTANT]": {note: mdNoteWarn, title: "Important"},
+	"[!WARNING]":   {note: mdNoteWarn, title: "Warning"},
+	"[!CAUTION]":   {note: mdNoteBad, title: "Caution"},
+}
+
+// mdAlert reads the inside of a quote as an alert, reporting false when it
+// is a plain quote. An alert without a text is one: there is nothing to box.
+func mdAlert(inner []string) (mdAdmonition, bool) {
+	a, ok := mdAlertKinds[strings.ToUpper(strings.TrimSpace(inner[0]))]
+	if !ok || strings.TrimSpace(strings.Join(inner[1:], "")) == "" {
+		return mdAdmonition{}, false
+	}
+	return a, true
+}
+
+// alert renders the alert whose quote starts at line i and holds inner.
+func (r *mdRenderer) alert(i int, a mdAdmonition, inner []string) {
+	bar, title := r.noteInk(a.note)
+	r.blank()
+	r.emitWrapped(i, bar, bar, r.inline(a.title, title))
+	r.noteBody(i+1, bar, inner[1:])
+	r.blank()
+}
+
+// noteInk is a box's bar and the style of its title.
+func (r *mdRenderer) noteInk(n mdNote) (bar []mdCell, title tcell.Style) {
+	ink := r.pal.notes[n]
+	return []mdCell{{r: '▎', st: ink}, {r: ' ', st: r.pal.base}}, ink.Bold(true)
+}
+
+// noteBody draws a box's body, whose first line is line i, behind its bar.
+func (r *mdRenderer) noteBody(i int, bar []mdCell, body []string) {
+	sub := r.sub(body, i, r.width-len(bar))
+	sub.depth++
+	sub.walk(0) // not run: a "---" in a box is a rule, never front matter
+	sub.trimTrailingBlanks()
+	r.emitSub(sub, bar, bar)
 }
 
 // mdAdmonition is a box's first line, read.
@@ -152,9 +205,7 @@ func (r *mdRenderer) admonition(i int) (next int, ok bool) {
 	if len(body) == 0 && !a.quoted {
 		return 0, false
 	}
-	ink := r.pal.notes[a.note]
-	bar := []mdCell{{r: '▎', st: ink}, {r: ' ', st: r.pal.base}}
-	title := ink.Bold(true)
+	bar, title := r.noteInk(a.note)
 	line := i + r.srcBase
 	r.blank()
 	open := true
@@ -165,15 +216,13 @@ func (r *mdRenderer) admonition(i int) (next int, ok bool) {
 	case a.title != "":
 		r.emitWrapped(i, bar, bar, r.inline(a.title, title))
 	}
-	sub := r.sub(body, i+1, r.width-len(bar))
-	sub.depth++
 	// The collecting walk reads closed bodies too, as it does a fold's.
 	if !open && !r.collect {
+		sub := r.sub(body, i+1, r.width-len(bar))
+		sub.depth++
 		sub.fileOnly(line)
 	} else {
-		sub.walk(0)
-		sub.trimTrailingBlanks()
-		r.emitSub(sub, bar, bar)
+		r.noteBody(i+1, bar, body)
 	}
 	r.blank()
 	return next, true

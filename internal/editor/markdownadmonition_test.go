@@ -156,3 +156,58 @@ func TestAdmonition_NestingEnds(t *testing.T) {
 		t.Errorf("drew\n%s", got)
 	}
 }
+
+// TestAlert_DrawsABox pins GitHub's form: the tag line becomes the title,
+// the rest is markdown behind the same bar, and the text after it is not.
+func TestAlert_DrawsABox(t *testing.T) {
+	got := foldText("before\n> [!WARNING]\n> Back *up*:\n>\n> - one\n>\n> > quoted\n\nafter", nil)
+	want := "before\n\n▎ Warning\n▎ Back up:\n▎\n▎ • one\n▎\n▎ ▎ quoted\n\nafter"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	rows := renderRows("a\n\n> [!tip] \n>\n> b [l](x.md)", 40)
+	last := rows[len(rows)-1]
+	if last.Src != 4 || len(last.Links) != 1 {
+		t.Errorf("the body's row is line %d with links %v, want line 4 and one", last.Src, last.Links)
+	}
+}
+
+// TestAlert_OnlyGitHubsForm pins what stays the quote it was.
+func TestAlert_OnlyGitHubsForm(t *testing.T) {
+	for src, want := range map[string]string{
+		"> [!NOTE]":              "▎ [!NOTE]",
+		"> [!NOTE]\n>\n>":        "▎ [!NOTE]",
+		"> [!NOTE] Title\n> x":   "▎ [!NOTE] Title x",
+		"> [!HOUSE]\n> x":        "▎ [!HOUSE] x",
+		"> text\n> [!NOTE]\n> x": "▎ text [!NOTE] x",
+		"[!NOTE]\nx":             "[!NOTE] x",
+		"> `[!NOTE]`\n> x":       "▎ [!NOTE] x",
+	} {
+		if got := strings.TrimRight(foldText(src, nil), "\n▎ "); got != want {
+			t.Errorf("%q drew\n%s\nwant\n%s", src, got, want)
+		}
+	}
+}
+
+// TestAlert_ColoursSayTheKind pins GitHub's scale, where caution is worse
+// than a warning, on the boxes' own inks.
+func TestAlert_ColoursSayTheKind(t *testing.T) {
+	bar := func(src string) any { return renderRows(src, 40)[0].Styles[0] }
+	for alert, box := range map[string]string{
+		"NOTE": "note", "TIP": "tip", "IMPORTANT": "warning", "WARNING": "warning", "CAUTION": "danger",
+	} {
+		if bar("> [!"+alert+"]\n> x") != bar("!!! "+box+"\n    x") {
+			t.Errorf("%s isn't drawn in the ink of a %s box", alert, box)
+		}
+	}
+}
+
+// TestAlert_IsSearched pins that find knows the title and the body.
+func TestAlert_IsSearched(t *testing.T) {
+	tab, draw := findPage(t, "> [!NOTE]\n> a note\n", 40, 10)
+	search(tab, "note")
+	draw()
+	if _, total := tab.FindCount(); total != 2 {
+		t.Errorf("%d hits, want the title and the body", total)
+	}
+}

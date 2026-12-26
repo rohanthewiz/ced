@@ -47,9 +47,8 @@ var (
 	// spelling: (<with spaces.md>) or (plain.md "title").
 	linkRe  = regexp.MustCompile(`\]\(\s*(?:<([^>#]+)[^>]*>|([^)<>#\s]+))[^)]*\)`)
 	fenceRe = regexp.MustCompile("^\\s*(```|~~~)")
-	// rawRe is a DRAWN row that still has its markup: a GitHub alert, which
-	// the preview doesn't know, or a box, fold or comment that isn't written
-	// quite right. Quote bars may stand before it. A space may not: code rows
+	// rawRe is a DRAWN row that still has its markup: a box, GitHub alert,
+	// fold or comment that isn't written quite right. Quote bars may stand before it. A space may not: code rows
 	// have one, and markup shown in code is meant to be seen.
 	rawRe = regexp.MustCompile(`^(?:▎ )*(?:!!!|\?\?\?\+?|\[!\w+\]|<!--|</?details|<summary)(?:[\s>]|$)`)
 	// buriedRe is a list item or table row with a page link that does not

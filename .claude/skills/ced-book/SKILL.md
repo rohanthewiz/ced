@@ -118,9 +118,11 @@ body is any markdown, indented by four spaces:
 - Green: `tip`, `hint`, `success`. Amber: `warning`, `caution`,
   `important`. Red: `danger`, `error`, `bug`. Anything else is plain.
 - Some terminals show little colour, so let the title say what matters.
-- GitHub shows this form as typed, and its own `> [!NOTE]` is what ced can't
-  draw. For a book read in both places, write `> **Note.** …`, and
-  `<details>` for what should be hidden.
+- GitHub shows this form as typed. For a book read in both places, write
+  GitHub's own: `> [!NOTE]` on a line by itself, then the text, quoted. ced
+  draws the same box. The kinds are `NOTE`, `TIP`, `IMPORTANT`, `WARNING`
+  and `CAUTION`, with no title of your own. Use `<details>` for what should
+  be hidden.
 
 **Footnotes.** `[^1]` in the text and `[^1]: The note.` below it are links
 to each other. The note is drawn where it is written, so put notes at the
@@ -139,8 +141,8 @@ is (`[1]`), not renumbered.
 
 | Written | In ced | Instead |
 | --- | --- | --- |
-| `> [!NOTE]` | the tag shows in the quote | a boxed note, or `> **Note.** …` |
-| front matter | shown as text | leave it out |
+| `> [!NOTE] Title` | the tag shows in the quote | the tag on a line by itself, or a boxed note |
+| front matter | shown, muted, above the page | leave it out |
 | a `mermaid` block | its source | a small `text` drawing, or say it in words |
 | an image | its alt text | alt text that carries the point |
 

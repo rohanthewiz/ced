@@ -122,6 +122,11 @@ body is any markdown, indented by four spaces:
   draw. For a book read in both places, write `> **Note.** …`, and
   `<details>` for what should be hidden.
 
+**Footnotes.** `[^1]` in the text and `[^1]: The note.` below it are links
+to each other. The note is drawn where it is written, so put notes at the
+end of the page, or of the section they belong to. The label is shown as it
+is (`[1]`), not renumbered.
+
 **Widths.** The text column is 84 at most, and narrower in a small window.
 
 - Code: up to 80 columns. Longer lines wrap mid-word, which spoils output
@@ -138,7 +143,6 @@ body is any markdown, indented by four spaces:
 | front matter | shown as text | leave it out |
 | a `mermaid` block | its source | a small `text` drawing, or say it in words |
 | an image | its alt text | alt text that carries the point |
-| `[^1]` footnotes | shown as typed | put it in the sentence |
 
 If the folder also feeds a website that needs one of these, don't strip it
 without asking. Say what the reader in ced will see, and let the owner
@@ -162,7 +166,7 @@ It prints the pages and parts as ced will order them, then:
 
 Read the outline first. A wrong order or a missing part there is the
 mistake a reader meets first. The checker doesn't look for front matter,
-images, footnotes or mermaid, so search for those yourself.
+images or mermaid, so search for those yourself.
 
 Some books are **generated**: a comment at the top of the page, or a test
 in the repository, says so. Edit the source and regenerate, or the next

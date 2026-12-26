@@ -148,6 +148,36 @@ func TestMDLink_ReferenceToAnHTMLAnchor(t *testing.T) {
 	}
 }
 
+// TestMDLink_FootnoteThereAndBack drives a footnote with the mouse: down to
+// the note, back up by the note's own mark, and a note nothing mentions says
+// so instead of jumping.
+func TestMDLink_FootnoteThereAndBack(t *testing.T) {
+	filler := strings.Repeat("filler\n\n", 60)
+	a := previewDoc(t, "top\n\nfast[^1].\n\n"+filler+"[^1]: On an M1.\n\n[^2]: Orphan.\n\n"+filler)
+	tab := a.markdownTab()
+	clickMDLink(t, a, "#fn:1")
+	if got := strings.TrimSpace(string(a.markdownRows(tab)[tab.MDScroll].Runes)); got != "[1] On an M1." {
+		t.Fatalf("the mark went to %q", got)
+	}
+	a.mdLink = mdLinkState{} // not the second half of a double-click
+	clickMDLink(t, a, "#fnref:1")
+	if got := strings.TrimSpace(string(a.markdownRows(tab)[tab.MDScroll].Runes)); got != "fast[1]." {
+		t.Errorf("the note's mark went back to %q", got)
+	}
+	at := tab.MDScroll
+	a.followMarkdownLink(tab, "#fnref:2")
+	if tab.MDScroll != at || !strings.Contains(a.statusMsg, "mentions note 2") {
+		t.Errorf("an orphan's mark: scroll %d → %d, flash %q", at, tab.MDScroll, a.statusMsg)
+	}
+	for dest, want := range map[string]string{
+		"#fn:b%25": "Go to note b%", "#fnref:1": "Back to where note 1 is mentioned", "#x": "Jump to #x",
+	} {
+		if got := mdLinkTipText(dest); got != want {
+			t.Errorf("label for %s = %q, want %q", dest, got, want)
+		}
+	}
+}
+
 // TestMDLink_FileWithAnchor pins the combined form, on a file that was
 // not open yet: the fragment beats the preview's own opening scroll.
 func TestMDLink_FileWithAnchor(t *testing.T) {

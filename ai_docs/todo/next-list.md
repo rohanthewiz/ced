@@ -41,13 +41,6 @@ plus the LSP work done in the seeding session itself
 
 ## Open
 
-- **N-161** · raised `2026-1223-1507-markdown-reference-links` · value low
-  **Two kinds of link in a markdown preview still can't be followed**:
-  footnotes (`[^1]` and their `[^1]: text`) and HTML links
-  (`<a href="x.md">`). Both show as written. A footnote would jump to its
-  text and back; an HTML link would need its tag hidden the way
-  `parseHTMLAnchor` hides `<a name>`.
-
 - **N-166** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
   **Two gaps in how a book finds its order** (internal/book). A contents
   entry written `[Title](<a b.md>)` is not read as a chapter (`entryRe`
@@ -61,7 +54,7 @@ plus the LSP work done in the seeding session itself
   additions: mermaid blocks (24 of the 26 cats pages have one), GitHub's
   `> [!NOTE]`, front matter, images. Decide which are worth drawing. The
   alert is now cheap, being a box (markdownadmonition.go) with another
-  opening line; mermaid is a project. Footnotes are N-161.
+  opening line; mermaid is a project.
 
 ## Validate
 
@@ -710,6 +703,17 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-26, `2026-1226-0905-n161-n167-n166-footnotes-alerts-book-order` —
+  **N-161** Footnotes and HTML links are links in the preview.
+  `fast[^1]` reads `fast[1]` and goes to the note; the `[1]` in front of the
+  note goes back (editor/markdownfootnote.go). The note is drawn where it is
+  written, not collected at the end, and shows its label, not a number. A
+  mark with no note stays as written. `<a href="x.md">text</a>` is drawn as
+  a link; one with no `</a>` or no text stays as written. Tests:
+  markdownfootnote_test.go (with `FuzzFootnote`),
+  `TestRenderMarkdown_HTMLLinks`, `TestMDLink_FootnoteThereAndBack`; seen in
+  the real binary.
 
 - closed 2026-12-26, `2026-1226-0840-n155-n158-n137-gopls-check-first-ci` —
   **N-158** Load it was: both tests pass `-race -count=10` on a quiet

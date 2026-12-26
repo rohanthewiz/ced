@@ -681,6 +681,13 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   isn't exactly one stays prose. An undefined reference stays as written.
   Block text goes through `r.inline`, which carries the table and collects
   anchors; only `mdVisibleLen` calls `parseInline` directly (it measures).
+- `<a href>` with its `</a>` and something in it to click is a link
+  (`parseHTMLTag`); any other stays as written.
+- Footnotes (editor/markdownfootnote.go, N-161): two links to each other,
+  `MDNotePrefix` / `MDNoteBackPrefix` fragments found by `MDRow.Names`.
+  Definitions share `mdRefs` under `^label` (`mdLinkDef` refuses those).
+  Drawn WHERE WRITTEN, never collected at the end: rows must name their
+  source lines in order. The mark shows the label, not a number.
 - Keyboard (N-156): Tab / Shift-Tab pick (`Tab.MDPickLink`), Enter
   follows. The unit is `MDLinkStop` (a whole link); only `wrapCells`
   marks a wrapped link's later rows (`MDLink.Cont`) — never infer it from
@@ -722,8 +729,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   link and toggled set as `<details>` (`foldTitle`, `fileOnly`). STRICT: a
   body or a quoted title, else prose; only a known kind or a quoted title
   ends a paragraph. Ink = STATUS colours (`noteStyles`), never syntax ones.
-  GitHub's `> [!NOTE]`, mermaid, footnotes and images are left out on
-  purpose.
+  GitHub's `> [!NOTE]`, mermaid and images are left out on purpose.
 - Find (editor/markdownfind.go) searches the page's TEXTS, not the source
   and not the rows: a text is one paragraph / item / cell / code line with
   its markup gone (`mdText`), and every drawn cell is stamped with its text

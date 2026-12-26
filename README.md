@@ -1602,7 +1602,8 @@ and quotes:
   `??? note "Title"` is closed until you click its title or pick it with
   `Tab` and press `Enter`, and `???+` starts open.
 - **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written,
-  except a `<details>` block, which opens and closes the same way.
+  except [links](#links-in-the-markdown-preview) and a `<details>` block,
+  which opens and closes the same way.
 
 ### Finding in a preview
 
@@ -1631,6 +1632,7 @@ In a markdown preview (`Esc v`), click a link to follow it:
 |------|-------------------|
 | `chapter.md`, `../guide.md#setup` | Opens the file as a preview too, at that heading |
 | `#section` | Scrolls to the heading, named the way GitHub names them, or to an HTML anchor (`<a name="section">`, or any tag with that `id`) |
+| `[1]`, a footnote's mark | Goes to the note; the same mark in front of the note goes back up to the text |
 | `main.go`, `main.go#L42` | Opens the file, on that line |
 | `docs/` | Shows the folder in the file tree |
 | `https://…`, `mailto:…` | Opens your browser or mail app. With no desktop (Linux over SSH) the link is copied instead |
@@ -1655,8 +1657,12 @@ beside its links rather than on one.
 Reference-style links (`[text][ref]`, `[ref][]`, `[ref]`) work the same
 way. Their definitions (`[ref]: guide.md`) can be anywhere in the file and
 aren't shown in the preview, and neither are `<a name="…">` tags. A
-reference with no definition stays as written, brackets and all, and so do
-footnotes (`[^1]`).
+reference with no definition stays as written, brackets and all.
+`<a href="guide.md">text</a>` is a link too.
+
+Footnotes (`fast[^1]`, and `[^1]: On an M1.` somewhere in the file) show
+the label you gave them, `[1]`. The note is drawn where it is written, and
+can run on over more lines indented by four spaces.
 
 A collapsible block (`<details>` with a `<summary>`) is drawn closed, as
 `▸` and its summary. Click it, or pick it with `Tab` and press `Enter`, to

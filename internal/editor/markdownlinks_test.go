@@ -187,8 +187,8 @@ func TestRenderMarkdown_AnchorTagsAreNotDrawn(t *testing.T) {
 		"one\n\n<a name=\"x\"></a>\n\ntwo":      "one|two",
 		"a <a name=\"x\">**b**</a> c":           "a b c",
 		"<a name=\"x\">unclosed":                "unclosed",
-		"<a name=x> <a href=y>z</a>":            "<a href=y>z</a>",
-		"<a id=\"x\" href=\"y\">z</a>":          "<a id=\"x\" href=\"y\">z</a>",
+		"<a name=x> <a href=y>z</a>":            "z",
+		"<a id=\"x\" href=\"y\">z</a>":          "z",
 		"a < b, <b>c</b>, <a>d</a>":             "a < b, <b>c</b>, <a>d</a>",
 		"[<a name=\"x\"></a>text](u.md)":        "text",
 		"<a name=\"a_b\"></a>x_y <a name='>'>z": "x_y z",
@@ -200,6 +200,38 @@ func TestRenderMarkdown_AnchorTagsAreNotDrawn(t *testing.T) {
 	// A lone anchor leaves no row behind, not even a blank one.
 	if n := len(renderRows("one\n\n<a name=\"x\"></a>\n\ntwo", 60)); n != 3 {
 		t.Errorf("%d rows, want 3", n)
+	}
+}
+
+// TestRenderMarkdown_HTMLLinks pins <a href> as a link like any other, and
+// the ones that are left as written: nothing to click, or no end.
+func TestRenderMarkdown_HTMLLinks(t *testing.T) {
+	for src, want := range map[string]string{
+		`see <a href="x.md">the **guide**</a> now`:      "the guide→x.md",
+		`<A class=b HREF='x.md?a=1&amp;b=2'>t</A>`:      "t→x.md?a=1&b=2",
+		`<a href="x.md" id="here">t</a>`:                "t→x.md",
+		"## <a href=x.md>t</a>":                         "t→x.md",
+		"<a\n href=\"x.md\">t</a>":                      "t→x.md",
+		"| a |\n|---|\n| <a href=x.md>t</a> |":          "t→x.md",
+		`<a href="x.md">[t](y.md)</a>`:                  "t→x.md",
+		`<a href="x.md">one</a> <a href="y.md">two</a>`: "one→x.md|two→y.md",
+		`<a href="x.md">open <a href="y.md">closed</a>`: "closed→y.md",
+		`<a href="x.md"></a>`:                           "",
+		`<a href="x.md">never closed`:                   "",
+		`<a href="">t</a>`:                              "",
+		`<b href="x.md">t</b>`:                          "",
+		"`<a href=\"x.md\">t</a>`":                      "",
+	} {
+		rows := renderRows(src, 60)
+		if got := strings.Join(linksOf(rows), "|"); got != want {
+			t.Errorf("%s: links = %q, want %q", src, got, want)
+		}
+		if want == "" && !strings.Contains(docText(rows), "href") {
+			t.Errorf("%s lost its tag: %q", src, docText(rows))
+		}
+	}
+	if _, ok := MDRowForAnchor(renderRows(`<a href="x.md" id="here">t</a>`, 60), "here"); !ok {
+		t.Error("a link's id is no longer a target")
 	}
 }
 

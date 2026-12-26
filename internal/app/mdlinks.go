@@ -15,7 +15,8 @@
 //	http(s): / mailto:  the desktop browser; copied instead when this
 //	                    machine has no desktop to open one on
 //	#section            scroll this preview to the heading, or to the
-//	                    HTML anchor (<a name="section">) of that name
+//	                    HTML anchor (<a name="section">) of that name;
+//	                    a footnote and its mention are two of these
 //	other.md#section    open it AS A PREVIEW, scrolled to the heading
 //	pkg/file.go#L42     open it as source, caret on the line
 //	some/folder         reveal it in the file tree
@@ -286,6 +287,10 @@ func (a *App) jumpInMarkdown(t *editor.Tab, frag string) {
 // something on the page really is called Top.
 func (a *App) scrollMarkdownTo(t *editor.Tab, frag string) bool {
 	row, ok := editor.MDRowForAnchor(a.markdownRows(t), frag)
+	if label, back := strings.CutPrefix("#"+frag, editor.MDNoteBackPrefix); back && !ok {
+		a.flash("Nothing on this page mentions note " + label)
+		return false
+	}
 	if !ok && frag != "" && !strings.EqualFold(frag, "top") {
 		a.flash("No heading or anchor #" + frag + " in " + t.DisplayName())
 		return false
@@ -364,6 +369,12 @@ func (a *App) mdLinkTips() []buttonTip {
 
 // mdLinkTipText says what following a link will do.
 func mdLinkTipText(dest string) string {
+	if label, ok := strings.CutPrefix(dest, editor.MDNotePrefix); ok {
+		return "Go to note " + mdNoteLabel(label)
+	}
+	if label, ok := strings.CutPrefix(dest, editor.MDNoteBackPrefix); ok {
+		return "Back to where note " + mdNoteLabel(label) + " is mentioned"
+	}
 	if strings.HasPrefix(dest, "#") {
 		return "Jump to " + dest
 	}
@@ -371,4 +382,12 @@ func mdLinkTipText(dest string) string {
 		return "Show or hide this block"
 	}
 	return "Open " + dest
+}
+
+// mdNoteLabel is a footnote's label as a destination spells it, decoded.
+func mdNoteLabel(escaped string) string {
+	if s, err := url.PathUnescape(escaped); err == nil {
+		return s
+	}
+	return escaped
 }

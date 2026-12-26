@@ -31,7 +31,9 @@
 //
 // Reference-style links ("[text][ref]") join the route at its start: the
 // parser looks the destination up (markdownrefs.go), and from there on
-// they are links like any other.
+// they are links like any other. So do footnotes (markdownfootnote.go) and
+// HTML's own <a href="x">text</a>, common in READMEs that centre their
+// links, where markdown's form can't be used.
 //
 // A link can also be PICKED from the keyboard (MDPickLink), which needs
 // whole links rather than runs: one that wraps is one stop, not two. The
@@ -47,6 +49,7 @@
 package editor
 
 import (
+	"html"
 	"regexp"
 	"strconv"
 	"strings"
@@ -207,33 +210,46 @@ var mdHTMLAttrRe = regexp.MustCompile(`\s([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^'
 // line full of '<' costs its length and not its square.
 const mdMaxTagLen = 1000
 
-// parseHTMLAnchor reads the HTML tag at rs[i] for the "#fragment" names it
-// defines: an id on any element, or a name on an <a>. next is the index
-// just past the tag.
+// mdHTMLTag is what the preview takes from an opening HTML tag: the
+// "#fragment" names it defines (an id on any element, or a name on an <a>),
+// and where an <a href> goes. next is the index just past the tag.
 //
-// hide says the tag is an anchor and nothing else, <a name="x">, with
-// nothing for a reader to see. A link (href) or any other element keeps
+// anchor says the tag is an anchor and nothing else, <a name="x">, with
+// nothing for a reader to see.
+type mdHTMLTag struct {
+	names  []string
+	href   string
+	anchor bool
+	next   int
+}
+
+// parseHTMLTag reads the HTML tag at rs[i], reporting false when there is
+// none or it says nothing the preview uses. Any element but an <a> keeps
 // showing, like the rest of the document's HTML.
-func parseHTMLAnchor(rs []rune, i int) (names []string, hide bool, next int) {
+func parseHTMLTag(rs []rune, i int) (mdHTMLTag, bool) {
 	if i+1 >= len(rs) || !unicode.IsLetter(rs[i+1]) {
-		return nil, false, 0
+		return mdHTMLTag{}, false
 	}
 	m := mdHTMLTagRe.FindStringSubmatch(string(rs[i:min(i+mdMaxTagLen, len(rs))]))
 	if m == nil {
-		return nil, false, 0
+		return mdHTMLTag{}, false
 	}
 	isA := strings.EqualFold(m[1], "a")
-	hide = isA
+	tag := mdHTMLTag{next: i + utf8.RuneCountInString(m[0])}
+	isLink := false
 	for _, attr := range mdHTMLAttrRe.FindAllStringSubmatch(m[2], -1) {
-		val := attr[2] + attr[3] + attr[4] // only one of the three took part
+		// Only one of the three groups took part. "&amp;" is how a URL's
+		// "&" is written in an attribute.
+		val := html.UnescapeString(attr[2] + attr[3] + attr[4])
 		switch key := strings.ToLower(attr[1]); {
-		case key == "href":
-			hide = false
+		case key == "href" && isA:
+			isLink, tag.href = true, strings.TrimSpace(val)
 		case val != "" && (key == "id" || key == "name" && isA):
-			names = append(names, val)
+			tag.names = append(tag.names, val)
 		}
 	}
-	return names, hide, i + utf8.RuneCountInString(m[0])
+	tag.anchor = isA && !isLink && len(tag.names) > 0
+	return tag, tag.href != "" || len(tag.names) > 0
 }
 
 // anchorTagClose finds the </a> that ends an anchor whose tag stops at

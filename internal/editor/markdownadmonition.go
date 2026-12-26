@@ -102,10 +102,15 @@ func mdAdmonitionStarts(s string) bool {
 	return ok && (a.known || a.quoted)
 }
 
-// admonitionBody returns the lines of the box opening at line i without
-// their indent, and where the walk goes on. Blank lines belong to the body
-// when more of it follows.
-func (r *mdRenderer) admonitionBody(i int) (body []string, next int) {
+// indentedBody returns the lines that belong to the block opening at line i
+// by being indented under it, without their indent, and where the walk goes
+// on. Blank lines belong to the body when more of it follows. A box has such
+// a body, and a footnote (markdownfootnote.go).
+//
+// lazy also takes in lines that are not indented but carry straight on from
+// the one above, as a paragraph in a note may. A box can't have them: they
+// are what tells "!!! note" in prose from a box.
+func (r *mdRenderer) indentedBody(i int, lazy bool) (body []string, next int) {
 	next = i + 1
 	folds := 0 // blocks opened inside the body, whose closing tags are its own
 	for j := i + 1; j < len(r.lines); j++ {
@@ -113,8 +118,14 @@ func (r *mdRenderer) admonitionBody(i int) (body []string, next int) {
 		if strings.TrimSpace(ln) == "" {
 			continue
 		}
-		if mdIndentOf(ln) < 4 || (folds == 0 && r.closesFold(ln)) {
+		if folds == 0 && r.closesFold(ln) {
 			break
+		}
+		if mdIndentOf(ln) < 4 {
+			_, setext := mdSetextRule(ln)
+			if carriesOn := next == j && !setext && !mdStartsBlock(ln); !lazy || !carriesOn {
+				break
+			}
 		}
 		switch {
 		case mdDetailsRe.MatchString(strings.TrimLeft(ln, " \t")):
@@ -137,7 +148,7 @@ func (r *mdRenderer) admonition(i int) (next int, ok bool) {
 	if !ok || r.depth >= mdMaxQuoteDepth {
 		return 0, false
 	}
-	body, next := r.admonitionBody(i)
+	body, next := r.indentedBody(i, false)
 	if len(body) == 0 && !a.quoted {
 		return 0, false
 	}
@@ -162,7 +173,7 @@ func (r *mdRenderer) admonition(i int) (next int, ok bool) {
 	} else {
 		sub.walk(0)
 		sub.trimTrailingBlanks()
-		r.emitSub(sub, bar)
+		r.emitSub(sub, bar, bar)
 	}
 	r.blank()
 	return next, true

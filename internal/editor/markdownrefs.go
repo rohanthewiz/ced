@@ -29,8 +29,10 @@
 // recognising one HIDES it, the reading is strict: a line that is not
 // exactly a definition ("[Note]: read this first") stays prose.
 //
-// Not covered: titles running over several lines, and footnotes ("[^1]"),
-// which look like references but are not links. Both show as written.
+// Footnotes ("[^1]") look like references and share the table, under labels
+// that start with "^"; the rest of them is markdownfootnote.go's.
+//
+// Not covered: titles running over several lines, which show as written.
 
 package editor
 
@@ -104,8 +106,8 @@ func mdLinkAt(rs []rune, i int, refs mdRefs) (text, dest string, next int, ok bo
 // the author named a definition that isn't there, and quietly going to
 // another one would hide the mistake.
 func parseRefAt(rs []rune, i int, refs mdRefs) (text, dest string, next int, ok bool) {
-	if len(refs) == 0 {
-		return "", "", 0, false
+	if len(refs) == 0 || i+1 < len(rs) && rs[i+1] == '^' {
+		return "", "", 0, false // no table, or a footnote's mark
 	}
 	end := closingBracket(rs, i)
 	if end < 0 {
@@ -113,7 +115,8 @@ func parseRefAt(rs []rune, i int, refs mdRefs) (text, dest string, next int, ok 
 	}
 	text = string(rs[i+1 : end])
 	label, next := text, end+1
-	if e := mdLabelEnd(rs, next); e >= 0 {
+	// "[text][^1]" is the text and then a footnote, not a label.
+	if e := mdLabelEnd(rs, next); e >= 0 && rs[next+1] != '^' {
 		if e > next+1 { // "[label][]" leaves the text to be the label
 			label = string(rs[next+1 : e])
 		}

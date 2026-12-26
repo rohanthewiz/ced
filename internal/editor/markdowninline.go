@@ -32,9 +32,9 @@
 //   - Raw HTML is passed through as literal text. Hiding it would lose
 //     content the author wrote; rendering it would need an HTML parser,
 //     which is the dependency this file exists to avoid. The exceptions
-//     have nothing to show: <a name="x"> becomes a "#x" target
-//     (markdownlinks.go) and disappears, and so do comments
-//     (markdowncomment.go).
+//     lose nothing by it: <a href="x">text</a> is drawn as the link it is,
+//     <a name="x"> becomes a "#x" target and disappears (both
+//     markdownlinks.go), and so do comments (markdowncomment.go).
 
 package editor
 
@@ -120,6 +120,12 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 				i = next
 				continue
 			}
+			// After the links, as "[^1](x)" is one.
+			if label, dest, next, ok := mdNoteRefAt(rs, i, refs); ok {
+				emit(mdNoteSpans(label, dest, p))
+				i = next
+				continue
+			}
 		}
 
 		// <https://example.com> — the text IS the URL, so nothing is
@@ -137,14 +143,24 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 					continue
 				}
 			}
-			if names, hide, next := parseHTMLAnchor(rs, i); len(names) > 0 {
-				for _, name := range names {
+			if tag, ok := parseHTMLTag(rs, i); ok {
+				for _, name := range tag.names {
 					emit([]mdSpan{{anchor: name}})
 				}
-				if hide {
-					i = next
-					if end := anchorTagClose(rs, next); end >= 0 {
-						emit(parseNested(string(rs[next:end]), base, p, refs, depth))
+				if tag.href != "" {
+					// Only a whole one, with something in it to click.
+					// Dropping the tags of any other would lose the
+					// destination and say nothing.
+					if end := anchorTagClose(rs, tag.next); end >= 0 && strings.TrimSpace(string(rs[tag.next:end])) != "" {
+						emit(withLink(parseNested(string(rs[tag.next:end]), p.link, p, refs, depth), tag.href))
+						i = end + len("</a>")
+						continue
+					}
+				}
+				if tag.anchor {
+					i = tag.next
+					if end := anchorTagClose(rs, tag.next); end >= 0 {
+						emit(parseNested(string(rs[tag.next:end]), base, p, refs, depth))
 						i = end + len("</a>")
 					}
 					continue

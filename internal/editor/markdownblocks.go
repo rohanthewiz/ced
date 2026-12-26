@@ -236,6 +236,9 @@ func (r *mdRenderer) block(i int) int {
 	if next, ok := r.admonition(i); ok {
 		return next
 	}
+	if next, ok := r.footnote(i); ok {
+		return next
+	}
 	// Only here, at the start of a block: a definition can't interrupt a
 	// paragraph, so "see\n[x]: y" is all prose.
 	if label, dest, n := mdLinkDef(r.lines, i); n > 0 {
@@ -533,15 +536,20 @@ func (r *mdRenderer) blockQuote(i int) int {
 	sub := r.sub(inner, i, r.width-len(bar))
 	sub.depth++
 	sub.run()
-	r.emitSub(sub, bar)
+	r.emitSub(sub, bar, bar)
 	return j
 }
 
-// emitSub takes over the rows of a sub-renderer, putting bar in front of
-// each one.
-func (r *mdRenderer) emitSub(sub *mdRenderer, bar []mdCell) {
-	for _, row := range sub.out {
-		cells := append([]mdCell{}, bar...)
+// emitSub takes over the rows of a sub-renderer, putting first in front of
+// the first one and cont in front of the others: twice the same bar for a
+// quote, a mark and its hanging indent for a footnote.
+func (r *mdRenderer) emitSub(sub *mdRenderer, first, cont []mdCell) {
+	for n, row := range sub.out {
+		prefix := cont
+		if n == 0 {
+			prefix = first
+		}
+		cells := append([]mdCell{}, prefix...)
 		for k, ru := range row.Runes {
 			st := r.pal.base
 			if k < len(row.Styles) {
@@ -1231,7 +1239,7 @@ func mdStartsBlock(s string) bool {
 		return true
 	}
 	return mdQuoteDepth(s) > 0 || mdThematicBreak(s) || mdFoldCloses(s) || mdDetailsRe.MatchString(s) ||
-		mdCommentOpens(s) || mdAdmonitionStarts(s)
+		mdCommentOpens(s) || mdAdmonitionStarts(s) || mdNoteStarts(s)
 }
 
 // mdThematicBreak recognises "---" / "***" / "___" with optional spaces.

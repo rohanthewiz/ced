@@ -377,7 +377,7 @@ func assertNoRenameCall(t *testing.T, fake *fakeLSPConn, why string) {
 // hanging CI.
 func waitRename(t *testing.T, a *App, fake *fakeLSPConn) *lspRenameEvent {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		ev := a.screen.PollEvent()
 		if ev == nil {

@@ -19,6 +19,15 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
+// testWait is how long a test waits for something that WILL happen: a git
+// child, an index build. It is a ceiling, not a delay — a passing test
+// never waits it out — so it is set for the worst machine the suite runs
+// on. It was 3s, which a sharded -race run at load ~250 on 10 cores
+// outlasted twice in tests that pass 10 of 10 when it is quiet (N-158).
+// Only for waits that END in t.Fatal: a test that expects nothing to
+// happen must bound itself, or it takes the whole ceiling.
+const testWait = 20 * time.Second
+
 // pumpAppEvents drains the simulation screen's event queue through
 // handleEvent until cond holds — the same pump pattern the gitdiff and
 // format async tests use, pulled into a helper because every e2e test
@@ -30,10 +39,10 @@ import (
 // lost event instead of hanging the test.
 func pumpAppEvents(t *testing.T, a *App, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for !cond() {
 		if time.Now().After(deadline) {
-			t.Fatal("condition not met within 3s")
+			t.Fatalf("condition not met within %v", testWait)
 		}
 		if !a.screen.HasPendingEvent() {
 			time.Sleep(time.Millisecond)

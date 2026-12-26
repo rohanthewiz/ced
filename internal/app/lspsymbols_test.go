@@ -47,7 +47,7 @@ func TestMenuGoToSymbol_FlushesAndRequests(t *testing.T) {
 
 	a.menuGoToSymbol()
 	// The request runs on a goroutine; wait for its call to be recorded.
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		calls := fake.callLog()
 		if len(calls) > 0 && calls[len(calls)-1] == "documentSymbol:main.go" {

@@ -23,7 +23,7 @@ import (
 // async paste goroutine reports back — same shape as waitForZipEvent.
 func waitForPasteEvent(t *testing.T, a *App) *pasteDoneEvent {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		ev := a.screen.PollEvent()
 		if ev == nil {

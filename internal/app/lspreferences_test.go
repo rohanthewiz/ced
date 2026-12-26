@@ -239,7 +239,7 @@ func TestMenuFindReferences_FlushesAndRequests(t *testing.T) {
 	tab.MoveCursorTo(editor.Position{Line: 1, Col: 5}, false)
 
 	a.menuFindReferences()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		calls := fake.callLog()
 		if len(calls) > 0 && calls[len(calls)-1] == "references:main.go:true" {

@@ -54,7 +54,7 @@ func TestPostResult_WaitsForRoomInsteadOfDropping(t *testing.T) {
 		if !ok {
 			t.Fatal("postResult gave up although room appeared")
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("postResult never delivered")
 	}
 	for i := 0; i < n; i++ {

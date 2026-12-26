@@ -93,7 +93,7 @@ func dwellFire(t *testing.T, a *App, fake *fakeLSPConn) int {
 	before := func() int { _, n := fake.hoverAsked(); return n }()
 	seq := a.hoverDwell.seq
 	a.handleHoverDwellTick(&hoverDwellEvent{when: time.Now(), seq: seq})
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		if _, n := fake.hoverAsked(); n > before {
 			return seq

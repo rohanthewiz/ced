@@ -513,7 +513,7 @@ func folderSearchApp(t *testing.T) (*App, string) {
 // its result, then hands it to the real handler — the main loop's job.
 func awaitProjectSearch(t *testing.T, a *App) *projectSearchEvent {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		ev := a.screen.PollEvent()
 		if ev == nil {

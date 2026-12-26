@@ -46,7 +46,7 @@ func awaitNote(t *testing.T, sent chan gonotes.Note) gonotes.Note {
 	select {
 	case n := <-sent:
 		return n
-	case <-time.After(2 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("timed out waiting for the note to be sent")
 		return gonotes.Note{}
 	}

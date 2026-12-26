@@ -92,7 +92,7 @@ func (f *fakeTermEval) Notifications() []string {
 // path runs Eval on a goroutine, so assertions must wait for it.
 func (f *fakeTermEval) waitEvals(t *testing.T, n int) []string {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		f.mu.Lock()
 		if len(f.evals) >= n {
@@ -723,7 +723,7 @@ func TestTermRealGrshIntegration(t *testing.T) {
 
 	// The Eval goroutine streams into the writer; poll its buffer
 	// directly instead of running the event loop.
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testWait)
 	var got strings.Builder
 	for time.Now().Before(deadline) {
 		got.WriteString(a.term.writer.drain())

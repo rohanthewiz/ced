@@ -55,7 +55,7 @@ func nextHostCall(t *testing.T, calls <-chan hostCall) hostCall {
 	select {
 	case c := <-calls:
 		return c
-	case <-time.After(2 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("hostRun was never called")
 	}
 	return hostCall{}
@@ -181,7 +181,7 @@ func TestHostRunAsync_PostsAPromptFailureWithTheToolsOwnWords(t *testing.T) {
 	a.hostRunAsync(a.rootDir, []string{"xdg-open", a.rootDir}, "Open file manager")
 
 	scr := a.screen.(tcell.SimulationScreen)
-	deadline := time.After(2 * time.Second)
+	deadline := time.After(testWait)
 	for {
 		select {
 		case <-deadline:

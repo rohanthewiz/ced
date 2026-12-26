@@ -596,17 +596,6 @@ and `raised`.
   `Esc u` undoes while editing; ⌘ chords reach the tab. Also by eye: the
   `[↺]` lane and the `✎` header on a light theme.
 
-- **N-158** · raised `2026-1222-1503-markdown-preview-links` · value low
-  **Two git tests time out on a loaded machine.**
-  `TestCommitReceipt_EndToEnd` (gitcommitreceipt_test.go:268) and
-  `TestRefreshGitStatus_CoalescesWhileInFlight` (gitsnapshot_test.go:88)
-  hit "condition not met within 3s" in a sharded `-race` run at load
-  average ~250 on 10 cores. Rerun alone 8 times under the same load: the
-  first failed 1 of 8, the second passed all 8. Load is the likely cause,
-  NOT proven: neither was run on a quiet machine, nor without the preview
-  link change. Run both with `-race -count=10` when it is quiet; if they
-  pass, lengthen the 3s wait.
-
 - **N-159** · raised `2026-1222-1503-markdown-preview-links` · value low
   Hand check of preview links in a real terminal: an `https://` link
   really opening the browser (only the argv is tested), the copy fallback
@@ -721,6 +710,12 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-26, `2026-1226-0840-n155-n158-n137-gopls-check-first-ci` —
+  **N-158** Load it was: both tests pass `-race -count=10` on a quiet
+  machine (load ~2). Every "wait until it happens" in `internal/app`'s tests
+  now shares one 20s ceiling (`testWait`, gitcmd_test.go) in place of 2s, 3s
+  and 5s ones; no passing test waits it out. Full suite passes with `-race`.
 
 - closed 2026-12-26, `2026-1226-0840-n155-n158-n137-gopls-check-first-ci` —
   **N-155** gopls hears about on-disk changes in the real binary

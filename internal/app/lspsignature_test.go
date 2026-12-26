@@ -174,7 +174,7 @@ func TestMenuSignatureHelp_FlushesAndRequests(t *testing.T) {
 	a.activeTabPtr().InsertRune('(')
 
 	a.menuSignatureHelp()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		calls := fake.callLog()
 		if len(calls) > 0 && calls[len(calls)-1] == "signatureHelp:main.go" {

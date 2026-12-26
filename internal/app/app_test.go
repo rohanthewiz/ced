@@ -3087,7 +3087,7 @@ func TestRunCustomAction_NoFileStillRuns(t *testing.T) {
 	}}
 	a.runCustomAction(0)
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		ev := a.screen.PollEvent()
 		if ev == nil {
@@ -3141,7 +3141,7 @@ func TestRunCustomAction_ExecutesAndPostsEvent(t *testing.T) {
 	// The action runs in a goroutine and posts an event back. Pull
 	// events off the screen's queue until we see the done event, with
 	// a sanity timeout so a regression can't hang the suite forever.
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	var done *customActionDoneEvent
 	for time.Now().Before(deadline) && done == nil {
 		ev := a.screen.PollEvent()
@@ -3233,7 +3233,7 @@ func TestRunCustomAction_PromptedExportsValuesAndExpands(t *testing.T) {
 		t.Fatal("Enter on last field should submit")
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		ev := a.screen.PollEvent()
 		if ev == nil {

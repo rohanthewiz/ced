@@ -197,7 +197,7 @@ func (s *ctlSpy) wait(t *testing.T) {
 	t.Helper()
 	select {
 	case <-s.done:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("the split sequence never reached the socket")
 	}
 }

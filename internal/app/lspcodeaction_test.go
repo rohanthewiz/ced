@@ -40,7 +40,7 @@ func actionTestApp(t *testing.T) (*App, *fakeLSPConn, string, *editor.Tab) {
 // verb, so the test meets it at the queue rather than assuming it landed.
 func waitCodeActions(t *testing.T, a *App, fake *fakeLSPConn) *lspCodeActionsEvent {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		ev := a.screen.PollEvent()
 		if ev == nil {
@@ -442,7 +442,7 @@ func awaitReply(t *testing.T, ch chan lsp.ApplyEditResult) lsp.ApplyEditResult {
 	select {
 	case res := <-ch:
 		return res
-	case <-time.After(2 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("applyEdit was never answered — the request goroutine would hang")
 		return lsp.ApplyEditResult{}
 	}
@@ -625,7 +625,7 @@ func TestServeApplyEdit_PostsAndWaits(t *testing.T) {
 		resCh <- r
 	}()
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for a.modal == nil && time.Now().Before(deadline) {
 		if ev, ok := a.screen.PollEvent().(*lspApplyEditEvent); ok {
 			a.handleLSPApplyEdit(ev)
@@ -636,7 +636,7 @@ func TestServeApplyEdit_PostsAndWaits(t *testing.T) {
 		if !res.Applied {
 			t.Errorf("result = %+v, want applied", res)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("the serving goroutine never got its answer")
 	}
 }
@@ -738,7 +738,7 @@ func TestCodeActions_RangeOverlap(t *testing.T) {
 // reports back, so the fake's record is settled before the test reads it.
 func waitCommandDone(t *testing.T, a *App) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		if _, ok := a.screen.PollEvent().(*lspCommandEvent); ok {
 			return

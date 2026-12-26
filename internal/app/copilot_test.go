@@ -131,7 +131,7 @@ func (f *fakeCopilotConn) isClosed() bool {
 // for flows that hop through a goroutine before touching the fake.
 func waitForCopilot(t *testing.T, desc string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		if cond() {
 			return

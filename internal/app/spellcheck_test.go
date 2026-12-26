@@ -208,7 +208,7 @@ func stubSpellLoad(t *testing.T, d *spell.Dictionary, err error) *int {
 // arrives, and hands it to the main-loop handler.
 func waitSpellDict(t *testing.T, a *App) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		if e, ok := a.screen.PollEvent().(*spellDictEvent); ok {
 			a.handleEvent(e)

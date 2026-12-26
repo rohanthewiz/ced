@@ -275,7 +275,7 @@ func TestRequestFileDiff_AsyncRoundTrip(t *testing.T) {
 	a.openFile(file) // registers the source and requests the diff
 
 	// Pump the screen's event queue until the diff event arrives; the
-	// poll runs on a goroutine so a lost event fails the test in 2s
+	// poll runs on a goroutine so a lost event fails the test after testWait
 	// instead of hanging it.
 	events := make(chan tcell.Event, 8)
 	go func() {
@@ -287,7 +287,7 @@ func TestRequestFileDiff_AsyncRoundTrip(t *testing.T) {
 			events <- ev
 		}
 	}()
-	deadline := time.After(2 * time.Second)
+	deadline := time.After(testWait)
 	for {
 		select {
 		case ev := <-events:
@@ -299,7 +299,7 @@ func TestRequestFileDiff_AsyncRoundTrip(t *testing.T) {
 				return
 			}
 		case <-deadline:
-			t.Fatal("no gitDiffEvent arrived within 2s")
+			t.Fatalf("no gitDiffEvent arrived within %v", testWait)
 		}
 	}
 }

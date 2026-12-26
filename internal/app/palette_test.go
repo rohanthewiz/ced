@@ -397,8 +397,8 @@ func buildFinderT(t *testing.T, a *App) {
 	a.finder.Rebuild(func() { close(done) })
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("finder build did not finish within 3s")
+	case <-time.After(testWait):
+		t.Fatalf("finder build did not finish within %v", testWait)
 	}
 }
 

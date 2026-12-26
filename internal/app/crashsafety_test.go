@@ -63,7 +63,7 @@ func rescueFolders(t *testing.T) []string {
 // pollFor drains the screen's queue until an event of type T arrives.
 func pollFor[T tcell.Event](t *testing.T, a *App) T {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		ev := a.screen.PollEvent()
 		if ev == nil {
@@ -189,7 +189,7 @@ func TestOnGoroutinePanic_HandsOffToTheMainLoop(t *testing.T) {
 	// only after it ran.
 	select {
 	case <-crashed:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("goroutine never finished its hand-off wait")
 	}
 }
@@ -218,7 +218,7 @@ func TestGuardedGoroutinePanic_RescuesWhenTheLoopIsStuck(t *testing.T) {
 		if p.Value != "worker exploded" {
 			t.Fatalf("crashed with %v", p.Value)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("the goroutine's panic never reached the editor")
 	}
 	if n := len(rescueFolders(t)); n != 1 {

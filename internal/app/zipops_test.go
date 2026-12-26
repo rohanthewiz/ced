@@ -202,7 +202,7 @@ func TestCreateZip_RootSkipsOwnArchive(t *testing.T) {
 // async zip goroutine reports back — same shape as waitForFormatEvent.
 func waitForZipEvent(t *testing.T, a *App) *zipDoneEvent {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		ev := a.screen.PollEvent()
 		if ev == nil {

@@ -214,7 +214,7 @@ func TestServeRemoteOpen_PostsAndWaits(t *testing.T) {
 	}()
 
 	// Pump the queue the way Run would.
-	deadline := time.After(2 * time.Second)
+	deadline := time.After(testWait)
 	for {
 		ev := a.screen.PollEvent()
 		if ev == nil {
@@ -235,7 +235,7 @@ func TestServeRemoteOpen_PostsAndWaits(t *testing.T) {
 		if err != nil {
 			t.Fatalf("serveRemoteOpen = %v, want nil", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testWait):
 		t.Fatal("serveRemoteOpen did not return after the loop answered")
 	}
 }

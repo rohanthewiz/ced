@@ -685,7 +685,7 @@ func deliverFormatDone(a *App, ev *formatDoneEvent) {
 // goroutine fails the test instead of hanging CI forever.
 func waitForFormatEvent(t *testing.T, a *App) *formatDoneEvent {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		ev := a.screen.PollEvent()
 		if ev == nil {

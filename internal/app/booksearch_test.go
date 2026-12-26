@@ -40,7 +40,7 @@ func searchedBook(t *testing.T) (*App, string, *findAllModal) {
 func findInBook(t *testing.T, a *App, query string) *findAllModal {
 	t.Helper()
 	a.startBookSearch(query, a.findOptions())
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for a.projectSearchActive > 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("the search never answered")

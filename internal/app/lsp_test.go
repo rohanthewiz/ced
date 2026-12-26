@@ -708,7 +708,7 @@ func TestDefinitionAtTheDeclarationOpensUsages(t *testing.T) {
 	if len(a.nav.back) != 0 {
 		t.Error("a definition that is already here must not record a jump")
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testWait)
 	for time.Now().Before(deadline) {
 		calls := fake.callLog()
 		if len(calls) > 0 && calls[len(calls)-1] == "references:main.go:true" {
@@ -792,7 +792,7 @@ func TestMetaClickGoesToDefinition(t *testing.T) {
 			t.Errorf("isMetaClick(%v) = true, want false", mods)
 		}
 	}
-	deadline := time.After(2 * time.Second)
+	deadline := time.After(testWait)
 	for tab.Cursor.Line != 0 {
 		ch := make(chan tcell.Event, 1)
 		go func() { ch <- a.screen.PollEvent() }()
@@ -842,7 +842,7 @@ func TestMenuGoToDefinitionAsync(t *testing.T) {
 
 	a.menuGoToDefinition()
 
-	deadline := time.After(2 * time.Second)
+	deadline := time.After(testWait)
 	for a.activeTabPtr().Cursor.Line != 2 {
 		ch := make(chan tcell.Event, 1)
 		go func() { ch <- a.screen.PollEvent() }()

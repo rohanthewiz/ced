@@ -88,7 +88,7 @@ func TestEndReadChildren_EndsARunningRead(t *testing.T) {
 	endReadChildren()
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(testWait): // still well inside the child's own 30s
 		t.Fatal("a read child outlived endReadChildren")
 	}
 }

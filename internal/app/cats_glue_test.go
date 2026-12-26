@@ -99,7 +99,7 @@ func (s *hookSpy) next() hookReport {
 	select {
 	case r := <-s.got:
 		return r
-	case <-time.After(2 * time.Second):
+	case <-time.After(testWait):
 		s.t.Fatal("no state report reached the hook socket")
 		return hookReport{}
 	}

@@ -268,7 +268,8 @@ func TestMDPalette_TextRolesReadOnEveryBuiltin(t *testing.T) {
 			"inline": pal.inline, "code": pal.code, "h1": pal.h1, "h2": pal.h2,
 			"h3": pal.h3, "quote": pal.quote, "link": pal.link, "image": pal.image,
 			"meta": pal.meta, "tblHead": pal.tblHead, "bullet": pal.bullet,
-			"check": pal.check,
+			"check": pal.check, "note": pal.notes[mdNotePlain], "tip": pal.notes[mdNoteGood],
+			"warning": pal.notes[mdNoteWarn], "danger": pal.notes[mdNoteBad],
 		}
 		for name, st := range roles {
 			fg, bg, _ := st.Decompose()

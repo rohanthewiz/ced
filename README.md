@@ -1596,7 +1596,13 @@ and quotes:
 - **Tables** never cut a cell. Text too long for its column runs on below,
   and when that makes it hard to see where a row ends, the rows get rules
   between them.
-- **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written.
+- **Boxed notes** as MkDocs has them: `!!! warning "Title"` with the text
+  indented by four spaces under it. The colour says what kind it is: green
+  for a tip, amber for a warning, red for a danger, plain for the rest.
+  `??? note "Title"` is closed until you click its title or pick it with
+  `Tab` and press `Enter`, and `???+` starts open.
+- **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written,
+  except a `<details>` block, which opens and closes the same way.
 
 ### Finding in a preview
 

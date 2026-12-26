@@ -57,7 +57,7 @@ internal/editor/
   diskstamp.go                Disk version: (mtime,size,inode) stamp + content sum
   encoding.go                 Non-UTF-8 files held as Windows-1252; control-rune stand-ins
   highlight.go syntax.go      Chroma → CLASS grid (1 byte/rune) + palette; re-lex settle policy + grid patch
-  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, comments, find
+  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, boxes, comments, find
   softwrap.go                 Soft-wrap layout, row-unit scroll/hit-test/Up-Down
   find.go replace.go          The one match scanner; replace current/all
   multiedit.go multicaret.go  Multi-range edit (one undo step); secondary carets
@@ -717,6 +717,13 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   a LINK to `MDFoldPrefix` + source line, so click / Tab / Enter / label
   come from the link code. STRICT like `mdLinkDef`: unclosed or odd shapes
   are drawn as written. Toggles are per EditRev on the tab.
+- Boxes (editor/markdownadmonition.go): `!!! kind "title"` + a body indented
+  4 = the quote's bar around a sub-renderer; `???` / `???+` = the same fold
+  link and toggled set as `<details>` (`foldTitle`, `fileOnly`). STRICT: a
+  body or a quoted title, else prose; only a known kind or a quoted title
+  ends a paragraph. Ink = STATUS colours (`noteStyles`), never syntax ones.
+  GitHub's `> [!NOTE]`, mermaid, footnotes and images are left out on
+  purpose.
 - Find (editor/markdownfind.go) searches the page's TEXTS, not the source
   and not the rows: a text is one paragraph / item / cell / code line with
   its markup gone (`mdText`), and every drawn cell is stamped with its text

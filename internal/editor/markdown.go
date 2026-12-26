@@ -163,6 +163,7 @@ type mdPalette struct {
 	tblRule tcell.Style
 	tblHead tcell.Style
 	check   tcell.Style
+	notes   [4]tcell.Style // a box's bar and title, by mdNote
 }
 
 // mdPaletteFor derives the render styles from the active theme.
@@ -207,6 +208,7 @@ func mdPaletteFor(th theme.Theme) mdPalette {
 		tblRule: base.Foreground(th.Subtle),
 		tblHead: base.Foreground(accent).Bold(true),
 		check:   base.Foreground(ink(th.GitAdded, th.BG)).Bold(true),
+		notes:   noteStyles(base, accent, ink(th.GitAdded, th.BG), ink(th.DiagWarning, th.BG), ink(th.DiagError, th.BG)),
 	}
 }
 

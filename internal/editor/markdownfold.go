@@ -38,6 +38,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/gdamore/tcell/v2"
 )
 
 // MDFoldPrefix starts the destination of a fold's summary; the source line
@@ -107,7 +109,9 @@ func mdFoldAt(lines []string, i int) (mdFold, bool) {
 			continue
 		}
 		switch {
-		case mdDetailsRe.MatchString(lines[k]):
+		// At any indent, as the closing tag is: a block inside an indented
+		// body (markdownadmonition.go) would otherwise only count down.
+		case mdDetailsRe.MatchString(strings.TrimLeft(lines[k], " \t")):
 			depth++
 		case mdFoldCloses(lines[k]):
 			if depth--; depth == 0 {
@@ -143,17 +147,8 @@ func (r *mdRenderer) fold(i int) (next int, ok bool) {
 	}
 	line := i + r.srcBase
 	open := f.open != r.toggled[line]
-	mark := "▸ "
-	if open {
-		mark = "▾ "
-	}
-	dest := MDFoldPrefix + strconv.Itoa(line)
-	head := styleCells(mark, r.pal.bullet)
-	for k := range head {
-		head[k].link = dest
-	}
 	r.blank()
-	r.emitWrapped(i, head, styleCells("  ", r.pal.base), withLink(r.inline(f.label, r.pal.link), dest))
+	r.foldTitle(i, nil, open, r.pal.bullet, r.inline(f.label, r.pal.link))
 	r.blank()
 	// The collecting walk reads closed bodies too: a link definition in one
 	// serves the whole document.
@@ -161,23 +156,39 @@ func (r *mdRenderer) fold(i int) (next int, ok bool) {
 		r.openFolds++
 		return f.body, true
 	}
-	r.readClosed(f.body, f.end, line)
+	r.sub(r.lines[f.body:f.end], f.body, r.width).fileOnly(line)
 	return f.end + 1, true
 }
 
-// readClosed files the texts of a closed block, lines from up to to, whose
-// tag is on source line line. The rows it lays out on the way are dropped.
-//
-// Block by block rather than through run: a leading "---" is front matter
-// to run, and only a rule to the walk that reads the block when it is open.
-// Both must file the same texts.
-func (r *mdRenderer) readClosed(from, to, line int) {
-	sub := r.sub(r.lines[from:to], from, r.width)
-	sub.closed = closedWith(r.closed, line)
-	sub.plain = true
-	for i := 0; i < len(sub.lines); {
-		i = sub.block(i)
+// foldTitle emits the row a fold is opened by: the mark and the title, one
+// link to the fold (MDFoldPrefix), behind bar when the fold is drawn as a
+// box (markdownadmonition.go).
+func (r *mdRenderer) foldTitle(i int, bar []mdCell, open bool, mark tcell.Style, title []mdSpan) {
+	sign := "▸ "
+	if open {
+		sign = "▾ "
 	}
+	dest := MDFoldPrefix + strconv.Itoa(i+r.srcBase)
+	head := styleCells(sign, mark)
+	for k := range head {
+		head[k].link = dest
+	}
+	first := append(append([]mdCell{}, bar...), head...)
+	cont := append(append([]mdCell{}, bar...), styleCells("  ", r.pal.base)...)
+	r.emitWrapped(i, first, cont, withLink(title, dest))
+}
+
+// fileOnly files the texts of a closed block, whose first line is source
+// line line, from a sub-renderer over its body. The rows it lays out on the
+// way are dropped.
+//
+// Through walk rather than run: a leading "---" is front matter to run, and
+// only a rule to the walk that reads the block when it is open. Both must
+// file the same texts.
+func (r *mdRenderer) fileOnly(line int) {
+	r.closed = closedWith(r.closed, line)
+	r.plain = true
+	r.walk(0)
 }
 
 // ToggleMDFold opens or closes the fold a link destination names, and

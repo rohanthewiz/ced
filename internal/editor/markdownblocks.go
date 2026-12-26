@@ -191,10 +191,15 @@ func (r *mdRenderer) run() {
 	if len(r.lines) > 0 && strings.TrimSpace(r.lines[0]) == "---" {
 		i = r.frontMatter()
 	}
+	r.walk(i)
+	r.trimTrailingBlanks()
+}
+
+// walk renders the blocks from line i on.
+func (r *mdRenderer) walk(i int) {
 	for i < len(r.lines) {
 		i = r.block(i)
 	}
-	r.trimTrailingBlanks()
 }
 
 // block dispatches one block starting at line i and returns the index of
@@ -223,15 +228,12 @@ func (r *mdRenderer) block(i int) int {
 		return r.blockQuote(i)
 	}
 	if next, ok := mdCommentAt(r.lines, i); ok {
-		// Above everything else, the blank line under a comment separates it
-		// from the title and nothing from anything: drawn, it would push
-		// every generated page down a row.
-		for len(r.out) == 0 && next < len(r.lines) && strings.TrimSpace(r.lines[next]) == "" {
-			next++
-		}
 		return next
 	}
 	if next, ok := r.fold(i); ok {
+		return next
+	}
+	if next, ok := r.admonition(i); ok {
 		return next
 	}
 	// Only here, at the start of a block: a definition can't interrupt a
@@ -275,9 +277,10 @@ func (r *mdRenderer) emit(src int, cells []mdCell) {
 
 // blank emits one empty row, collapsing a run of them. Markdown treats
 // any number of blank lines as one paragraph break, and a document
-// written with generous spacing would otherwise render as mostly air.
+// written with generous spacing would otherwise render as mostly air. At
+// the top there is nothing to stand apart from, so none is drawn there.
 func (r *mdRenderer) blank() {
-	if n := len(r.out); n > 0 && len(r.out[n-1].Runes) == 0 {
+	if n := len(r.out); n == 0 || len(r.out[n-1].Runes) == 0 {
 		return
 	}
 	r.out = append(r.out, MDRow{Src: -1})
@@ -1228,7 +1231,7 @@ func mdStartsBlock(s string) bool {
 		return true
 	}
 	return mdQuoteDepth(s) > 0 || mdThematicBreak(s) || mdFoldCloses(s) || mdDetailsRe.MatchString(s) ||
-		mdCommentOpens(s)
+		mdCommentOpens(s) || mdAdmonitionStarts(s)
 }
 
 // mdThematicBreak recognises "---" / "***" / "___" with optional spaces.

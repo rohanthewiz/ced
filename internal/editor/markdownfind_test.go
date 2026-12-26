@@ -339,7 +339,7 @@ func TestSearchMarkdown_NamesHitsForATab(t *testing.T) {
 // same texts at any width, with every block open or closed.
 func TestMDTexts_DontDependOnTheLayout(t *testing.T) {
 	src := "---\ntitle: x\n---\n# H\n\n> q\n> - l\n\n1. [a][r] item\n   more\n\n| a | b |\n|---|---|\n| `c` | d e f g h i j k l |\n\n" +
-		"<details>\n<summary>S <b>x</b></summary>\n\n---\n\ttext\n\n> quote\n</details>\n\n[r]: http://x\n"
+		"<details>\n<summary>S <b>x</b></summary>\n\n---\n\ttext\n\n> quote\n</details>\n\n!!! tip \"T\"\n    - x\n\n??? note\n    ---\n    a: b\n    ---\n\n    ???+ bug \"B\"\n        y\n\n[r]: http://x\n"
 	texts := layoutTexts(t, src)
 	for i, got := range texts {
 		if !slices.Equal(got, texts[0]) {
@@ -379,6 +379,8 @@ func FuzzMDTexts(f *testing.F) {
 	f.Add("<details>\n<summary>a</summary>\n\n> q\n</details>\n- b\n  </details>")
 	f.Add("<details>\n    code\n    </details>\n| a | b |\n|--|--|\n| c\td |")
 	f.Add("<details open><summary>a</summary>\n<details>\n---\nx: y\n---\n</details>\n</details>")
+	f.Add("???+ tip \"t\"\n    ---\n    a: b\n    ---\n\n    ??? note\n        x\n    > y\n!!! z\n  w")
+	f.Add("<details>\n!!! note\n    <details>\n    a\n    </details>\n    b\n    </details>\n")
 	f.Fuzz(func(t *testing.T, src string) {
 		texts := layoutTexts(t, src)
 		if !slices.Equal(texts[0], texts[2]) || !slices.Equal(texts[1], texts[3]) {

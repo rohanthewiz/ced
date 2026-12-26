@@ -174,6 +174,7 @@ func FuzzRenderMarkdown(f *testing.F) {
 	f.Add("[a][b] [c] ![d][]\n\n[b]: x.md\n[c]:\n<y z>\n'T'\n")
 	f.Add("> [a]\n> > <a name=\"x\"></a>\n\n- [b]\n\n  [a]: u\n")
 	f.Add("| [a] |\n|---|\n| <a id=x>y</a> |\n\n[a]: <> (c)\n")
+	f.Add("!!! tip\n\t[a]\n\n    ??? \"\"\n        [a]: x\n!!! note \"\"\n")
 	f.Add("# <a name='q'></a>\n\n[]: x\n[\\]: y\n<a name=\"")
 	f.Fuzz(func(t *testing.T, src string) {
 		lines := strings.Split(src, "\n")

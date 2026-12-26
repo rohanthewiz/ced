@@ -8,6 +8,7 @@
 package editor
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -214,6 +215,114 @@ func TestRenderMarkdown_Table(t *testing.T) {
 	}
 	if !head || !rule || !body {
 		t.Errorf("table incomplete (head=%v rule=%v body=%v): %q", head, rule, body, rows)
+	}
+}
+
+// TestRenderMarkdown_TableCellsWrap pins that nothing in a table is cut: a
+// cell too long for its column runs on below, its row names its source line
+// once, and rules between the rows say which lines belong together.
+func TestRenderMarkdown_TableCellsWrap(t *testing.T) {
+	const src = "| Key | What it does |\n| --- | --- |\n" +
+		"| space | a page down, and at the end the next chapter |\n| b | the contents |"
+	want := []string{
+		"│ Key   │ What it does        │",
+		"├───────┼─────────────────────┤",
+		"│ space │ a page down, and at │",
+		"│       │ the end the next    │",
+		"│       │ chapter             │",
+		"├───────┼─────────────────────┤",
+		"│ b     │ the contents        │",
+	}
+	rows := renderRows(src, 31)
+	var got []string
+	var srcs []int
+	for _, r := range rows {
+		if len(r.Runes) > 0 {
+			got = append(got, string(r.Runes))
+			srcs = append(srcs, r.Src)
+		}
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !slices.Equal(srcs, []int{0, 1, 2, -1, -1, -1, 3}) {
+		t.Errorf("source lines = %v", srcs)
+	}
+}
+
+// TestRenderMarkdown_TableThatFitsHasNoInnerRules pins the other half: rules
+// between the rows are for telling wrapped rows apart, not for every table.
+func TestRenderMarkdown_TableThatFitsHasNoInnerRules(t *testing.T) {
+	n := 0
+	for _, r := range renderMD("| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |", 40) {
+		if strings.HasPrefix(r, "├") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d rules, want the header's alone", n)
+	}
+}
+
+// TestRenderMarkdown_TableAnchorsLandOnTheirRow pins that wrapping every row
+// before drawing any didn't move an HTML anchor off the row it is in.
+func TestRenderMarkdown_TableAnchorsLandOnTheirRow(t *testing.T) {
+	rows := renderRows("| a |\n| --- |\n| one |\n| <a name=\"two\"></a>two |", 40)
+	at, ok := MDRowForAnchor(rows, "two")
+	if !ok || !strings.Contains(string(rows[at].Runes), "two") {
+		t.Errorf("anchor on row %d (found %v)", at, ok)
+	}
+}
+
+// TestRenderMarkdown_TableRulesOnlyWhereNeeded pins when a wrapped table
+// goes without inner rules: a filled first column already says where each
+// row starts, and stops saying it once it wraps or has a gap.
+func TestRenderMarkdown_TableRulesOnlyWhereNeeded(t *testing.T) {
+	for _, c := range []struct {
+		name, body string
+		rules      int // the header's included
+	}{
+		{"two lines, first column filled", "| a | one two three four |\n| b | x |", 1},
+		{"a gap in the first column", "| a | one two three four |\n| | x |", 2},
+		{"the first column wraps", "| one two three four | a |\n| b | x |", 2},
+	} {
+		n := 0
+		for _, r := range renderMD("| h | h |\n| --- | --- |\n"+c.body, 21) {
+			if strings.HasPrefix(r, "├") {
+				n++
+			}
+		}
+		if n != c.rules {
+			t.Errorf("%s: %d rules, want %d", c.name, n, c.rules)
+		}
+	}
+}
+
+// TestFitColumns pins who gives up width when a table is too wide: prose
+// before words, and the column with most to wrap last.
+func TestFitColumns(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		lens  [][]int
+		words []int
+		avail int
+		want  []int
+	}{
+		{"prose pays for a long path", [][]int{{40}, {200}}, []int{40, 9}, 77, []int{40, 37}},
+		{"short columns keep their width", [][]int{{3}, {100}, {4}}, []int{3, 8, 4}, 47, []int{3, 40, 4}},
+		{"the longer text gets more, not all", [][]int{{60}, {500}}, []int{10, 10}, 80, []int{21, 59}},
+		{"one long cell doesn't rule its column", [][]int{{60, 60, 60, 60}, {240, 9, 9, 9}}, []int{9, 9}, 80, []int{40, 40}},
+		{"words break when they must", [][]int{{40}, {200}}, []int{40, 9}, 30, []int{21, 9}},
+		{"no room at all", [][]int{{5}, {5}}, []int{5, 5}, 0, []int{1, 1}},
+	} {
+		widths := make([]int, len(c.lens))
+		for i, l := range c.lens {
+			widths[i] = slices.Max(l)
+		}
+		fitColumns(widths, c.words, c.lens, c.avail)
+		if !slices.Equal(widths, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, widths, c.want)
+		}
 	}
 }
 

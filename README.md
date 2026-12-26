@@ -1587,6 +1587,15 @@ go to the ends of the real line, and the status bar shows ` · wrap`
 (click it to unwrap). A wrapped file stays wrapped when its tabs come
 back in your next session.
 
+### What the markdown preview draws
+
+`Esc v` draws a markdown file as a document. Beyond headings, lists, code
+and quotes:
+
+- **Tables** never cut a cell. Text too long for its column runs on below,
+  and when that makes it hard to see where a row ends, the rows get rules
+  between them.
+
 ### Links in the markdown preview
 
 In a markdown preview (`Esc v`), click a link to follow it:

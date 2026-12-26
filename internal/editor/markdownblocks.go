@@ -29,6 +29,7 @@
 package editor
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -62,6 +63,7 @@ func renderMarkdownFolds(lines []string, width int, th theme.Theme, toggled map[
 		th:      th,
 		refs:    mdRefs{},
 		toggled: toggled,
+		texts:   new(int),
 	}
 	if mdMayHaveRefs(lines) {
 		// The first walk fills refs, a map both copies share; the rows it
@@ -106,6 +108,23 @@ type mdRenderer struct {
 	// openFolds how many the walk is inside of (markdownfold.go).
 	toggled   map[int]bool
 	openFolds int
+
+	// texts counts the logical texts laid out so far: a paragraph, a list
+	// item, one table cell. Shared with sub-renderers, so a number names one
+	// text in the whole document (mdCell.text).
+	texts *int
+}
+
+// textCells is spansToCells for one logical text, stamping its number on
+// every cell so the pieces wrapping makes of it can be told from their
+// neighbours'.
+func (r *mdRenderer) textCells(spans []mdSpan) []mdCell {
+	*r.texts++
+	cells := spansToCells(spans)
+	for i := range cells {
+		cells[i].text = *r.texts
+	}
+	return cells
 }
 
 // inline parses a block's text and notes the HTML anchors in it for the
@@ -226,7 +245,7 @@ func (r *mdRenderer) trimTrailingBlanks() {
 // first and every continuation with cont. The two prefixes are what give
 // a list item its hanging indent and a block quote its bar on every row.
 func (r *mdRenderer) emitWrapped(src int, first, cont []mdCell, spans []mdSpan) {
-	body := spansToCells(spans)
+	body := r.textCells(spans)
 	avail := r.width - len(first)
 	if avail < 4 {
 		avail = 4
@@ -252,9 +271,6 @@ func (r *mdRenderer) emitWrapped(src int, first, cont []mdCell, spans []mdSpan) 
 			s = -1
 		}
 		r.emit(s, row)
-		if n > 0 && linkContinues(chunks[n-1], chunk) {
-			r.out[len(r.out)-1].Links[0].Cont = true
-		}
 	}
 }
 
@@ -467,6 +483,7 @@ func (r *mdRenderer) blockQuote(i int) int {
 		refs:    r.refs,
 		collect: r.collect,
 		toggled: r.toggled,
+		texts:   r.texts,
 	}
 	if sub.width < 8 {
 		sub.width = 8
@@ -480,7 +497,9 @@ func (r *mdRenderer) blockQuote(i int) int {
 				st = row.Styles[k]
 			}
 			link, _ := row.LinkAt(k)
-			cells = append(cells, mdCell{r: ru, st: st, link: link.Dest})
+			cells = append(cells, mdCell{
+				r: ru, st: st, link: link.Dest, text: link.text, cont: link.Cont && k == link.Start,
+			})
 		}
 		// The sub-renderer already offset Src into buffer numbering, so
 		// this row is emitted with srcBase temporarily neutralised.
@@ -492,11 +511,6 @@ func (r *mdRenderer) blockQuote(i int) int {
 		out := &r.out[len(r.out)-1]
 		out.Anchor, out.Level = row.Anchor, row.Level
 		out.Names = append(out.Names, row.Names...)
-		// Re-emitting found the same runs, two columns along; which of them
-		// continue a link is known only from the wrap inside the quote.
-		for k := range out.Links {
-			out.Links[k].Cont = row.Links[k].Cont
-		}
 	}
 	r.pending = append(r.pending, sub.pending...)
 	return j
@@ -619,8 +633,25 @@ func (r *mdRenderer) tableAt(i int) (cols int, aligns []int, ok bool) {
 }
 
 // table renders the whole block: header, a rule, then the body rows,
-// laid out in columns sized to their content and shrunk proportionally
-// when the window cannot hold them.
+// laid out in columns sized to their content and narrowed when the window
+// cannot hold them (fitColumns).
+//
+// A cell too long for its column WRAPS, and the row grows to its tallest
+// cell. It used to be cut with an ellipsis, which in a document means
+// words the reader has no way of getting at:
+//
+//	│ Key   │ What it does        │
+//	├───────┼─────────────────────┤
+//	│ space │ a page down, and at │
+//	│       │ the end the next    │
+//	│       │ chapter             │
+//	├───────┼─────────────────────┤   ← a rule between body rows
+//	│ b     │ the contents        │
+//
+// The rules between body rows appear only where they are needed to see
+// which lines belong together. A blank first cell says "still the same
+// row" just as well, so a table whose first column is always filled and
+// never wraps does without them until some row is mdTallRow lines high.
 func (r *mdRenderer) table(i, cols int, aligns []int) int {
 	type row struct {
 		cells []string
@@ -635,14 +666,21 @@ func (r *mdRenderer) table(i, cols int, aligns []int) int {
 		rows = append(rows, row{cells: mdSplitRow(r.lines[j]), src: j})
 	}
 
+	if r.collect {
+		return j // a table defines nothing, and measuring it is not free
+	}
+
 	// Width per column is the widest RENDERED cell — markup stripped,
 	// since "**yes**" occupies three columns, not seven.
 	widths := make([]int, cols)
+	words := make([]int, cols)
+	lens := make([][]int, cols)
 	for _, rw := range rows {
 		for c := 0; c < cols && c < len(rw.cells); c++ {
-			if n := mdVisibleLen(rw.cells[c], r.pal, r.refs); n > widths[c] {
-				widths[c] = n
-			}
+			n, word := mdVisibleLen(rw.cells[c], r.pal, r.refs)
+			widths[c] = max(widths[c], n)
+			words[c] = max(words[c], word)
+			lens[c] = append(lens[c], n)
 		}
 	}
 	// " x │ " per column: one pad each side plus a separator between.
@@ -652,77 +690,148 @@ func (r *mdRenderer) table(i, cols int, aligns []int) int {
 		total += w
 	}
 	if total > r.width {
-		shrinkColumns(widths, r.width-frame)
+		fitColumns(widths, words, lens, r.width-frame)
 	}
 
-	r.blank()
+	// Every row is wrapped before any is drawn: whether the body rows need
+	// rules between them depends on all of them.
+	tallest, clear := 1, true
+	wrapped := make([][][][]mdCell, len(rows)) // row, column, line
+	heights := make([]int, len(rows))
+	names := make([][]string, len(rows)) // each row's HTML anchors
+	outer := r.pending                   // read before the table, so they go on its first row
 	for n, rw := range rows {
 		st := r.pal.base
 		if n == 0 {
 			st = r.pal.tblHead
 		}
+		r.pending = nil
+		wrapped[n] = make([][][]mdCell, cols)
+		heights[n] = 1
+		for c := 0; c < cols && c < len(rw.cells); c++ {
+			lines := wrapCells(r.textCells(r.inline(rw.cells[c], st)), widths[c])
+			wrapped[n][c] = lines
+			heights[n] = max(heights[n], len(lines))
+		}
+		names[n] = r.pending
+		if n > 0 {
+			tallest = max(tallest, heights[n])
+			clear = clear && len(wrapped[n][0]) == 1
+		}
+	}
+	r.pending = outer
+	ruled := tallest >= mdTallRow || tallest > 1 && !clear
+
+	// rule draws a line across the table, src the source line it stands for.
+	rule := func(src int) {
 		var cells []mdCell
 		for c := 0; c < cols; c++ {
-			cells = append(cells, mdCell{r: '│', st: r.pal.tblRule}, mdCell{r: ' ', st: r.pal.base})
-			var txt string
-			if c < len(rw.cells) {
-				txt = rw.cells[c]
+			// The corner glyph names the junction it actually is —
+			// a rule that used ┼ at both ends would draw a table
+			// with four stubs poking out of its sides.
+			j := '┼'
+			if c == 0 {
+				j = '├'
 			}
-			spans := r.inline(txt, st)
-			cells = append(cells, alignCells(spansToCells(spans), widths[c], aligns[c], r.pal.base)...)
-			cells = append(cells, mdCell{r: ' ', st: r.pal.base})
+			cells = append(cells, mdCell{r: j, st: r.pal.tblRule})
+			cells = append(cells, repeatCells('─', widths[c]+2, r.pal.tblRule)...)
 		}
-		cells = append(cells, mdCell{r: '│', st: r.pal.tblRule})
-		r.emit(rw.src, cells)
-		if n == 0 {
+		r.emit(src, append(cells, mdCell{r: '┤', st: r.pal.tblRule}))
+	}
+
+	r.blank()
+	for n, rw := range rows {
+		r.pending = append(r.pending, names[n]...)
+		for k := 0; k < heights[n]; k++ {
+			var cells []mdCell
+			for c := 0; c < cols; c++ {
+				var line []mdCell
+				if k < len(wrapped[n][c]) {
+					line = wrapped[n][c][k]
+				}
+				cells = append(cells, mdCell{r: '│', st: r.pal.tblRule}, mdCell{r: ' ', st: r.pal.base})
+				cells = append(cells, alignCells(line, widths[c], aligns[c], r.pal.base)...)
+				cells = append(cells, mdCell{r: ' ', st: r.pal.base})
+			}
+			// As for a wrapped paragraph, only the first line of a row
+			// claims the source line.
+			src := rw.src
+			if k > 0 {
+				src = -1
+			}
+			r.emit(src, append(cells, mdCell{r: '│', st: r.pal.tblRule}))
+		}
+		switch {
+		case n == 0:
 			// The rule after the header uses the DELIMITER line as its
 			// source, so clicking it lands on the row that defines the
 			// table's alignment — the line a user editing the table
 			// actually wants.
-			var rule []mdCell
-			for c := 0; c < cols; c++ {
-				// The corner glyph names the junction it actually is —
-				// a rule that used ┼ at both ends would draw a table
-				// with four stubs poking out of its sides.
-				j := '┼'
-				if c == 0 {
-					j = '├'
-				}
-				rule = append(rule, mdCell{r: j, st: r.pal.tblRule})
-				rule = append(rule, repeatCells('─', widths[c]+2, r.pal.tblRule)...)
-			}
-			rule = append(rule, mdCell{r: '┤', st: r.pal.tblRule})
-			r.emit(i+1, rule)
+			rule(i + 1)
+		case ruled && n < len(rows)-1:
+			rule(-1)
 		}
 	}
 	r.blank()
 	return j
 }
 
-// shrinkColumns reduces the widest columns one cell at a time until the
-// set fits in avail. Taking from the widest is what keeps a table of one
-// long prose column and three short ones from crushing the short ones
-// into nothing.
-func shrinkColumns(widths []int, avail int) {
-	if avail < len(widths) {
-		avail = len(widths)
-	}
+// mdTallRow is how many lines a table row may have before the rows get
+// rules between them whatever their first column looks like.
+const mdTallRow = 3
+
+// fitColumns narrows widths, each column's natural width, until the set
+// takes no more than avail. lens holds the length of every cell of a
+// column, words its longest word.
+//
+// Every column starts at its longest word, so a path or an identifier
+// stays in one piece: half a path is worth less than a taller row. What is
+// left over goes out one cell of width at a time, to the column where it
+// saves the most lines. A text of n characters takes about n/w lines at
+// width w, so one more cell saves n/w - n/(w+1), summed over the cells that
+// still have to wrap. The result gives a column of long prose most of the
+// room without starving the one beside it, which neither equal shares nor
+// "whatever the short columns leave" manages.
+//
+// When not even the longest words fit side by side some of them have to
+// break, and the widest column is the one to give way.
+func fitColumns(widths, words []int, lens [][]int, avail int) {
+	natural := slices.Clone(widths) // the most a column can use
 	total := 0
-	for _, w := range widths {
-		total += w
+	for c := range widths {
+		widths[c] = max(words[c], 1)
+		total += widths[c]
 	}
-	for total > avail {
-		worst, wi := 0, -1
-		for i, w := range widths {
-			if w > worst {
-				worst, wi = w, i
+	for total > max(avail, len(widths)) {
+		widest := 0
+		for c, w := range widths {
+			if w > widths[widest] {
+				widest = c
 			}
 		}
-		if wi < 0 || worst <= 1 {
+		widths[widest]--
+		total--
+	}
+	for ; total < avail; total++ {
+		best, most := -1, 0.0
+		for c, w := range widths {
+			if w >= natural[c] {
+				continue // everything in it is on one line already
+			}
+			n := 0
+			for _, l := range lens[c] {
+				if l > w {
+					n += l
+				}
+			}
+			if saved := float64(n) / float64(w*(w+1)); saved > most {
+				best, most = c, saved
+			}
+		}
+		if best < 0 {
 			return
 		}
-		widths[wi]--
-		total--
+		widths[best]++
 	}
 }
 
@@ -801,8 +910,8 @@ func codeCells(line string, styles []tcell.Style, base tcell.Style) []mdCell {
 }
 
 // alignCells pads cells to width per a GFM alignment code (0 left,
-// 1 center, 2 right), truncating with an ellipsis when the column was
-// shrunk below the content.
+// 1 center, 2 right). It truncates with an ellipsis what is still too long,
+// which a table no longer hands it (its cells are wrapped to fit first).
 func alignCells(cells []mdCell, width, align int, pad tcell.Style) []mdCell {
 	if len(cells) > width {
 		if width <= 1 {
@@ -828,6 +937,10 @@ func alignCells(cells []mdCell, width, align int, pad tcell.Style) []mdCell {
 // wrapCells word-wraps cells to width, breaking on spaces and hard-
 // breaking any single word longer than the line (a URL, a long
 // identifier) rather than letting it run off the pane.
+//
+// It is the only code that breaks a link in two, so it is also what marks
+// the second half (mdCell.cont): whatever is then done with the lines, the
+// mark is on the cell that needs it.
 func wrapCells(cells []mdCell, width int) [][]mdCell {
 	if width < 1 {
 		width = 1
@@ -877,6 +990,9 @@ func wrapCells(cells []mdCell, width int) [][]mdCell {
 		for len(out[i]) > 0 && out[i][len(out[i])-1].r == ' ' {
 			out[i] = out[i][:len(out[i])-1]
 		}
+		if i > 0 && linkContinues(out[i-1], out[i]) {
+			out[i][0].cont = true
+		}
 	}
 	return out
 }
@@ -899,9 +1015,15 @@ func hardWrap(cells []mdCell, width int) [][]mdCell {
 }
 
 // mdVisibleLen is how many columns a cell's text will occupy once its
-// markup is gone — what the table layout has to measure.
-func mdVisibleLen(s string, p mdPalette, refs mdRefs) int {
-	return utf8.RuneCountInString(mdSpansText(parseInline(s, p.base, p, refs, 0)))
+// markup is gone, and how many its longest word does — what the table
+// layout has to measure. A word is what wrapCells won't break unless it
+// must: anything between two spaces.
+func mdVisibleLen(s string, p mdPalette, refs mdRefs) (total, word int) {
+	text := mdSpansText(parseInline(s, p.base, p, refs, 0))
+	for _, w := range strings.Fields(text) {
+		word = max(word, utf8.RuneCountInString(w))
+	}
+	return utf8.RuneCountInString(text), word
 }
 
 // mdSpansText is the plain text of a run of spans: what will be read,

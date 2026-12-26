@@ -680,7 +680,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   Block text goes through `r.inline`, which carries the table and collects
   anchors; only `mdVisibleLen` calls `parseInline` directly (it measures).
 - Keyboard (N-156): Tab / Shift-Tab pick (`Tab.MDPickLink`), Enter
-  follows. The unit is `MDLinkStop` (a whole link); only `emitWrapped`
+  follows. The unit is `MDLinkStop` (a whole link); only `wrapCells`
   marks a wrapped link's later rows (`MDLink.Cont`) — never infer it from
   columns. The pick is on the TAB (`mdPick`, stamped rev + width), kept
   after a follow so Go back finds it. It counts only while ON SCREEN
@@ -700,6 +700,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   accent-soft and syn-constant are purple in most palettes. Fenced syntax
   tokens get `slabInk`: back only what the slab took (target = their
   page contrast, capped at the floor), so comments stay quieter.
+- Tables (`mdRenderer.table`): a cell WRAPS, never cut. Widths =
+  `fitColumns` (longest words first, the rest where it saves most lines).
+  Rules between body rows only when a blank first cell can't say "same row"
+  (`mdTallRow`). Two columns can each hold half a link on one row, so runs
+  are joined by their text's number (`mdCell.text`), not by order.
 - Collapsible blocks (editor/markdownfold.go): `<details>`/`<summary>`
   draws as `▸`/`▾` + summary, closed unless `open`. The walk stays flat
   (open = carry on into the body, closed = jump past it); the summary is

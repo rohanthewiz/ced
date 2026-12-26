@@ -342,3 +342,37 @@ func TestMDPickedLink_DiesWithItsLayout(t *testing.T) {
 		t.Error("picked a link in a document without one")
 	}
 }
+
+// TestMDLinkStops_WrappedInsideATable pins that two links wrapping side by
+// side stay two stops of two halves each, even when they go to one place:
+// the halves alternate on the rows, so order alone would cross them.
+func TestMDLinkStops_WrappedInsideATable(t *testing.T) {
+	const src = "| a | b |\n| --- | --- |\n" +
+		"| [first long label here](x.md) | [other long label here](x.md) |"
+	for name, text := range map[string]string{"plain": src, "quoted": "> " + strings.ReplaceAll(src, "\n", "\n> ")} {
+		rows := renderRows(text, 35)
+		stops := MDLinkStops(rows)
+		if len(stops) != 2 {
+			t.Fatalf("%s: %d stops, want 2: %+v", name, len(stops), stops)
+		}
+		for i, want := range []string{"first long label here", "other long label here"} {
+			var got []string
+			for k, run := range stops[i].Runs {
+				got = append(got, string(rows[stops[i].Row+k].Runes[run.Start:run.End]))
+			}
+			if len(got) < 2 || strings.Join(got, " ") != want {
+				t.Errorf("%s: stop %d reads %q, want %q in pieces", name, i, got, want)
+			}
+		}
+	}
+}
+
+// TestMDLinkStops_WrappedFoldLabel pins that a collapsible block's summary
+// is one stop however long it is: the arrow in front is not part of the
+// label's text, and used to be all the first half was known by.
+func TestMDLinkStops_WrappedFoldLabel(t *testing.T) {
+	rows := renderRows("<details>\n<summary>a summary long enough to need two rows</summary>\n\nbody\n</details>", 24)
+	if stops := MDLinkStops(rows); len(stops) != 1 || len(stops[0].Runs) != 2 {
+		t.Errorf("stops = %+v, want one of two runs", stops)
+	}
+}

@@ -37,6 +37,8 @@
 // whole links rather than runs: one that wraps is one stop, not two. The
 // wrapper is the only code that breaks a link over rows, so it marks the
 // second half (MDLink.Cont) and nobody has to guess from the columns.
+// Nor from the order: in a table two columns can each hold half a link on
+// the same row, so a half also says which text it is from.
 //
 // What a destination MEANS (a file, a web page, a place in this document)
 // is the app's business: it knows the project and the desktop. This file
@@ -55,11 +57,13 @@ import (
 // MDLink is one clickable run on a display row: rune columns [Start, End)
 // of MDRow.Runes, and the destination as written (still percent-encoded).
 // A link that wraps has one MDLink per row; Cont marks every one after the
-// first, so the pieces can be put back together (MDLinkStops).
+// first, and text is the logical text they all belong to (mdCell.text), so
+// the pieces can be put back together (MDLinkStops).
 type MDLink struct {
 	Start, End int
 	Dest       string
 	Cont       bool
+	text       int
 }
 
 // LinkAt returns the link covering a rune column of the row.
@@ -82,9 +86,14 @@ func linkRuns(cells []mdCell) []MDLink {
 		}
 		if n := len(out); n > 0 && out[n-1].End == i && out[n-1].Dest == c.link {
 			out[n-1].End = i + 1
+			if out[n-1].text == 0 {
+				// A fold's arrow is furniture, its label isn't: the run is
+				// the label's, or a label that wraps would lose its half.
+				out[n-1].text = c.text
+			}
 			continue
 		}
-		out = append(out, MDLink{Start: i, End: i + 1, Dest: c.link})
+		out = append(out, MDLink{Start: i, End: i + 1, Dest: c.link, Cont: c.cont, text: c.text})
 	}
 	return out
 }
@@ -320,15 +329,17 @@ func (s MDLinkStop) covers(row, col int) bool {
 	return i >= 0 && i < len(s.Runs) && col >= s.Runs[i].Start && col < s.Runs[i].End
 }
 
-// MDLinkStops lists the document's links in reading order. A Cont run is
-// always the first on its row and its other half the last on the row
-// above, so it belongs to the stop collected just before it.
+// MDLinkStops lists the document's links in reading order. A Cont run
+// belongs to the stop that reaches the row above it from the same text.
+// Usually that is the last one collected; in a table, stops from the
+// columns to the right come between, so the search goes back through the
+// ones that end on that row.
 func MDLinkStops(rows []MDRow) []MDLinkStop {
 	var out []MDLinkStop
 	for i, r := range rows {
 		for _, l := range r.Links {
-			if n := len(out); l.Cont && n > 0 {
-				out[n-1].Runs = append(out[n-1].Runs, l)
+			if n := mdStopFor(out, i, l); n >= 0 {
+				out[n].Runs = append(out[n].Runs, l)
 				continue
 			}
 			out = append(out, MDLinkStop{Row: i, Runs: []MDLink{l}, Dest: l.Dest, N: len(out) + 1})
@@ -338,6 +349,22 @@ func MDLinkStops(rows []MDRow) []MDLinkStop {
 		out[i].Total = len(out)
 	}
 	return out
+}
+
+// mdStopFor finds the stop that l, a run on the given row, carries on from,
+// or -1 when it starts a link of its own. Searching from the end finds it
+// at once in prose and within the current table row otherwise.
+func mdStopFor(stops []MDLinkStop, row int, l MDLink) int {
+	if !l.Cont {
+		return -1
+	}
+	for n := len(stops) - 1; n >= 0; n-- {
+		s := &stops[n]
+		if last := s.Runs[len(s.Runs)-1]; s.lastRow() == row-1 && last.text == l.text && last.Dest == l.Dest {
+			return n
+		}
+	}
+	return -1
 }
 
 // mdLinkPick is the link picked on a preview. It lives on the Tab, beside

@@ -102,11 +102,15 @@ type mdSpan struct {
 // mdCell is one rune with its style. Word wrapping happens at this
 // granularity because a single word can carry several styles ("**bo**ld")
 // and breaking a line must not lose them. The link rides along for the
-// same reason (markdownlinks.go).
+// same reason (markdownlinks.go), and so do text, the number of the logical
+// text the rune belongs to (0 for furniture: a bullet, a border), and cont,
+// set on the first cell of a line that starts in the middle of a link.
 type mdCell struct {
 	r    rune
 	st   tcell.Style
 	link string
+	text int
+	cont bool
 }
 
 // mdPalette is the set of styles the renderer paints with, derived from

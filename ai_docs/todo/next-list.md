@@ -522,17 +522,15 @@ and `raised`.
   faint, the knob is `menuSplitContrast`.
 
 - **N-137** · raised `2026-1110-1630-reliability-performance-usability-audit` · value medium
-  **CI has never run on this fork.** `.github/workflows/test.yml`
-  already runs `go test ./... -race` on ubuntu-latest and macos-latest,
-  but Actions is not enabled in the fork's Actions tab. Linux is the
-  platform ced is written for (SSH into a box) and the suite has only
-  ever run on the macOS dev machine. Enable Actions, push, and read
-  the first run: a Linux-only failure is raised as a new Open item.
-  For scale, the suite takes 2m40s locally WITHOUT -race, 153s of it
-  in `internal/app`. README's Development section (and the Project
-  layout's `.github/workflows/` line) now says Actions isn't enabled and
-  nothing runs on push (`2026-1201-1041-readme-update`). Reword both
-  once the first run is green.
+  **CI runs when started by hand; a push still doesn't start it.** The first
+  Linux run ever (2026-12-26) failed four tests, all fixed in 46395de: one
+  real bug, Go 1.27 having reworded `encoding/json`'s errors, and three
+  tests that assumed a Mac. The next run passed on ubuntu-latest. Left:
+  (1) the macos-latest job, which was still waiting for a runner (run
+  51963463238); the same suite passes on the dev Mac with Go 1.26 and 1.27.
+  (2) A user action: open the Actions tab on GitHub and enable workflows
+  for the fork, so that pushes run it. Then reword README's Development
+  section and CLAUDE.md's Tests section, which say to start it by hand.
 
 - **N-141** · raised `2026-1110-1909-n127-git-status-off-loop` · value low
   **Focus pacing in a real cats and tmux.** The tick slows to 30s after

@@ -192,9 +192,14 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   stamps); a fuzz find is fixed with a unit test
   and its `testdata/fuzz` entry committed. A perf fix adds a loose
   budget test beside its benchmark. `newTestApp` takes `testing.TB`.
-- `make test` (race detector) / `make coverage`. CI does NOT actually run
-  on this fork: Actions triggers (test.yml) don't fire until enabled in
-  the Actions tab. Run tests locally.
+- `make test` (race detector) / `make coverage`. Run tests locally: CI
+  (test.yml) does NOT run on push on this fork until the owner enables that
+  in the Actions tab. By hand it works, `gh workflow run test.yml`, and is
+  the only Linux run there is: do it after anything a Linux could answer
+  differently. It uses the NEWEST Go, not go.mod's; to match it here,
+  `GOTOOLCHAIN=go1.x.y go test ./...`. Tests must not count on macOS (`sh`
+  is dash there, MIME types come from the system), and nothing may match a
+  standard library error by one release's wording (jsonexplain.go).
 - **The README is pinned, both ways** (missing row / row naming something
   gone): hotkey tables (`TestREADME_LeaderTableListsEveryBinding`), ≡
   menu reference `### The ≡ menu, row by row`

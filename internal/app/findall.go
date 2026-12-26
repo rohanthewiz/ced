@@ -508,7 +508,7 @@ func (a *App) showFindAll(query string) {
 	// miss — "no occurrences of `(foo`" would send the user looking for
 	// a problem in the file rather than in the pattern.
 	if err := editor.FindQueryError(query, opts); err != nil {
-		a.flash(fmt.Sprintf("Find all: bad regex %q: %v", query, err))
+		a.flash(fmt.Sprintf("Find all: bad regex %s: %v", quoteTyped(query), err))
 		return
 	}
 	matches := editor.FindAllOpts(tab.Buffer, query, opts)
@@ -516,7 +516,7 @@ func (a *App) showFindAll(query string) {
 		// The options are named in the miss too: "no occurrences" of a
 		// word the user can see on screen is baffling unless it says it
 		// was looking case-sensitively.
-		a.flash(fmt.Sprintf("Find all: no occurrences of %q in this file%s", query, findOptionsNote(opts)))
+		a.flash(fmt.Sprintf("Find all: no occurrences of %s in this file%s", quoteTyped(query), findOptionsNote(opts)))
 		return
 	}
 
@@ -2471,7 +2471,7 @@ func (m *findAllModal) rerun(a *App) {
 	// "the same question again" (see opts).
 	matches := editor.FindAllOpts(tab.Buffer, m.query, m.opts)
 	if len(matches) == 0 {
-		a.flash(fmt.Sprintf("Find all: no occurrences of %q anymore%s", m.query, findOptionsNote(m.opts)))
+		a.flash(fmt.Sprintf("Find all: no occurrences of %s anymore%s", quoteTyped(m.query), findOptionsNote(m.opts)))
 		if m.pinned {
 			m.closePin(a)
 		} else {
@@ -2542,8 +2542,8 @@ func (m *findAllModal) confirmReplace(a *App) {
 	}
 	// The two texts are clipped: they are the only part with no bound, and
 	// the reader has just typed them. What the edit REACHES comes after.
-	lead := fmt.Sprintf("%q becomes %q — %s in %s.",
-		clipRunes(m.query, replaceQuoteMax), clipRunes(replacement, replaceQuoteMax),
+	lead := fmt.Sprintf("%s becomes %s — %s in %s.",
+		quoteTyped(clipRunes(m.query, replaceQuoteMax)), quoteTyped(clipRunes(replacement, replaceQuoteMax)),
 		plural(plan.count, "occurrence", "occurrences"),
 		plural(len(plan.files), "file", "files"))
 	wasPinned := m.pinned
@@ -2601,7 +2601,9 @@ func (m *findAllModal) confirmPlan(a *App, title, lead string, plan *wsEditPlan,
 // row that is still a hit becomes replacement.
 func (m *findAllModal) buildReplacePlan(a *App, replacement string) (*wsEditPlan, int, error) {
 	mt := m.matcher()
-	return m.buildRowPlan(a, fmt.Sprintf("Replace %q", m.query), func(line []rune, r findAllRow) (string, bool) {
+	// Unquoted, like "Rename foo → bar": the label is a phrase that other
+	// text wraps ("Undo …", and the receipt's title, which quotes it).
+	return m.buildRowPlan(a, "Replace "+showTyped(m.query), func(line []rune, r findAllRow) (string, bool) {
 		if !mt.At(line, r.col, r.width) {
 			return "", false
 		}

@@ -32,6 +32,7 @@ package app
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
@@ -368,6 +369,28 @@ func findOptionsNote(opts editor.FindOptions) string {
 		return ""
 	}
 	return " (" + strings.Join(parts, ", ") + ")"
+}
+
+// quoteTyped puts text the user typed — a query, a replacement — in quotes
+// for a title, a flash or a question, spelled as it was typed. Not %q: that
+// writes a Go string literal, so `get_(\w+)` came back as "get_(\\w+)", which
+// under regex reads as a different pattern (N-163).
+func quoteTyped(s string) string { return `"` + showTyped(s) + `"` }
+
+// showTyped is quoteTyped without the quotes, for text that goes inside a
+// longer label. Only what a terminal can't show (a pasted tab, a control
+// character) is escaped; backslashes and quotes are the user's own.
+func showTyped(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if strconv.IsPrint(r) {
+			b.WriteRune(r)
+			continue
+		}
+		esc := strconv.QuoteRune(r) // '\t'
+		b.WriteString(esc[1 : len(esc)-1])
+	}
+	return b.String()
 }
 
 // The find prompts' chip widths: each is its longest label exactly

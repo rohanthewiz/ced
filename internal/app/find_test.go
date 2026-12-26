@@ -1185,3 +1185,19 @@ func TestReplace_RefusedOnAPreview(t *testing.T) {
 		t.Error("a replace went through on a preview")
 	}
 }
+
+// TestQuoteTyped_SpellsTextAsTyped: backslashes and quotes are the user's
+// own; only what a terminal can't draw is escaped.
+func TestQuoteTyped_SpellsTextAsTyped(t *testing.T) {
+	for in, want := range map[string]string{
+		`get_(\w+)`: `"get_(\w+)"`,
+		`say "hi"`:  `"say "hi""`,
+		"a\tb":      `"a\tb"`,
+		"héllo →":   `"héllo →"`,
+		"\x1b[0m":   `"\x1b[0m"`,
+	} {
+		if got := quoteTyped(in); got != want {
+			t.Errorf("quoteTyped(%q) = %s, want %s", in, got, want)
+		}
+	}
+}

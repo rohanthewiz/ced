@@ -60,14 +60,6 @@ plus the LSP work done in the seeding session itself
   list instead. Decide: close it too, or re-run once the index is back and
   the receipt is gone.
 
-- **N-163** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value low
-  **The Replace receipt's title escapes the pattern twice**: replacing
-  `get_(\w+)` reads `Changed by "Replace \"get_(\\\\w+)\""`. The plan's
-  label is built with `%q` (`buildReplacePlan`) and `titleText` quotes it
-  again. The ≡ undo row shows the label too. The confirm and the search
-  title also double each backslash (one `%q`), which misreads as part of
-  the pattern.
-
 - **N-164** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value low
   **"No" on the Replace / Apply confirmation loses the list.** Unpinned,
   the confirm takes the list's modal slot, so answering No leaves nothing:
@@ -759,6 +751,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-26, `2026-1226-0834-n162-n163-n164-replace-list` —
+  **N-163** A typed pattern is shown as typed (`quoteTyped`,
+  find.go) in the list titles, the Replace question, the receipt, the ≡
+  undo row and the search flashes: `Changed by "Replace get_(\w+)"`. Only
+  characters a terminal can't draw are escaped. Tests:
+  `TestQuoteTyped_SpellsTextAsTyped`,
+  `TestProjectReplace_PatternIsQuotedAsTyped`; seen in the real binary.
 
 - closed 2026-12-23, `2026-1223-1507-markdown-reference-links` —
   **N-157** Reference-style links resolve (editor/markdownrefs.go): the

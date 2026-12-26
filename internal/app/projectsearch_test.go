@@ -802,3 +802,28 @@ func TestProjectSearch_EscAfterAJumpStaysInTheJumpedFile(t *testing.T) {
 		t.Errorf("Esc after a jump should stay in alpha.go, active = %v", tab)
 	}
 }
+
+// TestProjectReplace_PatternIsQuotedAsTyped: every place the pattern shows —
+// the list's title, the question, the receipt, the ≡ undo row — spells it
+// the way it was typed, once quoted and never escaped (N-163).
+func TestProjectReplace_PatternIsQuotedAsTyped(t *testing.T) {
+	a, root := projectSearchApp(t)
+	runProjectSearchOpts(t, a, root, `(need)\w+`, []string{"alpha.go"}, editor.FindOptions{Regex: true})
+	m := a.modal.(*findAllModal)
+	if got := m.titleText(); !strings.HasPrefix(got, `Find in project "(need)\w+"`) {
+		t.Errorf("title = %s", got)
+	}
+	m.replace = newTextField(`$1\le`)
+	m.confirmReplace(a)
+	cm := a.modal.(*confirmModal)
+	if !strings.HasPrefix(cm.message, `"(need)\w+" becomes "$1\le" — `) {
+		t.Errorf("question = %s", cm.message)
+	}
+	cm.yes(a)
+	if got := a.modal.(*findAllModal).titleText(); got != `Changed by "Replace (need)\w+"` {
+		t.Errorf("receipt = %s", got)
+	}
+	if got := a.wsEditUndoLabel(); got != `Undo Replace (need)\w+ (1 file)` {
+		t.Errorf("undo row = %s", got)
+	}
+}

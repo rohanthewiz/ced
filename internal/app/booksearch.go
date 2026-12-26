@@ -91,7 +91,7 @@ func (a *App) startBookSearch(query string, opts editor.FindOptions) {
 		return
 	}
 	if err := editor.FindQueryError(query, opts); err != nil {
-		a.flash(fmt.Sprintf("Find in book: bad regex %q: %v", query, err))
+		a.flash(fmt.Sprintf("Find in book: bad regex %s: %v", quoteTyped(query), err))
 		return
 	}
 	// A page that is open is searched as it stands in its tab. The lines
@@ -152,11 +152,11 @@ func (a *App) handleBookSearch(e *bookSearchEvent) {
 		return
 	}
 	if len(e.hits) == 0 {
-		a.flash(fmt.Sprintf("Find in book: no occurrences of %q%s", e.query, findOptionsNote(e.opts)))
+		a.flash(fmt.Sprintf("Find in book: no occurrences of %s%s", quoteTyped(e.query), findOptionsNote(e.opts)))
 		return
 	}
 	if a.modal != nil || a.menuOpen {
-		a.flash(fmt.Sprintf("Find in book: %s for %q — run it again", plural(len(e.hits), "hit", "hits"), e.query))
+		a.flash(fmt.Sprintf("Find in book: %s for %s — run it again", plural(len(e.hits), "hit", "hits"), quoteTyped(e.query)))
 		return
 	}
 	m := &findAllModal{

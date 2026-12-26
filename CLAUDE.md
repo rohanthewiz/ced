@@ -931,6 +931,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - "Replace in N" and a recipe's Apply share `buildRowPlan` (per-row
   liveness + new text) and `confirmPlan` (what the edit reaches) — never
   word that question twice.
+- Text the user typed is shown with `quoteTyped` / `showTyped` (find.go),
+  never `%q`: that doubles a pattern's backslashes. An edit's `label` is
+  unquoted (`Replace foo`); what wraps it adds the quotes.
 
 ### LSP (internal/lsp, app/lsp*.go)
 - Hand-rolled JSON-RPC; no LSP framework dependency.

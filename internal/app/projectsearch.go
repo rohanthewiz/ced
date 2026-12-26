@@ -159,7 +159,7 @@ func (a *App) startFolderSearch(query string, opts editor.FindOptions, dir strin
 	// pattern is the user's to fix right now, and a goroutine scanning a
 	// thousand files to report nothing would hide that.
 	if err := editor.FindQueryError(query, opts); err != nil {
-		a.flash(fmt.Sprintf("%s: bad regex %q: %v", verb, query, err))
+		a.flash(fmt.Sprintf("%s: bad regex %s: %v", verb, quoteTyped(query), err))
 		return
 	}
 	paths, ok := a.indexedPaths(verb)
@@ -188,7 +188,7 @@ func (a *App) startFolderSearch(query string, opts editor.FindOptions, dir strin
 	// covers the whole scan rather than the instant it started.
 	a.projectSearchActive++
 	scr, root := a.screen, a.rootDir
-	a.flash(fmt.Sprintf("Searching %d files for %q%s…", len(paths), query, findOptionsNote(opts)))
+	a.flash(fmt.Sprintf("Searching %d files for %s%s…", len(paths), quoteTyped(query), findOptionsNote(opts)))
 	go func() {
 		defer crash.Recover()
 		hits, truncated := search.Project(root, paths, search.Options{Query: query, FindOptions: opts})
@@ -234,11 +234,11 @@ func (a *App) handleProjectSearch(e *projectSearchEvent) {
 	}
 	verb := a.projectSearchVerb(e.dir)
 	if len(e.hits) == 0 {
-		a.flash(fmt.Sprintf("%s: no occurrences of %q%s", verb, e.query, findOptionsNote(e.opts)))
+		a.flash(fmt.Sprintf("%s: no occurrences of %s%s", verb, quoteTyped(e.query), findOptionsNote(e.opts)))
 		return
 	}
 	if a.modal != nil || a.menuOpen {
-		a.flash(fmt.Sprintf("%s: %d hits for %q — run it again", verb, len(e.hits), e.query))
+		a.flash(fmt.Sprintf("%s: %d hits for %s — run it again", verb, len(e.hits), quoteTyped(e.query)))
 		return
 	}
 	m := &findAllModal{
@@ -603,7 +603,7 @@ func (m *findAllModal) titleText() string {
 		note = findOptionsNote(m.opts)
 	}
 	if !m.project {
-		return fmt.Sprintf("Find all %q%s", m.query, note)
+		return fmt.Sprintf("Find all %s%s", quoteTyped(m.query), note)
 	}
 	verb := "Find in project"
 	if m.scopeName != "" {
@@ -618,9 +618,9 @@ func (m *findAllModal) titleText() string {
 		verb = m.heading
 	}
 	if m.truncated {
-		return fmt.Sprintf("%s %q%s — first %d", verb, m.query, note, len(m.rows))
+		return fmt.Sprintf("%s %s%s — first %d", verb, quoteTyped(m.query), note, len(m.rows))
 	}
-	return fmt.Sprintf("%s %q%s", verb, m.query, note)
+	return fmt.Sprintf("%s %s%s", verb, quoteTyped(m.query), note)
 }
 
 // footerHints returns the key hints in decreasing width; draw takes the

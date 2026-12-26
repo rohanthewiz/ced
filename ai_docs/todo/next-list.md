@@ -596,16 +596,6 @@ and `raised`.
   `Esc u` undoes while editing; ⌘ chords reach the tab. Also by eye: the
   `[↺]` lane and the `✎` header on a light theme.
 
-- **N-155** · raised `2026-1216-1635-gopls-watched-files` · value medium
-  **gopls hears about on-disk changes, by hand in a real ced.** The fix
-  (lspwatch.go) passes unit tests and a real-gopls test (a file defining
-  `helper()` appears on disk, `undefined: helper` goes away). What stays:
-  rebuild ced, open a Go project, `git checkout` a branch that adds a file
-  in another pane, and check that the `undefined` squiggles clear within
-  one tick (10s focused, at once on focus-in). Also check that a rewritten
-  (not new) file's changes are picked up, and that big repos show no
-  visible stall on the tick.
-
 - **N-158** · raised `2026-1222-1503-markdown-preview-links` · value low
   **Two git tests time out on a loaded machine.**
   `TestCommitReceipt_EndToEnd` (gitcommitreceipt_test.go:268) and
@@ -731,6 +721,15 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-26, `2026-1226-0840-n155-n158-n137-gopls-check-first-ci` —
+  **N-155** gopls hears about on-disk changes in the real binary
+  (run-ced, gopls 0.25.0). `git checkout` of a branch that ADDS the file
+  defining `helper()` clears `✗ undefined: helper` on the next tick, and at
+  once on focus-in (CSI O, checkout, CSI I). A branch that REWRITES
+  `helper(n int)` to `helper()` clears "not enough arguments" the same way.
+  Big repos: on 20,000 .go files a scan is 40ms OFF the loop, and applying
+  it with every file changed is 1.5ms on it, so no stall on the tick.
 
 - closed 2026-12-26, `2026-1226-0834-n162-n163-n164-replace-list` —
   **N-164** "No" on the Replace / Apply question brings the

@@ -58,9 +58,11 @@ func TestGitEnv_NilBaseInheritsTheProcessEnvironment(t *testing.T) {
 // TestDetach_ChildHasNoControllingTerminal runs a shell that tries to open
 // /dev/tty — the door every prompt in the package comment goes through —
 // and expects it to fail. Without Setsid the child would inherit the test
-// runner's terminal whenever `go test` runs in one.
+// runner's terminal whenever `go test` runs in one. The subshell is for
+// dash, Debian's sh: ":" is a special builtin, and a failed redirection on
+// one of those ends the shell that runs it.
 func TestDetach_ChildHasNoControllingTerminal(t *testing.T) {
-	cmd := exec.CommandContext(context.Background(), "sh", "-c", "if : < /dev/tty 2>/dev/null; then echo tty; else echo none; fi")
+	cmd := exec.CommandContext(context.Background(), "sh", "-c", "if (: < /dev/tty) 2>/dev/null; then echo tty; else echo none; fi")
 	Detach(cmd)
 	out, err := cmd.Output()
 	if err != nil {

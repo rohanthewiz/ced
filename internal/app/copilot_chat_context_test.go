@@ -572,8 +572,9 @@ func TestDrawChatAttachments_Smoke(t *testing.T) {
 // source files with no registered MIME type fall back to text/plain, and
 // sizes read as bytes while small, KB past that.
 func TestChatAttachMimeAndByteLabel(t *testing.T) {
-	if got := chatAttachMime("/x/main.go"); got != "text/plain" {
-		t.Errorf("go mime = %q", got)
+	// text/plain on macOS, text/x-go on a Linux whose /etc/mime.types knows Go.
+	if got := chatAttachMime("/x/main.go"); !strings.HasPrefix(got, "text/") {
+		t.Errorf("go mime = %q, want a text/* type", got)
 	}
 	if got := chatAttachMime("/x/README.md"); !strings.HasPrefix(got, "text/") {
 		t.Errorf("markdown mime = %q, want a text/* type", got)

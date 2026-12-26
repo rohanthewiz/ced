@@ -39,6 +39,10 @@ func TestExplainJSON_PointsAtTheMistake(t *testing.T) {
 		{"stray closer after document", `{}}`, 0, 2, "no matching opener"},
 		{"line break in string", "{\"a\": \"abc\n\"}", 0, 9, "line break inside a string"},
 		{"bad escape", `{"a": "\q"}`, 0, 8, "unknown escape"},
+		{"bad escape, not ASCII", `["\\é", "\é"]`, 0, 10, `unknown escape '\é'`},
+		{"bad hex digit", `{"a\\u": "\u12G4"}`, 0, 14, "four hex digits"},
+		{"hex digits cut short", `["\u12"]`, 0, 6, "four hex digits"},
+		{"escaped line break", "[\"ab\\\n\"]", 0, 4, "line break inside a string"},
 	}
 	for _, c := range cases {
 		got := Validate("/proj/data.json", []byte(c.src))
@@ -52,6 +56,35 @@ func TestExplainJSON_PointsAtTheMistake(t *testing.T) {
 		}
 		if !strings.Contains(p.Message, c.want) {
 			t.Errorf("%s: message %q, want it to contain %q", c.name, p.Message, c.want)
+		}
+	}
+}
+
+// TestExplainJSON_BothWordings pins the errors Go 1.27 words, and places,
+// differently from 1.26: the reader gets the same answer from either.
+func TestExplainJSON_BothWordings(t *testing.T) {
+	for _, c := range []struct {
+		src      string
+		old, new string // the parser's text
+		oldOff   int    // the parser's offset
+		newOff   int
+		at       int
+		want     string
+	}{
+		{"\"ab\n\"", `invalid character '\n' in string literal`, `invalid character '\n' in string`, 4, 4, 2, "line break inside a string"},
+		{"\"a\tb\"", `invalid character '\t' in string literal`, `invalid character '\t' in string`, 3, 3, 2, "raw tab"},
+		{`"\q"`, `invalid character 'q' in string escape code`, "invalid escape sequence `\\q` in string", 3, 3, 2, "unknown escape '\\q'"},
+		{`"ab\u12G4"`, `invalid character 'G' in \u hexadecimal character escape`, "invalid escape sequence `\\u12G4` in string", 8, 9, 7, "four hex digits"},
+		{`"\u12"x`, `invalid character '"' in \u hexadecimal character escape`, "invalid escape sequence `\\u12\"x` in string", 6, 7, 5, "four hex digits"},
+	} {
+		for name, p := range map[string]struct {
+			raw string
+			off int
+		}{"old": {c.old, c.oldOff}, "new": {c.new, c.newOff}} {
+			msg, at := explainJSONError([]byte(c.src), p.raw, p.off)
+			if at != c.at || !strings.Contains(msg, c.want) {
+				t.Errorf("%q, %s wording: %q at %d, want %q at %d", c.src, name, msg, at, c.want, c.at)
+			}
 		}
 	}
 }

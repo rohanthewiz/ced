@@ -31,6 +31,12 @@
 //     nearest non-blank byte before it; nothing re-parses or guesses at
 //     intent beyond that. Anything unrecognised keeps the parser's own
 //     wording, because a vague true message beats a confident wrong one.
+//   - **The wording is the Go release's.** encoding/json has no error
+//     codes, only text, and Go 1.27 rewrote its scanner and some of the
+//     text with it ("in string literal" became "in string", and every bad
+//     escape "invalid escape sequence `\q` in string"). Both spellings are
+//     recognised, and TestExplainJSON_BothWordings holds both whichever Go
+//     runs it. A third would only cost the explanation, not the finding.
 //   - **Offsets in, offsets out.** The caller still owns the byte→rune
 //     conversion (offsetToLineCol), so the runes-not-bytes rule lives in
 //     one place.
@@ -41,18 +47,20 @@
 package format
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // explainJSONError returns a reader-facing message for a syntax error in
-// src and the BYTE offset of the character it describes.
-func explainJSONError(src []byte, syn *json.SyntaxError) (string, int) {
-	raw := syn.Error()
+// src and the BYTE offset of the character it describes. raw and offset are
+// the parser's own, a json.SyntaxError's text and Offset; they come apart
+// because no other package can build one with a text, so a test couldn't.
+func explainJSONError(src []byte, raw string, offset int) (string, int) {
 	// Offset is one past the byte the parser consumed and rejected; see
 	// validateJSON. Clamped so an EOF error still names a real byte.
-	bad := min(max(int(syn.Offset)-1, 0), len(src)-1)
+	bad := min(max(offset-1, 0), len(src)-1)
 
 	if strings.HasPrefix(raw, "unexpected end") {
 		return explainJSONEOF(src, bad)
@@ -126,22 +134,82 @@ func explainJSONError(src []byte, syn *json.SyntaxError) (string, int) {
 		}
 		return "extra text after the end of the document", bad
 
-	case strings.HasSuffix(raw, "in string literal"):
+	// Before the strings, as Go 1.27 ends this one in "in string" too.
+	case strings.HasSuffix(raw, "in string escape code"),
+		strings.HasSuffix(raw, "hexadecimal character escape"),
+		strings.HasPrefix(raw, "invalid escape sequence"):
+		if msg, at, ok := explainJSONEscape(src); ok {
+			return msg, at
+		}
+
+	case strings.HasSuffix(raw, "in string literal"), // to Go 1.26
+		strings.HasSuffix(raw, "in string"):
 		// A control character inside a string. A raw line break is by far
 		// the common one: the closing quote is missing, and it belongs at
 		// the end of the line the string started on.
 		switch c {
 		case '\n', '\r':
-			return "line break inside a string: the closing '\"' is missing (or write \\n)", max(bad-1, 0)
+			return jsonLineBreakMsg, max(bad-1, 0)
 		case '\t':
 			return "raw tab inside a string: write \\t", bad
 		}
 		return "control character inside a string", bad
-
-	case strings.HasSuffix(raw, "in string escape code"):
-		return fmt.Sprintf("unknown escape '\\%c': JSON allows \\\" \\\\ \\/ \\b \\f \\n \\r \\t \\uXXXX", c), bad
 	}
 	return raw, bad
+}
+
+// jsonLineBreakMsg answers a line break inside a string, after a backslash
+// or not.
+const jsonLineBreakMsg = "line break inside a string: the closing '\"' is missing (or write \\n)"
+
+// explainJSONEscape explains the first bad escape in src and marks the
+// character that makes it one, reporting false when there is none.
+//
+// It reads the text and not the parser's offset, because the two scanners
+// disagree on it: for "\u12G4" the old one stopped at the G and Go 1.27's
+// reports the end of all six characters. The first one in the document is
+// the one either stopped at, since both had accepted everything before it.
+func explainJSONEscape(src []byte) (msg string, at int, ok bool) {
+	inString := false
+	for i := 0; i < len(src); i++ {
+		switch {
+		case !inString:
+			inString = src[i] == '"'
+			continue
+		case src[i] == '"':
+			inString = false
+			continue
+		case src[i] != '\\':
+			continue
+		}
+		i++ // onto the character after the backslash
+		if i >= len(src) {
+			break
+		}
+		if src[i] == 'u' {
+			for range 4 {
+				if i++; i >= len(src) {
+					return "", 0, false
+				}
+				if !strings.ContainsRune("0123456789abcdefABCDEF", rune(src[i])) {
+					return "'\\u' needs four hex digits after it, as in \\u00e9", i, true
+				}
+			}
+			continue
+		}
+		if strings.IndexByte(`"\/bfnrt`, src[i]) >= 0 {
+			continue
+		}
+		r, _ := utf8.DecodeRune(src[i:])
+		switch {
+		case r == '\n' || r == '\r':
+			return jsonLineBreakMsg, i - 1, true
+		case !unicode.IsPrint(r):
+			return "control character inside a string", i, true
+		}
+		return fmt.Sprintf("unknown escape '\\%c': JSON allows \\\" \\\\ \\/ \\b \\f \\n \\r \\t \\uXXXX", r), i, true
+	}
+	return "", 0, false
 }
 
 // explainJSONEOF handles "unexpected end of JSON input": the file ran

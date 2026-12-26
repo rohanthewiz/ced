@@ -171,7 +171,7 @@ func validateJSON(src []byte) []Problem {
 	// the value after the gap. explainJSONError moves the mark onto the
 	// character that needs fixing and says what is wrong in words — an
 	// underline on a blameless ']' reads as the editor being confused.
-	msg, at := explainJSONError(src, syn)
+	msg, at := explainJSONError(src, syn.Error(), int(syn.Offset))
 	line, col := offsetToLineCol(src, at)
 	return []Problem{{Line: line, Col: col, Message: msg}}
 }

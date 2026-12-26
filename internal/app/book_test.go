@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -344,6 +345,42 @@ func TestBookRefresh_NoticesANewChapter(t *testing.T) {
 		t.Errorf("pages = %d, want 5", len(a.book.book.Pages))
 	}
 	wantPage(t, a, "3-three.md", 1)
+}
+
+// TestBookRefresh_NoticesTheNavChange pins the tick watching the mkdocs.yml a
+// site's order comes from, which is outside the folder being read.
+func TestBookRefresh_NoticesTheNavChange(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, body string, age time.Duration) {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(-age)
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("docs/index.md", "# Site\n", time.Hour)
+	write("docs/a.md", "", time.Hour)
+	write("docs/b.md", "", time.Hour)
+	write("mkdocs.yml", "nav:\n  - b.md\n  - a.md\n", time.Hour)
+	a := newTestApp(t, root)
+	if err := a.readBook(filepath.Join(a.rootDir, "docs"), ""); err != nil {
+		t.Fatal(err)
+	}
+	second := func() string { return filepath.Base(a.book.book.Pages[1].Path) }
+	if second() != "b.md" {
+		t.Fatalf("the nav did not order the book: %s is second", second())
+	}
+	write("mkdocs.yml", "nav:\n  - a.md\n  - b.md\n", time.Minute)
+	a.bookRefresh()
+	if second() != "a.md" {
+		t.Errorf("after the nav changed, %s is still second", second())
+	}
 }
 
 // TestBookGoTo_ListsThePages pins the keyboard's contents.

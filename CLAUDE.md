@@ -68,7 +68,7 @@ internal/editor/
   jumpmargin.go               Context margin a jump lands with (MarkJump)
   ghost.go                    Ghost-text display form + render-row splice
   conflict.go lens.go         Conflict-marker blocks + resolvers; clickable end-of-line lens
-internal/book/                Folder of markdown → pages in reading order (contents list, names)
+internal/book/                Folder of markdown → pages in reading order (contents list, mkdocs nav, names)
 internal/diff/diff.go         Patience line differ + unified rendering
 internal/search/              Project-wide text search over the finder index; rewrite.go
                               (plugin recipes: compiled steps, changed-line scan)
@@ -744,7 +744,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - Order (`book.Load`): cover README/index → its contents list (a link that
   opens a list item or IS the line; never a prose link; `SUMMARY.md`'s
   list instead when there is one) → other files in natural order →
-  subfolders by the same rules. Links outside the folder aren't pages.
+  subfolders by the same rules. An mkdocs.yml `nav` (mkdocs.go: the folder
+  or up to 4 above, ending at `.git`; hand parser, NO YAML dep) replaces the
+  cover's list when it names MORE of the pages; a tie or a SUMMARY.md keeps
+  the folder's own. `Book.Nav` is its path, part of `bookStamp`. Links outside the folder aren't pages.
   Bounded (500 pages, 400 dirs), the cut announced.
 - "Reading" has one test: `bookPage()` — the ACTIVE tab is a page of the
   open book in preview. Keys, footer and measure hang on it; elsewhere the

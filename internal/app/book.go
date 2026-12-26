@@ -95,8 +95,10 @@ type bookState struct {
 }
 
 // bookStamp is what bookRefresh compares to notice a chapter added, or the
-// contents list rewritten: the folder's and the cover's times.
-type bookStamp struct{ dir, cover time.Time }
+// contents list rewritten: the times of the folder, the cover, and the
+// mkdocs.yml that names its pages. One written later than the book was
+// opened is not looked for.
+type bookStamp struct{ dir, cover, nav time.Time }
 
 // -----------------------------------------------------------------------------
 // Opening and closing
@@ -504,11 +506,15 @@ func bookStampOf(b *book.Book) bookStamp {
 		}
 		return time.Time{}
 	}
-	return bookStamp{dir: mtime(b.Dir), cover: mtime(b.Pages[0].Path)}
+	st := bookStamp{dir: mtime(b.Dir), cover: mtime(b.Pages[0].Path)}
+	if b.Nav != "" {
+		st.nav = mtime(b.Nav)
+	}
+	return st
 }
 
 // bookRefresh re-reads the folder when a chapter came or went or the cover
-// changed. It rides the tree's refresh tick: two stats, and only with a
+// changed. It rides the tree's refresh tick: three stats, and only with a
 // book open. A folder that no longer reads as a book keeps the last list.
 func (a *App) bookRefresh() {
 	old := a.book.book

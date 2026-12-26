@@ -10,17 +10,21 @@
 // It knows nothing about the editor; app/book.go does the reading.
 //
 // There is no manifest to write. A folder of chapters nearly always says
-// what order it is in already, in one of two ways, and the reader asks
-// them in this order:
+// what order it is in already, in one of three ways:
 //
 //  1. The CONTENTS LIST on its index page (SUMMARY.md, README.md or
 //     index.md): the links that stand as entries, not the ones in prose.
-//  2. The FILE NAMES, numbers compared as numbers, so "2-x" is before
+//  2. The nav of an MKDOCS.YML, for a folder that is a documentation site
+//     (mkdocs.go). It is asked for the whole folder at once, and used when
+//     it names more of the pages than the cover's list does: an index page
+//     often lists a few places to start, and a book inside a site has its
+//     own full list, with its own numbers and parts.
+//  3. The FILE NAMES, numbers compared as numbers, so "2-x" is before
 //     "10-x".
 //
-// (2) also files whatever (1) forgot, at the end: a chapter the author
-// has not listed yet is still in the folder and must be reachable.
-// Subfolders come last and are read by the same two rules, so a folder of
+// (3) also files whatever the others forgot, at the end: a chapter the
+// author has not listed yet is still in the folder and must be reachable.
+// Subfolders come last and are read by (1) and (3) again, so a folder of
 // books is a book too:
 //
 //	docs/README.md ──▶ cover
@@ -29,9 +33,9 @@
 //	  part2/       ──▶ the same again, filed under "part2"
 //
 // Why not gkdocs, which serves the same kind of folder: its output is HTML
-// over HTTP and its order comes from an mkdocs.yml. ced draws in terminal
-// cells, has its own markdown renderer, and is mostly run over SSH where
-// there is no browser; and folders like these carry no mkdocs.yml.
+// over HTTP and it needs an mkdocs.yml. ced draws in terminal cells, has
+// its own markdown renderer, and is mostly run over SSH where there is no
+// browser; and many folders of chapters carry no mkdocs.yml.
 //
 // Everything is BOUNDED (MaxPages, maxDirs, maxDepth), because the caller
 // loads on its event loop and "read this as a book" can be asked of a
@@ -79,6 +83,11 @@ type Book struct {
 	Title     string
 	Pages     []Page
 	Truncated bool // a cap was hit: there is more in the folder
+
+	// Nav is the mkdocs.yml that names the folder's pages, "" for none, so
+	// that a caller can tell when it changes. Set even when the cover's
+	// list won: after an edit it might not.
+	Nav string
 
 	// index finds a page by path. The editor asks on every event and frame.
 	index map[string]int
@@ -210,6 +219,7 @@ func (l *loader) folder(dir string, depth int) error {
 		}
 		l.add(Page{Path: path, Title: title, Part: part})
 	}
+	var listed []Page
 	if contents != "" {
 		path := filepath.Join(dir, contents)
 		// mdBook's SUMMARY.md is nothing but the list, which the contents
@@ -217,19 +227,17 @@ func (l *loader) folder(dir string, depth int) error {
 		if contents != cover {
 			l.seen[path] = true
 		}
-		for _, e := range readContents(path) {
-			// Confined to the book: a contents list may also point at the
-			// reference manual next door, and that is a link, not a chapter.
-			target := filepath.Join(dir, filepath.FromSlash(e.dest))
-			if !inside(l.book.Dir, target) || !isRegular(target) {
-				continue
-			}
-			p := Page{Path: target, Title: e.title, Part: e.part}
-			if p.Part == "" {
-				p.Part = part
-			}
-			l.add(p)
+		listed = l.pagesOf(dir, part, readContents(path))
+	}
+	// A SUMMARY.md is written for this one purpose and is not second-guessed.
+	if depth == 0 && contents == cover {
+		var nav []Page
+		if nav, l.book.Nav = l.findNav(dir); len(nav) > len(listed) {
+			listed = append(nav, listed...) // what only the cover lists comes next
 		}
+	}
+	for _, p := range listed {
+		l.add(p)
 	}
 	for _, name := range files {
 		path := filepath.Join(dir, name)
@@ -247,6 +255,33 @@ func (l *loader) folder(dir string, depth int) error {
 		}
 	}
 	return nil
+}
+
+// pagesOf turns a list's entries, whose links are relative to dir, into the
+// pages they name: each once, without those already placed. Entries with no
+// part of their own are filed under part.
+//
+// Confined to the book: a contents list may also point at the reference
+// manual next door, and that is a link, not a chapter.
+func (l *loader) pagesOf(dir, part string, entries []entry) []Page {
+	var out []Page
+	seen := map[string]bool{}
+	for _, e := range entries {
+		target := filepath.Join(dir, filepath.FromSlash(e.dest))
+		if seen[target] || l.seen[target] || !inside(l.book.Dir, target) || !isRegular(target) {
+			continue
+		}
+		seen[target] = true
+		p := Page{Path: target, Title: e.title, Part: e.part}
+		if p.Title == "" {
+			p.Title = pageTitle(target)
+		}
+		if p.Part == "" {
+			p.Part = part
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // add places one page, once, within the cap.
@@ -566,6 +601,12 @@ func unescapePath(s string) string {
 func isRegular(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && fi.Mode().IsRegular()
+}
+
+// exists reports whether there is anything at path.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // inside reports whether path is under dir, by spelling.

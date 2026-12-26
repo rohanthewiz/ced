@@ -1670,6 +1670,9 @@ Nothing needs to be set up. ced works out the order of the pages itself:
    the same part headings. A link counts when it starts a list item or has
    the line to itself; links inside sentences don't. If there is a
    `SUMMARY.md`, as in mdBook, its list is used instead.
+   The folder of a documentation site has its order in an `mkdocs.yml`,
+   there or in a folder above. That `nav` is used when it names more of the
+   pages than the cover's list does.
 3. Any other markdown file follows, by name, with `2-` before `10-`, and
    then subfolders by the same rules.
 

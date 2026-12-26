@@ -847,6 +847,63 @@ func TestProjectReplace_ClosesThePinnedList(t *testing.T) {
 	}
 }
 
+// TestProjectReplace_NoBringsTheListBack: "No" gives the list back as it was
+// left, struck-off rows and typed text included, with the files it had lit
+// lit again — and a pinned list, which never left, stays put (N-164).
+func TestProjectReplace_NoBringsTheListBack(t *testing.T) {
+	a, root := projectSearchApp(t)
+	runProjectSearch(t, a, root, "needle", []string{"alpha.go", "sub/bravo.go"})
+	m := a.modal.(*findAllModal)
+	m.jumpToSelected(a) // a click: alpha.go opens, tinted
+	tab := a.activeTabPtr()
+	m.dismissRow(a, 1)
+	m.selectRow(a, 1)
+	m.replace = newTextField("pin")
+	m.confirmReplace(a)
+	if tab.FindQuery != "" {
+		t.Errorf("the tint outlived the list while the question is up: %q", tab.FindQuery)
+	}
+	a.modal.(*confirmModal).cancel(a)
+
+	if a.modal != m {
+		t.Fatalf("after No the modal is %T, want the same list", a.modal)
+	}
+	if len(m.view) != 2 || m.selected != 1 || m.replace.String() != "pin" {
+		t.Errorf("list came back with view %v, selected %d, replace %q", m.view, m.selected, m.replace.String())
+	}
+	if tab.FindQuery != "needle" {
+		t.Errorf("tint not borrowed again: %q", tab.FindQuery)
+	}
+	m.abort(a)
+	if a.modal != nil || tab.FindQuery != "" {
+		t.Errorf("closing the list: modal %T, tint %q", a.modal, tab.FindQuery)
+	}
+
+	pinned, cm := projectReplaceConfirm(t, a, root, true)
+	cm.cancel(a)
+	if a.findAllPin != pinned || a.modal != nil {
+		t.Errorf("No over a pinned list: pin kept %v, modal %T", a.findAllPin == pinned, a.modal)
+	}
+}
+
+// TestProjectReplace_RefusedCommitBringsTheListBack: a Yes that writes
+// nothing leaves the user where a No does, with the reason on the status row.
+func TestProjectReplace_RefusedCommitBringsTheListBack(t *testing.T) {
+	a, root := projectSearchApp(t)
+	m, cm := projectReplaceConfirm(t, a, root, false)
+	// The file moves on between the question and the answer.
+	if err := os.WriteFile(filepath.Join(root, "alpha.go"), []byte("package other\n\n// needle\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cm.yes(a)
+	if a.modal != m {
+		t.Errorf("modal = %T, want the list back", a.modal)
+	}
+	if !strings.Contains(a.statusMsg, "changed on disk") {
+		t.Errorf("flash = %q, want the refusal", a.statusMsg)
+	}
+}
+
 // TestProjectReplace_PatternIsQuotedAsTyped: every place the pattern shows —
 // the list's title, the question, the receipt, the ≡ undo row — spells it
 // the way it was typed, once quoted and never escaped (N-163).

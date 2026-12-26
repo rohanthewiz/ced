@@ -48,14 +48,6 @@ plus the LSP work done in the seeding session itself
   text and back; an HTML link would need its tag hidden the way
   `parseHTMLAnchor` hides `<a name>`.
 
-- **N-164** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value low
-  **"No" on the Replace / Apply confirmation loses the list.** Unpinned,
-  the confirm takes the list's modal slot, so answering No leaves nothing:
-  the search or recipe has to be run again and every struck-off line struck
-  off again. Pinning first avoids it. Likely fix: `confirmPlan` arms
-  `cancelHook` to reopen the same list (its find tint was handed back, so
-  that has to be borrowed again).
-
 - **N-166** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
   **Two gaps in how a book finds its order** (internal/book). A contents
   entry written `[Title](<a b.md>)` is not read as a chapter (`entryRe`
@@ -739,6 +731,15 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-26, `2026-1226-0834-n162-n163-n164-replace-list` —
+  **N-164** "No" on the Replace / Apply question brings the
+  unpinned list back as it was left: highlight, struck-off rows, both text
+  boxes, and the find tint lit again (`findAllModal.reopen`, armed by
+  `confirmPlan` as the confirm's `cancelHook`). So does a Yes the commit
+  refuses because a file changed on disk. Tests:
+  `TestProjectReplace_NoBringsTheListBack`, `_RefusedCommitBringsTheListBack`,
+  `TestFindAll_ReplaceNoBringsTheListBack`; seen in the real binary.
 
 - closed 2026-12-26, `2026-1226-0834-n162-n163-n164-replace-list` —
   **N-162** A pinned project list CLOSES once its own Replace has

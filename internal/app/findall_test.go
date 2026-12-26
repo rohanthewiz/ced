@@ -2411,3 +2411,30 @@ func TestFindAll_WalksAPreview(t *testing.T) {
 		t.Errorf("↺ left the page at row %d, want 2", tab.MDScroll)
 	}
 }
+
+// TestFindAll_ReplaceNoBringsTheListBack is the in-file half of N-164: after
+// No the list is back on its row with every hit lit, and Esc still returns
+// to where the list was opened from.
+func TestFindAll_ReplaceNoBringsTheListBack(t *testing.T) {
+	a, tab := seedFindAllApp(t)
+	tab.MoveCursorTo(editor.Position{Line: 0, Col: 0}, false)
+	m := openFindAllT(t, a, "count")
+	m.selectRow(a, 2)
+	m.replace = newTextField("tally")
+	m.confirmReplace(a)
+	cm, ok := a.modal.(*confirmModal)
+	if !ok {
+		t.Fatalf("Replace opened %T", a.modal)
+	}
+	cm.cancel(a)
+	if a.modal != m || m.selected != 2 {
+		t.Fatalf("after No: modal %T, selected %d", a.modal, m.selected)
+	}
+	if tab.FindQuery != "count" || tab.FindIndex != 2 || len(tab.FindMatches) != len(m.rows) {
+		t.Errorf("tint = %q at %d of %d", tab.FindQuery, tab.FindIndex, len(tab.FindMatches))
+	}
+	m.handleKey(a, tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModNone))
+	if a.modal != nil || tab.FindQuery != "" || tab.Cursor != (editor.Position{}) {
+		t.Errorf("Esc after No: modal %T, tint %q, cursor %v", a.modal, tab.FindQuery, tab.Cursor)
+	}
+}

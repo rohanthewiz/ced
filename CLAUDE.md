@@ -931,6 +931,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - "Replace in N" and a recipe's Apply share `buildRowPlan` (per-row
   liveness + new text) and `confirmPlan` (what the edit reaches) — never
   word that question twice.
+- An unpinned list lends the confirm its slot and comes back when nothing
+  was changed — No, or a commit that refused (`findAllModal.reopen`, tint
+  borrowed again).
 - A PINNED project list closes once its own Replace / Apply lands (the
   receipt stands in; a re-run would meet a restarting index and come back
   unpinned anyway); a pinned in-file list re-runs in place.

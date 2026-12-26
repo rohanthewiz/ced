@@ -57,7 +57,9 @@ package app
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -2586,6 +2588,12 @@ const replaceQuoteMax = 40
 // what it REACHES — which files are written to disk on the user's behalf,
 // which stay unsaved buffers, and what is being left out — so the two
 // callers (Replace in N, and a recipe's Apply) can't word it differently.
+//
+// An unpinned list gives its modal slot to the question and comes back when
+// nothing was changed: on No, and on a Yes the commit refused (a file moved
+// on disk under it). The rows struck off and the text typed into the replace
+// box are work, and "No" is often "not yet" (N-164). A pinned panel lives
+// outside the slot and never left.
 func (m *findAllModal) confirmPlan(a *App, title, lead string, plan *wsEditPlan, skipped int, landed func(*App)) {
 	msg := lead
 	if plan.toDisk > 0 {
@@ -2598,18 +2606,51 @@ func (m *findAllModal) confirmPlan(a *App, title, lead string, plan *wsEditPlan,
 		msg += fmt.Sprintf(" %s skipped (the text changed under them).",
 			plural(skipped, "stale row", "stale rows"))
 	}
-	wasPinned := m.pinned
-	a.openConfirm(title, msg, func(app *App) {
+	comeBack := func(*App) {}
+	if !m.pinned {
+		// Read before openConfirm: taking the slot runs m.replaced, which
+		// hands the borrowed tint back and forgets which files wore it.
+		tinted := slices.Collect(maps.Keys(a.projFindTints))
+		comeBack = func(app *App) { m.reopen(app, tinted) }
+	}
+	cm := a.openConfirm(title, msg, func(app *App) {
 		if ok, _ := app.commitWorkspaceEdit(plan); ok {
 			landed(app)
+			return
+		}
+		// The refusal is on the status row. A rollback that could not
+		// finish has a dialog of its own up, which outranks the list.
+		if app.modal == nil {
+			comeBack(app)
 		}
 	})
-	// The confirm modal displaced an unpinned list (single slot); its
-	// borrowed tint must not outlive it if the user cancels. A pinned
-	// panel is untouched — it lives outside the slot.
-	if !wasPinned {
-		m.restoreFind(a)
+	cm.cancelHook = comeBack
+}
+
+// reopen puts an unpinned list back in the modal slot as it was left —
+// highlight, scroll, dismissals, both fields — and borrows its find tint
+// again. The prior find state in m is still the right one to hand back
+// later: a question was the only thing on screen in between.
+//
+// tinted names the files a project list had lit. They are lit again under
+// this list's own query; a file closed since simply has no tab.
+func (m *findAllModal) reopen(a *App, tinted []string) {
+	a.openModal(m)
+	if m.project {
+		for _, path := range tinted {
+			if tab := a.tabByPath(path); tab != nil {
+				a.tintForProjectFind(tab, m.query, m.opts)
+			}
+		}
+		m.ensureRowVisible(a)
+		return
 	}
+	if tab := m.tab(a); tab != nil {
+		// Options first, as at the open: rows index FindMatches.
+		tab.SetFindOptions(m.opts)
+		tab.SetFindQuery(m.query)
+	}
+	m.preview(a)
 }
 
 // buildReplacePlan is buildRowPlan for the replace box: every surviving

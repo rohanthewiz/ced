@@ -762,7 +762,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   subfolders by the same rules. An mkdocs.yml `nav` (mkdocs.go: the folder
   or up to 4 above, ending at `.git`; hand parser, NO YAML dep) replaces the
   cover's list when it names MORE of the pages; a tie or a SUMMARY.md keeps
-  the folder's own. `Book.Nav` is its path, part of `bookStamp`. Links outside the folder aren't pages.
+  the folder's own. What the tick
+  watches is `Book.OrderFiles` (every place a nav may stand, not just the
+  one in use), from the same `navFiles` the loader walks. Links outside the folder aren't pages.
   Bounded (500 pages, 400 dirs), the cut announced.
 - "Reading" has one test: `bookPage()` — the ACTIVE tab is a page of the
   open book in preview. Keys, footer and measure hang on it; elsewhere the

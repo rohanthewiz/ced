@@ -339,7 +339,7 @@ func TestBookRefresh_NoticesANewChapter(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "4-four.md"), []byte("# Four\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a.book.stamp = bookStamp{} // a coarse clock may not have moved
+	a.book.stamp = "" // a coarse clock may not have moved
 	a.bookRefresh()
 	if len(a.book.book.Pages) != 5 {
 		t.Errorf("pages = %d, want 5", len(a.book.book.Pages))
@@ -380,6 +380,46 @@ func TestBookRefresh_NoticesTheNavChange(t *testing.T) {
 	a.bookRefresh()
 	if second() != "a.md" {
 		t.Errorf("after the nav changed, %s is still second", second())
+	}
+	// One created while the book is open, nearer than the one in use, and
+	// then taken away again.
+	write("docs/mkdocs.yml", "docs_dir: .\nnav:\n  - b.md\n  - a.md\n", time.Minute)
+	keepDirTime := func() { // the folder's own time must not be what gives it away
+		at := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(filepath.Join(root, "docs"), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keepDirTime()
+	a.bookRefresh()
+	if second() != "b.md" {
+		t.Errorf("a new mkdocs.yml went unnoticed: %s is second", second())
+	}
+	if err := os.Remove(filepath.Join(root, "docs", "mkdocs.yml")); err != nil {
+		t.Fatal(err)
+	}
+	keepDirTime()
+	a.bookRefresh()
+	if second() != "a.md" {
+		t.Errorf("a deleted mkdocs.yml still counts: %s is second", second())
+	}
+}
+
+// TestBookRefresh_NoticesTheFirstNav pins an mkdocs.yml written above the
+// folder when there was none: nothing the book was made of has changed.
+func TestBookRefresh_NoticesTheFirstNav(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"index.md", "a.md", "b.md"} {
+		writeFileAt(t, root, "docs/"+name, "")
+	}
+	a := newTestApp(t, root)
+	if err := a.readBook(filepath.Join(a.rootDir, "docs"), ""); err != nil {
+		t.Fatal(err)
+	}
+	writeFileAt(t, root, "mkdocs.yml", "nav:\n  - b.md\n  - a.md\n")
+	a.bookRefresh()
+	if got := filepath.Base(a.book.book.Pages[1].Path); got != "b.md" {
+		t.Errorf("%s is second, want the new nav's b.md", got)
 	}
 }
 

@@ -42,23 +42,31 @@ const maxNavUp = 4
 // findNav returns the pages of the folder dir that an mkdocs.yml names, in
 // its order, and the file's path; path is "" when none names any.
 //
-// The search goes up from dir and ends at the repository, since a file
-// above that belongs to something else. A file that names none of the
-// folder's pages is somebody else's too, and the search goes on past it.
+// A file that names none of the folder's pages is somebody else's, and the
+// search goes on past it.
 func (l *loader) findNav(dir string) (pages []Page, path string) {
+	for _, path := range navFiles(dir) {
+		docs, entries := readNav(readLines(path, maxIndexBytes))
+		if !filepath.IsAbs(docs) {
+			docs = filepath.Join(filepath.Dir(path), filepath.FromSlash(docs))
+		}
+		if pages := l.pagesOf(docs, "", entries); len(pages) > 0 {
+			return pages, path
+		}
+	}
+	return nil, ""
+}
+
+// navFiles returns the mkdocs.yml files that may be about the folder dir,
+// nearest first. The search goes up from dir and ends at the repository,
+// since a file above that belongs to something else.
+func navFiles(dir string) []string {
+	var out []string
 	at := dir
 	for range maxNavUp + 1 {
 		for _, name := range []string{"mkdocs.yml", "mkdocs.yaml"} {
-			path := filepath.Join(at, name)
-			if !isRegular(path) {
-				continue
-			}
-			docs, entries := readNav(readLines(path, maxIndexBytes))
-			if !filepath.IsAbs(docs) {
-				docs = filepath.Join(at, filepath.FromSlash(docs))
-			}
-			if pages := l.pagesOf(docs, "", entries); len(pages) > 0 {
-				return pages, path
+			if path := filepath.Join(at, name); isRegular(path) {
+				out = append(out, path)
 			}
 		}
 		if exists(filepath.Join(at, ".git")) || filepath.Dir(at) == at {
@@ -66,7 +74,7 @@ func (l *loader) findNav(dir string) (pages []Page, path string) {
 		}
 		at = filepath.Dir(at)
 	}
-	return nil, ""
+	return out
 }
 
 // readNav reads the documents folder and the nav's pages from the lines of

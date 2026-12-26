@@ -61,13 +61,14 @@ func want(t *testing.T, got []string, lines ...string) {
 
 // TestLoad_ContentsListOrdersTheBook pins the README form: list entries in
 // order under their bold parts with their numbers, prose links ignored,
-// links out of the folder ignored, and an unlisted page kept at the end.
+// links out of the folder ignored, spaces written either way, and an
+// unlisted page kept at the end.
 func TestLoad_ContentsListOrdersTheBook(t *testing.T) {
 	dir := write(t, map[string]string{
 		"book/README.md": "# The *Book*\n\nStart with [the end](z.md) or the [manual](../MANUAL.md).\n\n" +
 			"```md\n1. [not this](extra.md)\n```\n\n## Contents\n\n**Part One: Why**\n\n1. [First `one`](z.md)\n2. [Second](a%20b.md#top): the hard part\n\n" +
-			"**Part Two**\n\n3. [Third](sub/c.md)\n4. [Gone](missing.md)\n5. [Manual](../MANUAL.md)\n6. [Web](https://x.org/a.md)\n\n[Appendix](appendix.md)\n",
-		"book/z.md": "", "book/a b.md": "", "book/sub/c.md": "", "book/appendix.md": "",
+			"**Part Two**\n\n3. [Third](sub/c.md)\n4. [Gone](missing.md)\n5. [Manual](../MANUAL.md)\n6. [Web](https://x.org/a.md)\n7. [Fourth](<c (d).md#x> \"t\"), last\n8. [Open](<z.md)\n\n[Appendix](<appendix.md>)\n",
+		"book/z.md": "", "book/c (d).md": "", "book/a b.md": "", "book/sub/c.md": "", "book/appendix.md": "",
 		"book/extra.md": "# Extra page\n", "MANUAL.md": "",
 	})
 	want(t, outline(t, filepath.Join(dir, "book")),
@@ -75,6 +76,7 @@ func TestLoad_ContentsListOrdersTheBook(t *testing.T) {
 		"Part One: Why|1. First one|z.md",
 		"Part One: Why|2. Second|a b.md",
 		"Part Two|3. Third|sub/c.md",
+		"Part Two|7. Fourth|c (d).md",
 		"|Appendix|appendix.md",
 		"|Extra page|extra.md")
 }
@@ -199,4 +201,25 @@ func FuzzReadContents(f *testing.F) {
 		}
 		pageTitle(p)
 	})
+}
+
+// TestBook_OrderFiles pins what a caller has to watch: the list that isn't a
+// page, and an mkdocs.yml that says nothing about the folder yet.
+func TestBook_OrderFiles(t *testing.T) {
+	root := write(t, map[string]string{
+		"docs/README.md": "# T\n", "docs/SUMMARY.md": "- [a](a.md)\n", "docs/a.md": "",
+		"docs/mkdocs.yaml": "nav:\n  - other.md\n", "mkdocs.yml": "site_name: x\n", ".git/HEAD": "",
+	})
+	b, err := Load(filepath.Join(root, "docs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range b.OrderFiles() {
+		rel, _ := filepath.Rel(root, p)
+		got = append(got, filepath.ToSlash(rel))
+	}
+	if s := strings.Join(got, " "); s != "docs docs/README.md docs/SUMMARY.md docs/mkdocs.yaml mkdocs.yml" {
+		t.Errorf("OrderFiles = %s", s)
+	}
 }

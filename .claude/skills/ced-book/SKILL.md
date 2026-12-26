@@ -60,7 +60,8 @@ chapters, and it is the usual reason for a page in the wrong place.
   Parts show only when there are two or more.
 - The link's text is the title in the panel. The number of an ordered list
   is kept, so write `1. [Title]` and not `1. [1. Title]`.
-- Write a space in a file name as `%20`.
+- Write a space in a file name as `%20`, or put the name in angle brackets:
+  `[Title](<a b.md>)`.
 - Nested items are read, but the panel lists them flat.
 - `SUMMARY.md` (mdBook) replaces the cover's list when present. It is not a
   page itself.

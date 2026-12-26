@@ -55,7 +55,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -95,10 +94,10 @@ type bookState struct {
 }
 
 // bookStamp is what bookRefresh compares to notice a chapter added, or the
-// contents list rewritten: the times of the folder, the cover, and the
-// mkdocs.yml that names its pages. One written later than the book was
-// opened is not looked for.
-type bookStamp struct{ dir, cover, nav time.Time }
+// contents list rewritten: the files a book's order comes from
+// (book.OrderFiles) with their times. Their names are in it, so that one
+// created or deleted while the book is open counts as well.
+type bookStamp string
 
 // -----------------------------------------------------------------------------
 // Opening and closing
@@ -498,24 +497,22 @@ func (a *App) bookNotePlace() {
 	}
 }
 
-// bookStampOf reads a book's stamp from disk; a missing file is time zero.
+// bookStampOf reads a book's stamp from disk; a missing file has no time.
 func bookStampOf(b *book.Book) bookStamp {
-	mtime := func(path string) time.Time {
+	var st strings.Builder
+	for _, path := range b.OrderFiles() {
+		st.WriteString(path)
 		if fi, err := os.Stat(path); err == nil {
-			return fi.ModTime()
+			fmt.Fprintf(&st, " %d", fi.ModTime().UnixNano())
 		}
-		return time.Time{}
+		st.WriteByte('\n')
 	}
-	st := bookStamp{dir: mtime(b.Dir), cover: mtime(b.Pages[0].Path)}
-	if b.Nav != "" {
-		st.nav = mtime(b.Nav)
-	}
-	return st
+	return bookStamp(st.String())
 }
 
 // bookRefresh re-reads the folder when a chapter came or went or the cover
-// changed. It rides the tree's refresh tick: three stats, and only with a
-// book open. A folder that no longer reads as a book keeps the last list.
+// changed. It rides the tree's refresh tick: some twenty stats at most, and
+// only with a book open. A folder that no longer reads as a book keeps the last list.
 func (a *App) bookRefresh() {
 	old := a.book.book
 	if old == nil || bookStampOf(old) == a.book.stamp {

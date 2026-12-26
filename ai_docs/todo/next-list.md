@@ -41,14 +41,6 @@ plus the LSP work done in the seeding session itself
 
 ## Open
 
-- **N-166** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
-  **Two gaps in how a book finds its order** (internal/book). A contents
-  entry written `[Title](<a b.md>)` is not read as a chapter (`entryRe`
-  allows no space; `%20` works, and the ced-book skill says so), so the page
-  is placed by its file name. And an `mkdocs.yml` CREATED while the book is
-  open is not noticed until it is reopened: `bookStamp` watches only the one
-  found at load. Edits to that one are noticed.
-
 - **N-167** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
   **Should the preview draw mermaid blocks?** They show as their source, and
   24 of the 26 cats pages have one. This is the owner's call, being a project
@@ -708,6 +700,16 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-26, `2026-1226-0905-n161-n167-n166-footnotes-alerts-book-order` —
+  **N-166** Both gaps closed. A contents entry may be
+  written `[Title](<a b.md>)` (`entryRe`), and the tick watches every place
+  an `mkdocs.yml` may stand instead of the one found at load, so one created
+  or deleted while the book is open reorders it. `Book.OrderFiles` names what
+  is watched, from the same `navFiles` the loader walks; a `SUMMARY.md`
+  edited in place is noticed too. Tests: `TestLoad_ContentsListOrdersTheBook`,
+  `TestBook_OrderFiles`, `TestBookRefresh_NoticesTheFirstNav`; seen in the
+  real binary.
 
 - closed 2026-12-26, `2026-1226-0905-n161-n167-n166-footnotes-alerts-book-order` —
   **N-161** Footnotes and HTML links are links in the preview.

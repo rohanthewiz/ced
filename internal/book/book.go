@@ -89,10 +89,13 @@ type Book struct {
 	Pages     []Page
 	Truncated bool // a cap was hit: there is more in the folder
 
-	// Nav is the mkdocs.yml that names the folder's pages, "" for none, so
-	// that a caller can tell when it changes. Set even when the cover's
-	// list won: after an edit it might not.
+	// Nav is the mkdocs.yml that names the folder's pages, "" for none. Set
+	// even when the cover's list won: after an edit it might not.
 	Nav string
+
+	// contents is the page whose list ordered the folder, "" for none: the
+	// cover, or a SUMMARY.md, which is no page of the book.
+	contents string
 
 	// index finds a page by path. The editor asks on every event and frame.
 	index map[string]int
@@ -227,6 +230,9 @@ func (l *loader) folder(dir string, depth int) error {
 	var listed []Page
 	if contents != "" {
 		path := filepath.Join(dir, contents)
+		if depth == 0 {
+			l.book.contents = path
+		}
 		// mdBook's SUMMARY.md is nothing but the list, which the contents
 		// panel already shows: it orders the book and is not a page of it.
 		if contents != cover {
@@ -320,6 +326,20 @@ func (l *loader) dropLonePart() {
 	}
 }
 
+// OrderFiles returns what the book's order was read from, for a caller that
+// wants to notice a change: the folder, its first page, its contents list,
+// and every mkdocs.yml where Load looks for one, whether it named a page or
+// not. Any of them appearing, going or being edited may change the order.
+//
+// Subfolders are left out. There can be hundreds, and a caller asks often.
+func (b *Book) OrderFiles() []string {
+	out := []string{b.Dir, b.Pages[0].Path}
+	if b.contents != "" && b.contents != b.Pages[0].Path {
+		out = append(out, b.contents)
+	}
+	return append(out, navFiles(b.Dir)...)
+}
+
 // indexPages picks a folder's cover (README.md, else index.md) and the
 // page its contents list is on: SUMMARY.md when there is one, else the
 // cover. Either may be "".
@@ -352,8 +372,9 @@ type entry struct{ dest, title, part string }
 var (
 	// entryRe is a line that IS a link: an optional list marker, then the
 	// link, then for a list item anything ("[Setup](setup.md): the parts
-	// you need"). Groups: marker, label, destination, tail.
-	entryRe = regexp.MustCompile(`^\s*([-*+]\s+|\d{1,9}[.)]\s+)?\[((?:[^\[\]\\]|\\.)+)\]\(\s*<?([^)>\s]+)>?(?:\s+["'(][^)]*)?\)(.*)$`)
+	// you need"). Groups: marker, label, destination in angle brackets,
+	// which may hold spaces, or without them, tail.
+	entryRe = regexp.MustCompile(`^\s*([-*+]\s+|\d{1,9}[.)]\s+)?\[((?:[^\[\]\\]|\\.)+)\]\(\s*(?:<([^<>]+)>|([^)<>\s]+))(?:\s+["'(][^)]*)?\)(.*)$`)
 	// boldRe is a line that is all bold, how most hand-written contents
 	// lists name their parts.
 	boldRe    = regexp.MustCompile(`^\s*(?:\*\*(.+?)\*\*|__(.+?)__):?\s*$`)
@@ -386,12 +407,13 @@ func readContents(path string) []entry {
 			continue
 		}
 		m := entryRe.FindStringSubmatch(line)
-		if m == nil || (m[1] == "" && strings.TrimSpace(m[4]) != "") {
+		if m == nil || (m[1] == "" && strings.TrimSpace(m[5]) != "") {
 			continue
 		}
-		dest, _, _ := strings.Cut(m[3], "#")
+		link := m[3] + m[4] // one of the two is empty
+		dest, _, _ := strings.Cut(link, "#")
 		dest = unescapePath(dest)
-		if !IsPage(dest) || schemeRe.MatchString(m[3]) || strings.HasPrefix(dest, "/") {
+		if !IsPage(dest) || schemeRe.MatchString(link) || strings.HasPrefix(dest, "/") {
 			continue
 		}
 		e := entry{dest: dest, title: plainText(m[2]), part: part}

@@ -53,7 +53,7 @@ func TestCheck_CleanBook(t *testing.T) {
 // TestCheck_Findings pins each finding, and which list it goes in.
 func TestCheck_Findings(t *testing.T) {
 	got, n := run(t, map[string]string{
-		"README.md": "# Book\n\n- [One](1.md)\n- **[Two](2.md)**\n- [Gone](gone.md)\n- [Spaced](a%20b.md)\n\nAgain: [here](<a b.md>).\n",
+		"README.md": "# Book\n\n- [One](1.md)\n- **[Two](2.md)**\n- [Gone](gone.md)\n- [Spaced](<a b.md>)\n\nAgain: [here](a%20b.md).\n",
 		"1.md": "# One\n\n<!-- never closed\n\n!!! tip\nnot indented\n\n```\n[not a link](nope.md)\n" + strings.Repeat("x", 84) + "\n```\n\n" +
 			"> [!NOTE] Title\n> x\n\n<details>\nno end\n",
 		"2.md": "# Two\n", "3.md": "# Three\n", "a b.md": "# Spaced\n",

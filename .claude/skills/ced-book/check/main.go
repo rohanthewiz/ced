@@ -53,7 +53,7 @@ var (
 	rawRe = regexp.MustCompile(`^(?:▎ )*(?:!!!|\?\?\?\+?|\[!\w+\]|<!--|</?details|<summary)(?:[\s>]|$)`)
 	// buriedRe is a list item or table row with a page link that does not
 	// open it, which the contents list passes over: "- **[A](a.md)**".
-	buriedRe = regexp.MustCompile(`^\s*(?:(?:[-*+]|\d+[.)])\s+[^\[\s]|\|).*\]\([^)]*\.(?:md|markdown)[)#]`)
+	buriedRe = regexp.MustCompile(`^\s*(?:(?:[-*+]|\d+[.)])\s+[^\[\s]|\|).*\]\([^)]*\.(?:md|markdown)[)#>]`)
 )
 
 func main() {

@@ -48,18 +48,6 @@ plus the LSP work done in the seeding session itself
   text and back; an HTML link would need its tag hidden the way
   `parseHTMLAnchor` hides `<a name>`.
 
-- **N-162** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value medium
-  **A PINNED project list still shows the old text after its own
-  Replace.** Seen in the real binary: pin a Find in project list, Replace
-  in N, Yes, close the receipt. The files are changed, but the panel lists
-  the old lines and still offers "Replace in 4", and the status bar says
-  "still indexing — try again in a moment": `confirmReplace` re-runs the
-  search right after a commit that has just restarted the index. Even with
-  an index, the answer would meet the receipt in the modal slot and only
-  flash "run it again". Older than recipes, whose Apply closes the pinned
-  list instead. Decide: close it too, or re-run once the index is back and
-  the receipt is gone.
-
 - **N-164** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value low
   **"No" on the Replace / Apply confirmation loses the list.** Unpinned,
   the confirm takes the list's modal slot, so answering No leaves nothing:
@@ -751,6 +739,15 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-26, `2026-1226-0834-n162-n163-n164-replace-list` —
+  **N-162** A pinned project list CLOSES once its own Replace has
+  landed, as a pinned recipe's does; the receipt stands in for it. Re-running
+  was the other option and was not taken: the commit restarts the index, the
+  answer would meet the receipt, and a project answer always arrives as a new
+  unpinned list, so the pin was lost either way. A pinned IN-FILE list still
+  re-runs in place. Test: `TestProjectReplace_ClosesThePinnedList`; seen in
+  the real binary.
 
 - closed 2026-12-26, `2026-1226-0834-n162-n163-n164-replace-list` —
   **N-163** A typed pattern is shown as typed (`quoteTyped`,

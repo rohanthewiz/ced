@@ -2552,14 +2552,29 @@ func (m *findAllModal) confirmReplace(a *App) {
 		// find bar's rule (rememberReplace).
 		app.recordSearch(history.SearchReplace, replacement)
 		// The rows this list held now describe text that no longer
-		// exists. Re-running is the honest refresh — and for the
-		// unpinned modal the confirm displaced, reopening it on
-		// stale rows would be worse than closing.
-		if wasPinned {
-			m.rerun(app)
-		} else {
-			m.restoreFind(app)
+		// exists. An unpinned list is already gone (the confirm took its
+		// slot, and handed its tint back). A pinned one is dealt with by
+		// what re-asking its question costs:
+		//
+		//   - In-file it is a scan of the buffer in hand, so it is
+		//     refreshed on the spot (and closes itself on no hits).
+		//   - Across the project it CLOSES, like a pinned recipe's. The
+		//     commit has just restarted the file index, so a search now is
+		//     refused as "still indexing"; one sent later meets the receipt
+		//     in the modal slot; and a project answer always arrives as a
+		//     new, unpinned list, so waiting for both would still not keep
+		//     the pin. Left up, it would offer to replace what it already
+		//     replaced (N-162). The receipt says what changed.
+		if !wasPinned {
+			return
 		}
+		if m.project {
+			if app.findAllPin == m {
+				app.dropFindAllPin()
+			}
+			return
+		}
+		m.rerun(app)
 	})
 }
 

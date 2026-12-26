@@ -803,6 +803,50 @@ func TestProjectSearch_EscAfterAJumpStaysInTheJumpedFile(t *testing.T) {
 	}
 }
 
+// projectReplaceConfirm runs a project search for needle, types "pin" into
+// its replace box and asks, returning the list and the question.
+func projectReplaceConfirm(t *testing.T, a *App, root string, pinned bool) (*findAllModal, *confirmModal) {
+	t.Helper()
+	runProjectSearch(t, a, root, "needle", []string{"alpha.go", "sub/bravo.go"})
+	m, ok := a.modal.(*findAllModal)
+	if !ok {
+		t.Fatalf("search opened %T", a.modal)
+	}
+	if pinned {
+		m.togglePin(a)
+	}
+	m.focus = findAllFocusReplace
+	m.replace = newTextField("pin")
+	m.confirmReplace(a)
+	cm, ok := a.modal.(*confirmModal)
+	if !ok {
+		t.Fatalf("Replace opened %T, want the question (flash %q)", a.modal, a.statusMsg)
+	}
+	return m, cm
+}
+
+// TestProjectReplace_ClosesThePinnedList: once its own Replace has landed, a
+// pinned project list describes text that is gone and offers to replace it
+// again. It goes, and the receipt stands in for it (N-162).
+func TestProjectReplace_ClosesThePinnedList(t *testing.T) {
+	a, root := projectSearchApp(t)
+	_, cm := projectReplaceConfirm(t, a, root, true)
+	cm.yes(a)
+
+	if got := readFile(t, root, "alpha.go"); !strings.Contains(got, "func pin()") {
+		t.Fatalf("nothing was replaced: %q", got)
+	}
+	if a.findAllPin != nil {
+		t.Error("the pinned list still shows the text it replaced")
+	}
+	if r, ok := a.modal.(*findAllModal); !ok || r.heading != "Changed by" {
+		t.Errorf("modal = %T, want the receipt", a.modal)
+	}
+	if strings.Contains(a.statusMsg, "indexing") {
+		t.Errorf("flash = %q: the search was re-run against a restarting index", a.statusMsg)
+	}
+}
+
 // TestProjectReplace_PatternIsQuotedAsTyped: every place the pattern shows —
 // the list's title, the question, the receipt, the ≡ undo row — spells it
 // the way it was typed, once quoted and never escaped (N-163).

@@ -1877,7 +1877,9 @@ match with its path. Walking the rows with the arrow keys doesn't open
 anything (it would leave a tab behind for every row). A click opens the
 file at the match and keeps the list up so you can click the next one;
 `Enter` opens it and closes the list. Results stop at 10,000, and the
-title then reads "first 10000".
+title then reads "first 10000". Once a replace from the list has gone
+through, the list closes, pinned or not, and a list of the changed lines
+takes its place.
 
 **In one folder.** Right-click a folder in the tree → **Find all in
 folder…** runs the same search over just that folder's files; the list's

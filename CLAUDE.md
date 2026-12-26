@@ -931,6 +931,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - "Replace in N" and a recipe's Apply share `buildRowPlan` (per-row
   liveness + new text) and `confirmPlan` (what the edit reaches) — never
   word that question twice.
+- A PINNED project list closes once its own Replace / Apply lands (the
+  receipt stands in; a re-run would meet a restarting index and come back
+  unpinned anyway); a pinned in-file list re-runs in place.
 - Text the user typed is shown with `quoteTyped` / `showTyped` (find.go),
   never `%q`: that doubles a pattern's backslashes. An edit's `label` is
   unquoted (`Replace foo`); what wraps it adds the quotes.

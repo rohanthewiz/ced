@@ -2608,6 +2608,8 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.handleConflictLoaded(e)
 	case *projectSearchEvent:
 		a.handleProjectSearch(e)
+	case *recipeScanEvent:
+		a.handleRecipeScan(e)
 	case *treeRefreshEvent:
 		a.refreshTreeNow()
 	case *gitStatusEvent:

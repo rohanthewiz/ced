@@ -30,6 +30,11 @@ const (
 	promptModalHeight  = 9
 	confirmModalWidth  = 54
 	confirmModalHeight = 9
+	// confirmMaxMessageRows bounds how far a wrapped confirm message may
+	// grow the dialog. Past it the last row is elided: a runaway message
+	// (a pathological filename) must not push the Yes/No row off a short
+	// window, and ten rows is far more than any sentence ced writes.
+	confirmMaxMessageRows = 10
 
 	// contextMenuWidth is fixed so the popup geometry stays predictable —
 	// the labels are short enough to fit comfortably.
@@ -759,10 +764,11 @@ func padTo(s string, w int) string {
 // flips it into a single-button "OK" report (multi-line body in lines)
 // for passive output like a failed custom action's stderr.
 //
-// The body is either message (one centered line) or lines (several,
-// still centered) — see openConfirmLines for why a Yes/No dialog ever
-// needs more than one. The modal grows a row per extra line and the
-// button row rides down with it, so both spellings share one layout.
+// The body is either message (one string, WRAPPED to the dialog's width)
+// or lines (the caller's own breaks, still centered) — see
+// openConfirmLines for when a caller wants the second. The modal grows a
+// row per extra line and the button row rides down with it, so both
+// spellings share one layout.
 type confirmModal struct {
 	title      string
 	message    string
@@ -774,7 +780,8 @@ type confirmModal struct {
 }
 
 // openConfirm shows a Yes/No confirmation modal. message is the body text
-// shown to the user; callback runs only when the user picks Yes. The default
+// shown to the user, wrapped over as many rows as it needs (confirmBody);
+// callback runs only when the user picks Yes. The default
 // focus lands on No so an accidental Enter is harmless — important for
 // destructive actions like Delete. The returned modal lets callers arm
 // cancelHook (format-trust deny, format-install decline) without a
@@ -788,13 +795,11 @@ func (a *App) openConfirm(title, message string, callback func(*App)) *confirmMo
 // openConfirmLines is openConfirm with a multi-line body — same Yes/No
 // contract, same default focus on No.
 //
-// It exists because the single-line spelling silently ELIDES anything
-// past ~50 cells, and the confirms that matter most are exactly the ones
-// with the most to say: "Cherry-pick abc1234 «subject» onto main" names
-// three facts, and a body cut mid-sentence turns a safety gate into a
-// riddle. Wrapping is the caller's job (it knows which fact is the one
-// worth its own line); the drawer only centers and elides what it's
-// handed.
+// It exists for the confirms that state several FACTS: "Cherry-pick
+// abc1234 «subject» onto main" names three, and where the breaks fall is
+// the caller's call (it knows which fact is the one worth its own line).
+// openConfirm's message is one sentence run and wraps itself; these lines
+// are taken as given, and the drawer elides one that is too wide.
 func (a *App) openConfirmLines(title string, lines []string, callback func(*App)) *confirmModal {
 	m := &confirmModal{title: title, lines: lines, callback: callback}
 	a.openModal(m)
@@ -802,13 +807,32 @@ func (a *App) openConfirmLines(title string, lines []string, callback func(*App)
 }
 
 // confirmBody is the Yes/No flavour's body text: the lines when a caller
-// supplied them, else the single message. One accessor so the drawer and
-// the geometry can never disagree about how tall the body is.
+// supplied them, else the single message wrapped to the dialog's text
+// width. One accessor so the drawer and the geometry can never disagree
+// about how tall the body is.
+//
+// The message WRAPS because it used to be elided at ~50 cells, and what
+// fell off the end was the part that mattered: "4 occurrences in 2 files.
+// 1 file not open in a tab will be written to disk now." asked for a Yes
+// while hiding what Yes would do. Fixed here rather than at that call, so
+// no confirm can hide its own ending. wrapTooltipLine, not a Fields-based
+// wrapper: a filename with a double space in it must read as it is.
 func (m *confirmModal) confirmBody() []string {
 	if len(m.lines) > 0 {
 		return m.lines
 	}
-	return []string{m.message}
+	const textW = confirmModalWidth - 4
+	runes := []rune(m.message)
+	var rows []string
+	for _, sg := range wrapTooltipLine(runes, textW) {
+		rows = append(rows, string(runes[sg.start:sg.end]))
+	}
+	if len(rows) > confirmMaxMessageRows {
+		rows = rows[:confirmMaxMessageRows]
+		last := len(rows) - 1
+		rows[last] = elide(rows[last]+"…", textW)
+	}
+	return rows
 }
 
 // confirmBodyRows is how many body rows the modal reserves — at least
@@ -816,10 +840,7 @@ func (m *confirmModal) confirmBody() []string {
 // single source rect() and buttons() both derive from, which is what
 // keeps the button row glued under the body however long it is.
 func (m *confirmModal) confirmBodyRows() int {
-	if n := len(m.lines); n > 1 {
-		return n
-	}
-	return 1
+	return max(len(m.confirmBody()), 1)
 }
 
 // openInfo opens the confirm modal in single-button "OK" flavour for
@@ -1005,7 +1026,8 @@ func (m *confirmModal) draw(a *App) {
 		return
 	}
 
-	// Body — centered, elided if too long. elide rather than a byte
+	// Body — centered; a caller's own line is elided if too long (a
+	// message was wrapped to fit already). elide rather than a byte
 	// slice: commit subjects reach this modal, and cutting one mid-rune
 	// would print mojibake where the safety gate's whole job is to be
 	// read. The ellipsis also SAYS that something was cut, which a bare

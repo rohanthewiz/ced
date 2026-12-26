@@ -135,6 +135,13 @@ type findAllRow struct {
 	path  string
 	label string
 
+	// before and becomes are a RECIPE row's edit (recipes.go): the whole
+	// line as scanned, which must still be there for the row to apply, and
+	// the text that replaces [col, col+width) of it. Unset on every other
+	// list, whose replacement comes from the replace box.
+	before  string
+	becomes string
+
 	// dismissed marks a row the user struck off (the ✕ / Delete
 	// gesture): it leaves the view but not the slice, so indices held
 	// elsewhere stay valid and a re-run resets the worklist cleanly.
@@ -286,6 +293,13 @@ type findAllModal struct {
 	// list that behaved differently row-for-row would be a second feature
 	// wearing this one's face. Empty means "Find in project".
 	heading string
+	// recipe is the plugin recipe this list is a preview of (recipes.go),
+	// nil for every other producer. It is the one exception to heading's
+	// rule, and a narrow one: the replacement is already decided, so the
+	// replace box goes, the button (and the y key) APPLY the listed rows,
+	// and ⟳ runs the recipe again. Rows, filter, pin, dock, dismissal and
+	// the Esc contract are the project list's own.
+	recipe *recipeRun
 }
 
 // -----------------------------------------------------------------------------
@@ -1438,6 +1452,19 @@ func (m *findAllModal) fieldsLayout(a *App) findAllFields {
 	}
 	btnLabel := m.replaceBtnLabel()
 	btnW := runeLen(btnLabel)
+	if m.recipe != nil {
+		// No replace box: the filter takes its room, and the button stays
+		// down to a width the ordinary row gives it up at — it is this
+		// list's whole point, not an extra.
+		fw := inner - btnW - 4 // the ⌕ label + a gap before the button
+		if fw < 8 {
+			f.filter = btnRect{x: mx + 4, y: f.y, w: inner - 2}
+			return f
+		}
+		f.filter = btnRect{x: mx + 4, y: f.y, w: fw}
+		f.button = btnRect{x: mx + mw - 2 - btnW, y: f.y, w: btnW}
+		return f
+	}
 	// Narrow row: the filter takes everything, replace waits for the
 	// top dock (or a wider window).
 	if inner < btnW+26 {
@@ -1459,6 +1486,9 @@ func (m *findAllModal) fieldsLayout(a *App) findAllFields {
 // replaceBtnLabel counts what the button would actually touch — the
 // surviving rows — so the label is the confirmation's first draft.
 func (m *findAllModal) replaceBtnLabel() string {
+	if m.recipe != nil {
+		return fmt.Sprintf("[ Apply to %d ]", len(m.view))
+	}
 	return fmt.Sprintf("[ Replace in %d ]", len(m.view))
 }
 
@@ -1590,6 +1620,7 @@ func rowLabelText(label string, width int) string {
 //	r                revert loc — back to where the list opened, close
 //	a                ⟳ re-run the search ("again"; r was taken by revert)
 //	/                jump to the filter box
+//	y                apply the listed rows — a recipe's list only
 //
 // Field focus hands ordinary editing keys to the field; Enter and Esc
 // return to the list (Enter in the replace box runs the replace).
@@ -1622,6 +1653,10 @@ func (m *findAllModal) handleKey(a *App, ev *tcell.EventKey) {
 			m.rerun(a)
 		case '/':
 			m.focus = findAllFocusFilter
+		case 'y', 'Y':
+			if m.recipe != nil {
+				m.confirmReplace(a)
+			}
 		}
 	case tcell.KeyEsc:
 		m.escape(a)
@@ -1689,8 +1724,11 @@ func (m *findAllModal) handleFieldKey(a *App, ev *tcell.EventKey) {
 		m.focus = findAllFocusList
 		return
 	case tcell.KeyTab:
-		// Tab hops between the two boxes — they're one row of form.
-		if m.focus == findAllFocusFilter {
+		// Tab hops between the two boxes — they're one row of form. A
+		// recipe's list has only the filter, so Tab leaves it.
+		if m.recipe != nil {
+			m.focus = findAllFocusList
+		} else if m.focus == findAllFocusFilter {
 			m.focus = findAllFocusReplace
 		} else {
 			m.focus = findAllFocusFilter
@@ -2347,6 +2385,11 @@ func (m *findAllModal) dismissRow(a *App, vi int) {
 // replaces this list wholesale; a producer that is not a text search
 // (heading != "") has nothing to re-run and says so.
 func (m *findAllModal) rerun(a *App) {
+	if m.recipe != nil {
+		// Through the command's own door, so the kill switch is asked again.
+		a.runPluginCommand(m.recipe.plugin, m.recipe.cmd)
+		return
+	}
 	if m.project {
 		if m.heading != "" {
 			a.flash("This list came from the language server — re-run it from the menu")
@@ -2413,6 +2456,10 @@ func (m *findAllModal) rowStale(a *App, r findAllRow) bool {
 // gesture with the same journal, rollback, and report every server
 // edit gets.
 func (m *findAllModal) confirmReplace(a *App) {
+	if m.recipe != nil {
+		m.confirmRecipe(a)
+		return
+	}
 	replacement := m.replace.String()
 	// Only a LITERAL search can be a no-op this way: under regex the
 	// query is a pattern, and replacing what `a.c` found with the text
@@ -2430,10 +2477,39 @@ func (m *findAllModal) confirmReplace(a *App) {
 		a.flash("Replace: no live results to change")
 		return
 	}
-	msg := fmt.Sprintf("%q becomes %q — %s in %s.",
-		m.query, replacement,
+	// The two texts are clipped: they are the only part with no bound, and
+	// the reader has just typed them. What the edit REACHES comes after.
+	lead := fmt.Sprintf("%q becomes %q — %s in %s.",
+		clipRunes(m.query, replaceQuoteMax), clipRunes(replacement, replaceQuoteMax),
 		plural(plan.count, "occurrence", "occurrences"),
 		plural(len(plan.files), "file", "files"))
+	wasPinned := m.pinned
+	m.confirmPlan(a, "Replace in results", lead, plan, skipped, func(app *App) {
+		// Only a replacement that landed is worth recalling — the
+		// find bar's rule (rememberReplace).
+		app.recordSearch(history.SearchReplace, replacement)
+		// The rows this list held now describe text that no longer
+		// exists. Re-running is the honest refresh — and for the
+		// unpinned modal the confirm displaced, reopening it on
+		// stale rows would be worse than closing.
+		if wasPinned {
+			m.rerun(app)
+		} else {
+			m.restoreFind(app)
+		}
+	})
+}
+
+// replaceQuoteMax clips each quoted text in the Replace confirmation.
+const replaceQuoteMax = 40
+
+// confirmPlan asks before committing a plan built from this list's rows,
+// and runs landed once the edit is in. lead says what changes; this adds
+// what it REACHES — which files are written to disk on the user's behalf,
+// which stay unsaved buffers, and what is being left out — so the two
+// callers (Replace in N, and a recipe's Apply) can't word it differently.
+func (m *findAllModal) confirmPlan(a *App, title, lead string, plan *wsEditPlan, skipped int, landed func(*App)) {
+	msg := lead
 	if plan.toDisk > 0 {
 		msg += fmt.Sprintf(" %s not open in a tab will be written to disk now.",
 			plural(plan.toDisk, "file", "files"))
@@ -2445,20 +2521,9 @@ func (m *findAllModal) confirmReplace(a *App) {
 			plural(skipped, "stale row", "stale rows"))
 	}
 	wasPinned := m.pinned
-	a.openConfirm("Replace in results", msg, func(app *App) {
+	a.openConfirm(title, msg, func(app *App) {
 		if ok, _ := app.commitWorkspaceEdit(plan); ok {
-			// Only a replacement that landed is worth recalling — the
-			// find bar's rule (rememberReplace).
-			app.recordSearch(history.SearchReplace, replacement)
-			// The rows this list held now describe text that no longer
-			// exists. Re-running is the honest refresh — and for the
-			// unpinned modal the confirm displaced, reopening it on
-			// stale rows would be worse than closing.
-			if wasPinned {
-				m.rerun(app)
-			} else {
-				m.restoreFind(app)
-			}
+			landed(app)
 		}
 	})
 	// The confirm modal displaced an unpinned list (single slot); its
@@ -2469,13 +2534,32 @@ func (m *findAllModal) confirmReplace(a *App) {
 	}
 }
 
-// buildReplacePlan turns the surviving view rows into a validated
+// buildReplacePlan is buildRowPlan for the replace box: every surviving
+// row that is still a hit becomes replacement.
+func (m *findAllModal) buildReplacePlan(a *App, replacement string) (*wsEditPlan, int, error) {
+	mt := m.matcher()
+	return m.buildRowPlan(a, fmt.Sprintf("Replace %q", m.query), func(line []rune, r findAllRow) (string, bool) {
+		if !mt.At(line, r.col, r.width) {
+			return "", false
+		}
+		// A regex replacement is a template ($1); expanded here, against
+		// the buffer that is about to be edited, before any edit in the
+		// plan lands.
+		return mt.Expand(line, r.col, r.width, replacement), true
+	})
+}
+
+// buildRowPlan turns the surviving view rows into a validated
 // wsEditPlan: rune-coordinate edits grouped per file, open tabs edited
 // in the buffer, everything else loaded through the same guards a real
 // open gets (planDocument's contract, minus the LSP coordinate round
 // trip — these positions were measured against these buffers directly).
 // Returns how many stale rows were skipped alongside the plan.
-func (m *findAllModal) buildReplacePlan(a *App, replacement string) (*wsEditPlan, int, error) {
+//
+// becomes answers for one row, given the line it points at as it is NOW:
+// the text for [col, col+width), or false when the line has moved on and
+// the row's coordinates can't be trusted.
+func (m *findAllModal) buildRowPlan(a *App, label string, becomes func(line []rune, r findAllRow) (string, bool)) (*wsEditPlan, int, error) {
 	type fileEdits struct {
 		tab   *editor.Tab
 		open  bool
@@ -2526,22 +2610,19 @@ func (m *findAllModal) buildReplacePlan(a *App, replacement string) (*wsEditPlan
 		if r.line >= 0 && r.line < fe.tab.Buffer.LineCount() {
 			line = fe.tab.Buffer.LineRunes(r.line)
 		}
-		mt := m.matcher()
-		if !mt.At(line, r.col, r.width) {
+		text, live := becomes(line, r)
+		if !live {
 			skipped++
 			continue
 		}
 		fe.edits = append(fe.edits, editor.Edit{
-			Start: editor.Position{Line: r.line, Col: r.col},
-			End:   editor.Position{Line: r.line, Col: r.col + r.width},
-			// A regex replacement is a template ($1); expanded here,
-			// against the buffer that is about to be edited, before
-			// any edit in the plan lands.
-			NewText: mt.Expand(line, r.col, r.width, replacement),
+			Start:   editor.Position{Line: r.line, Col: r.col},
+			End:     editor.Position{Line: r.line, Col: r.col + r.width},
+			NewText: text,
 		})
 	}
 
-	plan := &wsEditPlan{label: fmt.Sprintf("Replace %q", m.query)}
+	plan := &wsEditPlan{label: label}
 	for _, path := range order {
 		fe := perFile[path]
 		if len(fe.edits) == 0 {

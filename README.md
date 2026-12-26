@@ -222,7 +222,9 @@ The goals, in order:
   describing shell commands ced runs for you: filters that pipe your
   selection through `sort` or `prettier` and put the result back, hooks
   that fire on open/save/pause, and linters whose output is painted into
-  the gutter. Nothing is compiled, loaded, or interpreted. See
+  the gutter. A plugin can also hold [recipes](#recipes--find-and-replace-you-keep):
+  saved regex replacements run across the project, listed before they
+  apply. Nothing is compiled, loaded, or interpreted. See
   [Plugins](#plugins).
 - **Skills** — the `SKILL.md` folders you already keep in
   `~/.claude/skills` (and `.claude/skills` in a repo) show up in the
@@ -1783,6 +1785,8 @@ keys — so you can change how the search matches without leaving the
 prompt, and a `×` at the end of the field (or `Alt+x`) clears a
 pre-fill you don't want; a regex list's filter box opens
 empty (it filters by plain text), and its replace box takes `$1` too.
+A replacement you run again and again can be saved as a
+[recipe](#recipes--find-and-replace-you-keep).
 `Esc j` (or
 `≡` → **Go to line…**, or `⌘L`) jumps to a line, and accepts
 `line:col` — or a whole `app.go:314:22` pasted from a compiler message
@@ -2387,6 +2391,91 @@ So a formatter for any language is three lines:
 ```json
 {"label": "Prettier", "input": "file", "output": "replace", "command": "prettier --parser typescript"}
 ```
+
+### Recipes — find and replace you keep
+
+A **recipe** is a find-and-replace saved under a name, so you can run it
+again across the whole project without retyping it. Think of a rename or
+a cleanup you do repeatedly: instead of opening Find in project, turning
+on regex and typing both sides each time, you write it down once and
+press a key.
+
+It is a plugin command with `rewrite` steps instead of a `command`:
+
+```json
+{
+  "label": "get_x to fetch_x",
+  "leader": "g",
+  "glob": "*.go",
+  "rewrite": [
+    { "find": "\\bget_(\\w+)", "replace": "fetch_$1" },
+    { "find": "TODO(me)", "replace": "TODO", "literal": true }
+  ]
+}
+```
+
+- **A name and an optional key.** `label` is what the menu shows;
+  `leader` makes it `Esc x g`.
+- **Which files.** `glob` limits it by file name. Without one, every file
+  the project finder indexes is scanned.
+- **The steps.** Find/replace pairs, run in order on each line, each on
+  the result of the one before.
+
+(The doubled backslashes are JSON's; the pattern is `\bget_(\w+)`. The
+group captures the rest of the name and `$1` puts it back.)
+
+Steps build on each other. With `get_(\w+)` → `fetch_$1` and then
+`fetch_name` → `fetch_title`, one line goes:
+
+```
+start         x := get_name()
+after step 1  x := fetch_name()
+after step 2  x := fetch_title()
+```
+
+and is listed as one row, `x := get_name → fetch_title()`.
+
+How it compares with the other ways to replace text:
+
+| | works on | review before it applies | saved |
+|---|---|---|---|
+| Find bar (`Esc e`) | the open file | no, but one undo | no |
+| Find in project, then replace | the whole project | yes | no |
+| Shell command (`"output": "replace"`) | the open file or selection | no, but one undo | yes |
+| **Recipe** | the whole project | yes | yes |
+
+A recipe is not a program: no conditions, no loops, and no shell — it is
+ced's own regex engine, the one behind the find bar. It never runs by
+itself either; you start it, read the list, and confirm before anything
+is written.
+
+**Running one.** Use the menu, the palette, or `Esc x g`. ced scans
+the files the project finder indexes — unsaved edits included — and
+lists every line it **would** change, old text → new, in the same list
+[Find in project](#find-in-file) uses. Nothing is written yet:
+
+- `Enter` or a click opens a line; `Delete` or its `✕` leaves that line
+  out; `/` filters by path or text, and only the listed lines apply.
+- `y` or **Apply to N** asks once, saying how many files it will write.
+  Open files are changed in their tabs and left unsaved; the rest are
+  written to disk. **One undo** takes the whole thing back, in every file.
+- A line that changed since the scan is skipped, and the question says so.
+
+| step field | meaning |
+|---|---|
+| `find` | a regular expression (RE2), matched within one line, **case-sensitive** |
+| `replace` | the new text; `$1`, `${name}` and `$$` as in the find bar. Required — `""` deletes the match |
+| `ignoreCase` | `true` to match any case |
+| `word` | `true` to match whole words only |
+| `literal` | `true` to take `find` and `replace` as plain text |
+
+`input`, `output` and `prompts` belong to shell commands and are refused
+here. So is a `$1` that names no group — write `${1}_x`, since
+`$1_x` means a group called `1_x` — because it would delete text rather
+than fail.
+
+For matches that span lines or change case, use a shell command on one
+file instead: `"input": "file", "output": "replace", "command": "perl -0777 -pe '…'"`.
 
 ### `hooks` — things that run themselves
 
@@ -3263,7 +3352,7 @@ and `rc.grsh` (sourced by the terminal panel).
 │   ├── app/                  # Event loop, layout, menus, modals, panels, every user-facing verb
 │   ├── editor/               # Buffer, tab, undo, file IO + safe saves, syntax, find/replace, soft wrap
 │   ├── diff/                 # Patience line differ + word-level diff for side-by-side views
-│   ├── search/               # Find in project over the file index
+│   ├── search/               # Find in project over the file index; plugin recipe scan
 │   ├── finder/               # Project file index + fuzzy matcher
 │   ├── filetree/             # Lazy directory tree with identity-preserving refresh + type-to-find
 │   ├── format/               # Formatters, trust store, JSON/SQL/CSV checks, in-process JSON + SQL formatters

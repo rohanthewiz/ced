@@ -114,36 +114,9 @@ func Project(rootDir string, paths []string, opts Options) (hits []Hit, truncate
 		return nil, false
 	}
 
-	// Bounded fan-out: enough to keep the disk busy, few enough that a
-	// search can't exhaust file descriptors on a large tree.
-	const workers = 8
-	var (
-		mu   sync.Mutex
-		wg   sync.WaitGroup
-		out  []Hit
-		jobs = make(chan string)
-	)
-	for range workers {
-		wg.Add(1)
-		go func() {
-			defer crash.Recover()
-			defer wg.Done()
-			for rel := range jobs {
-				found := searchFile(filepath.Join(rootDir, rel), matcher, maxBytes)
-				if len(found) == 0 {
-					continue
-				}
-				mu.Lock()
-				out = append(out, found...)
-				mu.Unlock()
-			}
-		}()
-	}
-	for _, p := range paths {
-		jobs <- p
-	}
-	close(jobs)
-	wg.Wait()
+	out := scanFiles(rootDir, paths, func(path string) []Hit {
+		return searchFile(path, matcher, maxBytes)
+	})
 
 	// Sorted here rather than by walking paths in order, because the
 	// workers finish out of order and a search whose row order depends on
@@ -163,9 +136,47 @@ func Project(rootDir string, paths []string, opts Options) (hits []Hit, truncate
 	return out, false
 }
 
-// searchFile returns every hit match finds in one file, or nothing if
-// the file can't or shouldn't be searched.
-func searchFile(path string, match *editor.Matcher, maxBytes int64) []Hit {
+// scanFiles runs scan over every path (joined to rootDir) on a bounded
+// pool and returns everything it answered, in NO particular order — the
+// workers finish when the disk lets them, so callers sort. Shared by the
+// text search and the recipe scan (rewrite.go): one walk, two questions.
+func scanFiles[T any](rootDir string, paths []string, scan func(path string) []T) []T {
+	// Bounded fan-out: enough to keep the disk busy, few enough that a
+	// search can't exhaust file descriptors on a large tree.
+	const workers = 8
+	var (
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		out  []T
+		jobs = make(chan string)
+	)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer crash.Recover()
+			defer wg.Done()
+			for rel := range jobs {
+				found := scan(filepath.Join(rootDir, rel))
+				if len(found) == 0 {
+					continue
+				}
+				mu.Lock()
+				out = append(out, found...)
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, p := range paths {
+		jobs <- p
+	}
+	close(jobs)
+	wg.Wait()
+	return out
+}
+
+// readSearchable loads one file for scanning, or nil when it can't or
+// shouldn't be read: gone, a directory, over maxBytes, or binary.
+func readSearchable(path string, maxBytes int64) *editor.Buffer {
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() || info.Size() > maxBytes {
 		return nil
@@ -179,7 +190,16 @@ func searchFile(path string, match *editor.Matcher, maxBytes int64) []Hit {
 	// a project-wide replace lands where the row said, and a query with
 	// an accent finds it.
 	text, _ := editor.DecodeBytes(data)
-	buf := editor.NewBuffer(text)
+	return editor.NewBuffer(text)
+}
+
+// searchFile returns every hit match finds in one file, or nothing if
+// the file can't or shouldn't be searched.
+func searchFile(path string, match *editor.Matcher, maxBytes int64) []Hit {
+	buf := readSearchable(path, maxBytes)
+	if buf == nil {
+		return nil
+	}
 	matches := match.All(buf)
 	if len(matches) == 0 {
 		return nil

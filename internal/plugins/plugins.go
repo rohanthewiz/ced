@@ -28,6 +28,15 @@
 //	decorations  paint the command's output over the code as gutter
 //	             marks and underlines (see diag.go for the line format)
 //
+// A command may also be a RECIPE: "rewrite" steps instead of a shell
+// "command". It is the one thing here that runs no process — ced's own
+// matcher finds the lines (search/rewrite.go) and its own results list
+// shows and applies them (app/recipes.go) — because a shell filter can
+// only answer for one buffer, and `perl -i` over a project has no review
+// and no undo. It is a Command rather than a section of its own so the
+// menu row, the palette entry, the leader key and its collision rule are
+// the ones that already exist.
+//
 // Prompt collection is imported wholesale from customactions rather
 // than re-specified: the form modal, the env-var contract, and the
 // validation rules are already right, and a user who has written one
@@ -41,7 +50,9 @@
 //	  "commands": [
 //	    {"id": "sel", "label": "Prettier: selection", "leader": "p",
 //	     "input": "selection", "output": "replace",
-//	     "command": "prettier --parser typescript"}
+//	     "command": "prettier --parser typescript"},
+//	    {"label": "get_x to fetch_x", "glob": "*.go",
+//	     "rewrite": [{"find": "\\bget_(\\w+)", "replace": "fetch_$1"}]}
 //	  ],
 //	  "hooks": [
 //	    {"on": ["save"], "glob": "*.ts",
@@ -74,6 +85,7 @@ import (
 	"strings"
 
 	"github.com/rohanthewiz/ced/internal/customactions"
+	"github.com/rohanthewiz/ced/internal/search"
 )
 
 // ManifestName is the file every plugin directory must contain. Fixed
@@ -170,6 +182,28 @@ type Command struct {
 	// command runs, exporting each answer as an env var. Reused rather
 	// than re-specified so there's one dialect to learn.
 	Prompts []customactions.Prompt `json:"prompts,omitempty"`
+
+	// Rewrite makes the command a RECIPE: find/replace steps run over the
+	// whole project, in order, instead of a shell line. Exclusive with
+	// Command, and with the fields that only describe one (Input, Output,
+	// Prompts) — validate refuses the mix rather than ignoring half of it.
+	Rewrite []search.Step `json:"rewrite,omitempty"`
+	// Glob narrows a recipe to files whose BASE NAME matches, the hooks'
+	// rule. Empty is every indexed file. Meaningless on a shell command.
+	Glob string `json:"glob,omitempty"`
+}
+
+// IsRecipe reports whether the command rewrites the project itself rather
+// than running a shell line.
+func (c Command) IsRecipe() bool { return len(c.Rewrite) > 0 }
+
+// MatchesFile reports whether a recipe covers a file named base.
+func (c Command) MatchesFile(base string) bool {
+	if c.Glob == "" {
+		return true
+	}
+	ok, err := filepath.Match(c.Glob, base)
+	return err == nil && ok // a bad pattern was refused at load
 }
 
 // LeaderRune returns the command's leader key as a rune, and whether
@@ -349,7 +383,7 @@ func (p *Plugin) validate(path string) error {
 		c.Label = strings.TrimSpace(c.Label)
 		c.Command = strings.TrimSpace(c.Command)
 		c.ID = strings.TrimSpace(c.ID)
-		if c.Label == "" || c.Command == "" {
+		if c.Label == "" || (c.Command == "" && !c.IsRecipe()) {
 			continue
 		}
 		if c.ID == "" {
@@ -359,6 +393,14 @@ func (p *Plugin) validate(path string) error {
 			return fmt.Errorf("%s: duplicate command id %q", path, c.ID)
 		}
 		seenID[c.ID] = struct{}{}
+
+		if c.IsRecipe() {
+			if err := validateRecipe(path, &c); err != nil {
+				return err
+			}
+			cmds = append(cmds, c)
+			continue
+		}
 
 		if c.Input == "" {
 			c.Input = InputNone
@@ -386,9 +428,8 @@ func (p *Plugin) validate(path string) error {
 				"there is no range to replace otherwise",
 				path, c.ID, OutputReplace, InputSelection, InputFile)
 		}
-		if c.Leader != "" && len([]rune(c.Leader)) != 1 {
-			return fmt.Errorf("%s: command %q: leader %q must be exactly one character",
-				path, c.ID, c.Leader)
+		if err := validateLeader(path, c); err != nil {
+			return err
 		}
 		if err := customactions.ValidatePrompts(c.Label, c.Prompts); err != nil {
 			return fmt.Errorf("%s: %w", path, err)
@@ -457,6 +498,44 @@ func (p *Plugin) validate(path string) error {
 		provs = append(provs, d)
 	}
 	p.Decorations = provs
+	return nil
+}
+
+// validateLeader rejects a leader that isn't exactly one character — it
+// could never be typed as the second key of a chord.
+func validateLeader(path string, c Command) error {
+	if c.Leader != "" && len([]rune(c.Leader)) != 1 {
+		return fmt.Errorf("%s: command %q: leader %q must be exactly one character",
+			path, c.ID, c.Leader)
+	}
+	return nil
+}
+
+// validateRecipe checks a "rewrite" command. The steps are COMPILED here
+// though nothing keeps the result: a recipe with a bad pattern, or a $1
+// that names no group, should fail with the plugin's name on it when the
+// manifest loads, not when it is first run over a project.
+func validateRecipe(path string, c *Command) error {
+	where := fmt.Sprintf("%s: command %q", path, c.ID)
+	if c.Command != "" {
+		return fmt.Errorf(`%s: has both "command" and "rewrite" — use one`, where)
+	}
+	// These describe a shell run. Loading a recipe that says
+	// "input": "selection" would promise a narrower edit than it makes.
+	if c.Input != "" || c.Output != "" || len(c.Prompts) > 0 {
+		return fmt.Errorf(`%s: "input", "output" and "prompts" don't apply to a "rewrite" `+
+			`— it always covers the project's files (narrow it with "glob")`, where)
+	}
+	if err := validateLeader(path, *c); err != nil {
+		return err
+	}
+	c.Glob = strings.TrimSpace(c.Glob)
+	if err := validateGlob(path, fmt.Sprintf("command %q", c.ID), c.Glob); err != nil {
+		return err
+	}
+	if _, err := search.NewRewriter(c.Rewrite); err != nil {
+		return fmt.Errorf("%s: %w", where, err)
+	}
 	return nil
 }
 

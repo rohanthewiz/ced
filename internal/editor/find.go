@@ -386,6 +386,51 @@ func (m *Matcher) Expand(line []rune, col, width int, template string) string {
 	return template
 }
 
+// ReplaceLine returns raw with every hit on it replaced by template —
+// verbatim in literal mode, expanded per hit ($1, ${name}, $$) under
+// regex. The hits are exactly Line's: the same non-overlapping,
+// left-to-right set, with zero-width matches dropped, so a scripted
+// rewrite (search/rewrite.go) and the find bar's "All" can't disagree
+// about what a pattern touches.
+//
+// It exists beside Expand because Expand re-scans the line to locate its
+// one hit; asking it for each hit of a whole line is quadratic.
+func (m *Matcher) ReplaceLine(raw, template string) string {
+	if m == nil {
+		return raw
+	}
+	if m.re != nil {
+		hits := m.regexHits(raw)
+		if len(hits) == 0 {
+			return raw
+		}
+		// sub[0] / sub[1] are the hit's BYTE offsets, which is what makes
+		// this a plain splice of raw.
+		var out []byte
+		last := 0
+		for _, h := range hits {
+			out = append(out, raw[last:h.sub[0]]...)
+			out = m.re.ExpandString(out, template, raw, h.sub)
+			last = h.sub[1]
+		}
+		return string(append(out, raw[last:]...))
+	}
+	hits := m.Line(0, raw)
+	if len(hits) == 0 {
+		return raw
+	}
+	runes := []rune(raw)
+	var b strings.Builder
+	last := 0
+	for _, h := range hits {
+		b.WriteString(string(runes[last:h.Col]))
+		b.WriteString(template)
+		last = h.Col + h.Width
+	}
+	b.WriteString(string(runes[last:]))
+	return b.String()
+}
+
 // FindAll returns every case-insensitive substring match of query inside
 // buf, in document order — FindAllOpts under the default options. Kept as
 // its own entry point for callers that genuinely want the plain

@@ -213,6 +213,9 @@ func (a *App) pluginsInfoLines() []string {
 		out = append(out, "  "+p.Dir)
 		for _, c := range p.Commands {
 			row := "  · " + c.Label
+			if c.IsRecipe() {
+				row += " — rewrite, " + plural(len(c.Rewrite), "step", "steps") + globNote(c.Glob)
+			}
 			if r, ok := c.LeaderRune(); ok {
 				if owner, taken := claimed[r]; taken && owner == commandKey(p, c) {
 					row += fmt.Sprintf("   [esc x %c]", r)
@@ -294,6 +297,9 @@ func (a *App) pluginsSetupHelp() []string {
 		"commands     run from ≡ → Plugins, the palette, or esc x <leader>.",
 		"             input:  none | selection | file   (what goes to stdin)",
 		"             output: none | replace | insert | info | flash",
+		`recipes      a command with "rewrite" instead of "command": find and`,
+		"             replace steps over the project, listed before they apply.",
+		`             "rewrite": [{"find": "get_(\\w+)", "replace": "fetch_$1"}]`,
 		"hooks        run on open / save / edit (an idle pause after typing).",
 		"             output: none | flash | info | reload",
 		"decorations  stdout is read as  path:line:col: severity: message",

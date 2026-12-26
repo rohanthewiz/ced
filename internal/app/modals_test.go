@@ -1525,3 +1525,43 @@ func treeMenuLabels(t *testing.T) []string {
 func TestREADME_TreeMenuTableListsEveryRow(t *testing.T) {
 	pinRightClickREADME(t, "File tree", treeMenuLabels(t))
 }
+
+// TestConfirmModal_LongMessageWraps: a confirmation never hides its own
+// ending. The Replace dialog used to read "4 occurrences in 2…" and drop
+// the sentence saying files would be written to disk; the whole message
+// must be on screen, with the buttons below it.
+func TestConfirmModal_LongMessageWraps(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	msg := `"get_(\\w+)" becomes "Got$1" — 4 occurrences in 2 files. 1 file not open in a tab will be written to disk now.`
+	m := a.openConfirm("Replace in results", msg, nil)
+	body := m.confirmBody()
+	if got := strings.Join(body, " "); got != msg {
+		t.Fatalf("body reads %q", got)
+	}
+	m.draw(a)
+	_, my, _, mh := m.rect(a)
+	for i, ln := range body {
+		if runeLen(ln) > confirmModalWidth-4 {
+			t.Errorf("row %d is %d cells wide", i, runeLen(ln))
+		}
+		if row := screenRow(t, a, my+4+i, 0, a.width); !strings.Contains(row, ln) {
+			t.Errorf("row %d not painted: %q", i, row)
+		}
+	}
+	if no, _ := m.buttons(a); no.y != my+4+len(body) || no.y >= my+mh-1 {
+		t.Errorf("buttons at y=%d with %d body rows in a %d-row dialog at %d", no.y, len(body), mh, my)
+	}
+}
+
+// TestConfirmModal_RunawayMessageIsCapped: past confirmMaxMessageRows the
+// cut is marked, and the button row stays in reach.
+func TestConfirmModal_RunawayMessageIsCapped(t *testing.T) {
+	m := &confirmModal{message: strings.Repeat("word ", 400)}
+	body := m.confirmBody()
+	if len(body) != confirmMaxMessageRows || !strings.HasSuffix(body[len(body)-1], "…") {
+		t.Fatalf("%d rows, last %q", len(body), body[len(body)-1])
+	}
+	if n := runeLen(body[len(body)-1]); n > confirmModalWidth-4 {
+		t.Errorf("last row is %d cells wide", n)
+	}
+}

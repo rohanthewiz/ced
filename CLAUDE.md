@@ -69,7 +69,8 @@ internal/editor/
   ghost.go                    Ghost-text display form + render-row splice
   conflict.go lens.go         Conflict-marker blocks + resolvers; clickable end-of-line lens
 internal/diff/diff.go         Patience line differ + unified rendering
-internal/search/search.go     Project-wide text search over the finder index
+internal/search/              Project-wide text search over the finder index; rewrite.go
+                              (plugin recipes: compiled steps, changed-line scan)
 internal/lsp/                 JSON-RPC client (LSP + ACP/ndjson), workspaceedit,
                               codeaction, callhierarchy, progress, types
 internal/mcp/                 mcp.json inventory + MCP client
@@ -123,6 +124,7 @@ internal/app/
   workspaceedit.go
   copilot*.go chatcomposer.go chatagent.go chatarchive.go summarize.go gonotes.go
   mcp.go skills.go plugins.go plugincmd.go plugindeco.go
+  recipes.go                  Plugin recipes: project-wide saved rewrites, reviewed in the Find-all list
   git*.go compare.go           Git panel/log/commit/receipt/status; compare panel
   gitcommitall.go             Commit all changes (Esc G): save tabs, add -A, commit the folder
   gitsnapshot.go              Async git status snapshot (coalesced, seq-checked)
@@ -267,6 +269,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - **Choose-one-from-a-list UIs reuse `openPicker`** (palette). Only
   exceptions: the Find-all list (a live-preview peek) and the search
   history dropdown (it fills a field the modal slot would tear down).
+- **A confirm's message WRAPS** (`confirmBody`, capped at
+  `confirmMaxMessageRows`): pass `openConfirm` the whole sentence, never
+  one trimmed to a row. `openConfirmLines` is for a caller choosing its
+  own breaks; those lines still elide.
 - **Single modal slot** (`App.modal`, `openModal`). Implement the
   `modal` interface; button geometry in ONE method returning `btnRect`s
   used by both draw and hit-test; single-line input = `textField`. Don't
@@ -830,7 +836,12 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   in `projFindTints` and removed by `clearProjectFindTints`. Always
   prompts (seeded). Labels truncate from the front. Leader Esc-P.
 - Non-search producers (references, locations, workspace-edit receipt)
-  may change ONLY `findAllModal.heading`.
+  may change ONLY `findAllModal.heading`. The one exception is a plugin
+  RECIPE (`findAllModal.recipe`): no replace box, the button / `y` APPLY,
+  ⟳ re-runs the recipe; everything else stays the project list's.
+- "Replace in N" and a recipe's Apply share `buildRowPlan` (per-row
+  liveness + new text) and `confirmPlan` (what the edit reaches) — never
+  word that question twice.
 
 ### LSP (internal/lsp, app/lsp*.go)
 - Hand-rolled JSON-RPC; no LSP framework dependency.
@@ -1189,6 +1200,19 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   result replaces. Compiler/grep output format. Esc-x = dynamic
   namespace (arms nothing when empty). Edit debounce 800ms. User-scoped
   only — project plugins would need format.json's trust store.
+- **Recipes** (search/rewrite.go, app/recipes.go): a plugin COMMAND with
+  `"rewrite"` steps instead of `"command"` (exclusive, with `input` /
+  `output` / `prompts`), so ≡ row, palette, `Esc x` key and collision rule
+  come free; `runPluginCommand` branches. The LINE is the unit: steps
+  chain on one line's text → one `Change{Before, After}` → one row
+  (`old → new`, `changedSpan` grown to whole words); a row applies only
+  while its line still equals `before`. Steps are regex and
+  CASE-SENSITIVE by default (unlike the bar). `NewRewriter` refuses at
+  LOAD what would silently delete: a missing `replace` (pointer field), a
+  `$1_x`-style reference to no group. Shares `projectSearchSeq` with Find
+  in project (same list, last ask wins). Dirty tabs are scanned from
+  their buffers. No shell, so no trust question; user-scoped like every
+  plugin.
 - **GoNotes** (internal/gonotes, app/gonotes.go, Esc-a-n): body is the
   selection VERBATIM; provenance in the description; tagged `ced`. HTTP
   only (bytdb is single-writer). Config via GoNotes' own env vars and

@@ -159,6 +159,12 @@ func (a *App) runPluginCommand(p plugins.Plugin, c plugins.Command) {
 		a.flash("Plugins are disabled — ≡ → Plugins → Enable plugins")
 		return
 	}
+	// A recipe runs no shell and needs no buffer: it asks the project and
+	// answers with a list (recipes.go).
+	if c.IsRecipe() {
+		a.startRecipe(p, c)
+		return
+	}
 	// The one precondition worth enforcing: a selection filter with no
 	// selection has nothing to read and nothing to write back, so it
 	// would run the command over empty input and then replace an empty

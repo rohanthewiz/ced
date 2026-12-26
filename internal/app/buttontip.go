@@ -475,8 +475,14 @@ func (a *App) findAllButtonTips(m *findAllModal) []buttonTip {
 		tips = append(tips, buttonTip{rect: m.closePinRect(a), text: []string{"Close the list"}})
 	}
 	if f := m.fieldsLayout(a); f.button.w > 0 {
-		tips = append(tips, buttonTip{rect: f.button,
-			text: []string{"Replace every listed match (one undo step)"}})
+		tip := buttonTip{rect: f.button, text: []string{"Replace every listed match (one undo step)"}}
+		if m.recipe != nil {
+			tip.text = []string{"Rewrite every listed line (one undo step)"}
+			if !m.pinned {
+				tip.keys = "y"
+			}
+		}
+		tips = append(tips, tip)
 	}
 	return tips
 }

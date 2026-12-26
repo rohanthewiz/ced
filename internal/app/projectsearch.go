@@ -162,15 +162,8 @@ func (a *App) startFolderSearch(query string, opts editor.FindOptions, dir strin
 		a.flash(fmt.Sprintf("%s: bad regex %q: %v", verb, query, err))
 		return
 	}
-	if a.finder == nil {
-		a.flash(verb + ": no file index yet")
-		return
-	}
-	paths := a.finder.Paths()
-	if len(paths) == 0 {
-		// The index builds asynchronously at startup and after workspace
-		// mutations. Saying so beats "no results", which would be a lie.
-		a.flash(verb + ": still indexing — try again in a moment")
+	paths, ok := a.indexedPaths(verb)
+	if !ok {
 		return
 	}
 	if dir != "" {
@@ -204,6 +197,23 @@ func (a *App) startFolderSearch(query string, opts editor.FindOptions, dir strin
 			hits: hits, truncated: truncated,
 		})
 	}()
+}
+
+// indexedPaths is the finder's file list for a whole-project walk, or
+// ok=false having flashed why there is none. Shared with recipes
+// (recipes.go), which walk the same files under the same excuses.
+func (a *App) indexedPaths(verb string) (paths []string, ok bool) {
+	if a.finder == nil {
+		a.flash(verb + ": no file index yet")
+		return nil, false
+	}
+	if paths = a.finder.Paths(); len(paths) == 0 {
+		// The index builds asynchronously at startup and after workspace
+		// mutations. Saying so beats "no results", which would be a lie.
+		a.flash(verb + ": still indexing — try again in a moment")
+		return nil, false
+	}
+	return paths, true
 }
 
 // handleProjectSearch opens the result list on the main loop.
@@ -484,6 +494,11 @@ func (m *findAllModal) jumpToSelected(a *App) {
 		return // the open failed and already flashed why
 	}
 	tab.MoveCursorTo(editor.Position{Line: r.line, Col: r.col}, false)
+	if m.recipe != nil && !r.recipeStale(tab) {
+		// A recipe has no one query to tint with, so the text it would
+		// replace is SELECTED instead — the same "here, this" on arrival.
+		tab.MoveCursorTo(editor.Position{Line: r.line, Col: r.col + r.width}, true)
+	}
 	tab.MarkJump() // an on-screen edge-row hit still gets context
 	// Centered rather than merely scrolled into view, for the reason the
 	// in-file preview centers: a minimal scroll parks the line on the
@@ -495,7 +510,9 @@ func (m *findAllModal) jumpToSelected(a *App) {
 	// The hit is left selected so it is visible the instant the file
 	// opens — the same courtesy the find bar's current match gets. The
 	// tint is recorded so the list's dismissal (or Esc) can take it back.
-	a.tintForProjectFind(tab, m.query, m.opts)
+	if m.recipe == nil {
+		a.tintForProjectFind(tab, m.query, m.opts)
+	}
 }
 
 // projFindTint is one file's entry in App.projFindTints: the query a
@@ -611,6 +628,17 @@ func (m *findAllModal) footerHints() []string {
 			" click preview · double-click jump · ✕ dismiss · ◆ unpin ",
 			" click preview · ✕ dismiss · ◆ unpin ",
 			" ◆ unpins ",
+		}
+	}
+	if m.recipe != nil {
+		// y leads: applying is what this list is for, and with no replace
+		// box to press Enter in, this is the only place its key is named.
+		return []string{
+			" y apply · ↑↓ walk · enter open · del skip a line · / filter · p pin · a re-run · r revert loc · esc close ",
+			" y apply · ↑↓ walk · enter open · del skip a line · / filter · esc close ",
+			" y apply · enter open · del skip · esc close ",
+			" y apply · esc close ",
+			" esc close ",
 		}
 	}
 	if m.project {

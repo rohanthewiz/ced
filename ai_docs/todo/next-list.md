@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-162**
+**Next ID: N-166**
 
 ## Open
 
@@ -47,6 +47,34 @@ plus the LSP work done in the seeding session itself
   (`<a href="x.md">`). Both show as written. A footnote would jump to its
   text and back; an HTML link would need its tag hidden the way
   `parseHTMLAnchor` hides `<a name>`.
+
+- **N-162** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value medium
+  **A PINNED project list still shows the old text after its own
+  Replace.** Seen in the real binary: pin a Find in project list, Replace
+  in N, Yes, close the receipt. The files are changed, but the panel lists
+  the old lines and still offers "Replace in 4", and the status bar says
+  "still indexing — try again in a moment": `confirmReplace` re-runs the
+  search right after a commit that has just restarted the index. Even with
+  an index, the answer would meet the receipt in the modal slot and only
+  flash "run it again". Older than recipes, whose Apply closes the pinned
+  list instead. Decide: close it too, or re-run once the index is back and
+  the receipt is gone.
+
+- **N-163** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value low
+  **The Replace receipt's title escapes the pattern twice**: replacing
+  `get_(\w+)` reads `Changed by "Replace \"get_(\\\\w+)\""`. The plan's
+  label is built with `%q` (`buildReplacePlan`) and `titleText` quotes it
+  again. The ≡ undo row shows the label too. The confirm and the search
+  title also double each backslash (one `%q`), which misreads as part of
+  the pattern.
+
+- **N-164** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value low
+  **"No" on the Replace / Apply confirmation loses the list.** Unpinned,
+  the confirm takes the list's modal slot, so answering No leaves nothing:
+  the search or recipe has to be run again and every struck-off line struck
+  off again. Pinning first avoids it. Likely fix: `confirmPlan` arms
+  `cancelHook` to reopen the same list (its find tint was handed back, so
+  that has to be borrowed again).
 
 ## Validate
 
@@ -270,7 +298,9 @@ and `raised`.
   2026-11-17 (`2026-1117-2326-n139-n151-tmux-harness-clipboard`, N-139 harness, tmux 3.5a): "Esc r" sent as one
   write reaches the find bar as Alt+r through tmux's Esc folding and
   toggles regex (not Redo): `(fmt` then shows "regex: missing closing )"
-  — PASS. Still by hand: the `.*` click, `$1` replace, the prompt chip.
+  — PASS. 2026-12-25 (`2026-1225-2349-plugin-recipes-confirm-wrap`, run-ced's PTY, no tmux): `$1` replace
+  expands from the bar's All and from the list's "Replace in N" — PASS.
+  Still by hand: the `.*` click and the prompt chip's click.
 
 - **N-084** · raised `2026-1022-1932-diff-views-split-ws-steppers` · value low
   The diff views (diffview.go) ran in the real binary through run-ced
@@ -612,6 +642,13 @@ and `raised`.
   through run-ced's PTY): `Tab`, `Shift-Tab` and `Enter` reach ced and
   pick / follow, `Esc o` (which tmux may fold into Alt+o) comes back with
   the link still picked, and the reversed link reads well on a light theme.
+
+- **N-165** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value low
+  Hand check of plugin recipes in tmux and in cats (seen only through
+  run-ced's PTY, by keyboard, top dock): `Esc x <key>` through tmux's Esc
+  folding, `y`, a real click on `[ Apply to N ]` and on a row's `✕`, the
+  list docked right and pinned, `⟳`, and a recipe over a big real repo
+  (scan time, and any stall when many files are applied at once).
 
 ## Roadmap
 

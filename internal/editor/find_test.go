@@ -535,3 +535,31 @@ func TestSetFindQuery_MissAllocatesNothingPerLine(t *testing.T) {
 		t.Errorf("found %d hits, want one per line", len(tab.FindMatches))
 	}
 }
+
+// TestMatcher_ReplaceLine: every hit on the line, expanded under regex and
+// verbatim in literal mode, agreeing with Line about what a hit is.
+func TestMatcher_ReplaceLine(t *testing.T) {
+	cases := []struct {
+		query, raw, template, want string
+		opts                       FindOptions
+	}{
+		{"a", "banana", "o", "bonono", FindOptions{}},
+		{"É", "été", "$1", "$1t$1", FindOptions{}},
+		{`(\w)-(\w)`, "a-b é c-d", "$2$1", "ba é dc", FindOptions{Regex: true}},
+		{"cat", "cat concat", "dog", "dog concat", FindOptions{Regex: true, WholeWord: true}},
+		{"x*", "abc", "-", "abc", FindOptions{Regex: true}}, // zero-width hits are dropped
+		{"zzz", "abc", "-", "abc", FindOptions{}},
+	}
+	for _, c := range cases {
+		m, err := NewMatcher(c.query, c.opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := m.ReplaceLine(c.raw, c.template); got != c.want {
+			t.Errorf("%q on %q = %q, want %q", c.query, c.raw, got, c.want)
+		}
+	}
+	if got := (*Matcher)(nil).ReplaceLine("abc", "x"); got != "abc" {
+		t.Errorf("a nil matcher rewrote the line to %q", got)
+	}
+}

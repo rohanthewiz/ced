@@ -326,3 +326,48 @@ func TestLeaderRune_Unbound(t *testing.T) {
 		t.Errorf("LeaderRune = %q/%v, want unbound", r, ok)
 	}
 }
+
+// TestLoadFile_Recipe: a command with "rewrite" steps loads as a recipe,
+// its glob matched against the base name.
+func TestLoadFile_Recipe(t *testing.T) {
+	dir := writePlugin(t, t.TempDir(), "r", `{"commands": [
+		{"label": "Rename", "leader": "g", "glob": "*.go",
+		 "rewrite": [{"find": "get_(\\w+)", "replace": "Get${1}"}, {"find": "x", "replace": "", "literal": true}]},
+		{"label": "Sort", "command": "sort"}]}`)
+	p, err := LoadFile(filepath.Join(dir, ManifestName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Commands) != 2 || !p.Commands[0].IsRecipe() || p.Commands[1].IsRecipe() {
+		t.Fatalf("commands = %+v", p.Commands)
+	}
+	c := p.Commands[0]
+	if len(c.Rewrite) != 2 || c.Rewrite[0].Replace == nil || *c.Rewrite[0].Replace != "Get${1}" || !c.Rewrite[1].Literal {
+		t.Errorf("steps = %+v", c.Rewrite)
+	}
+	if !c.MatchesFile("a.go") || c.MatchesFile("a.md") || !(Command{}).MatchesFile("anything") {
+		t.Error("glob does not decide which files a recipe covers")
+	}
+}
+
+// TestLoadFile_RejectsBadRecipes: a recipe that could not do what it says
+// is refused when the manifest loads, not when it is run over a project.
+func TestLoadFile_RejectsBadRecipes(t *testing.T) {
+	step := `"rewrite": [{"find": "a", "replace": "b"}]`
+	cases := []struct{ name, fields, want string }{
+		{"shell line too", step + `, "command": "sort"`, "use one"},
+		{"input", step + `, "input": "selection"`, "don't apply"},
+		{"output", step + `, "output": "info"`, "don't apply"},
+		{"prompts", step + `, "prompts": [{"key": "K", "label": "l", "type": "text"}]`, "don't apply"},
+		{"leader", step + `, "leader": "ab"`, "one character"},
+		{"glob", step + `, "glob": "["`, "bad glob"},
+		{"regex", `"rewrite": [{"find": "(", "replace": ""}]`, "step 1: bad regex"},
+		{"misspelled replace", `"rewrite": [{"find": "a", "with": "b"}]`, `"replace" is missing`},
+	}
+	for _, c := range cases {
+		dir := writePlugin(t, t.TempDir(), "r", `{"commands": [{"label": "R", `+c.fields+`}]}`)
+		if _, err := LoadFile(filepath.Join(dir, ManifestName)); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want it to say %q", c.name, err, c.want)
+		}
+	}
+}

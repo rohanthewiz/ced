@@ -743,6 +743,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - Place (page + SOURCE line) per book: `books` table in history.bytdb,
   recency-stamped inside the write. That a book was open:
   `session.Entry.Book`, restored BEFORE the layout, its page after the tabs.
+- The AUTHOR's side is the skill `.claude/skills/ced-book`: what to write
+  so a folder reads well, plus `check/`, which runs the real loader and
+  renderer. A change to the order rules, or to what the preview draws,
+  updates its tables. The dot folder is outside `./...`:
+  `go test ./.claude/skills/ced-book/check`.
 
 ### Soft wrap (editor/softwrap.go, app/softwrap.go)
 - Per-tab view flag, rides the session (`TabState.Wrap`); restore calls

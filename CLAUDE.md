@@ -57,7 +57,7 @@ internal/editor/
   diskstamp.go                Disk version: (mtime,size,inode) stamp + content sum
   encoding.go                 Non-UTF-8 files held as Windows-1252; control-rune stand-ins
   highlight.go syntax.go      Chroma → CLASS grid (1 byte/rune) + palette; re-lex settle policy + grid patch
-  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds
+  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, comments
   softwrap.go                 Soft-wrap layout, row-unit scroll/hit-test/Up-Down
   find.go replace.go          The one match scanner; replace current/all
   multiedit.go multicaret.go  Multi-range edit (one undo step); secondary carets
@@ -705,6 +705,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   Rules between body rows only when a blank first cell can't say "same row"
   (`mdTallRow`). Two columns can each hold half a link on one row, so runs
   are joined by their text's number (`mdCell.text`), not by order.
+- HTML comments draw nothing (editor/markdowncomment.go): a block that has
+  its lines to itself is jumped over, one in a line is dropped by the inline
+  scanner. Never closed → shown. `book.proseLines` keeps the same rules for
+  titles and contents lists.
 - Collapsible blocks (editor/markdownfold.go): `<details>`/`<summary>`
   draws as `▸`/`▾` + summary, closed unless `open`. The walk stays flat
   (open = carry on into the body, closed = jump past it); the summary is

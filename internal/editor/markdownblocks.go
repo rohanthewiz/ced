@@ -183,6 +183,15 @@ func (r *mdRenderer) block(i int) int {
 	if mdQuoteDepth(ln) > 0 {
 		return r.blockQuote(i)
 	}
+	if next, ok := mdCommentAt(r.lines, i); ok {
+		// Above everything else, the blank line under a comment separates it
+		// from the title and nothing from anything: drawn, it would push
+		// every generated page down a row.
+		for len(r.out) == 0 && next < len(r.lines) && strings.TrimSpace(r.lines[next]) == "" {
+			next++
+		}
+		return next
+	}
 	if next, ok := r.fold(i); ok {
 		return next
 	}
@@ -601,9 +610,10 @@ func (r *mdRenderer) paragraph(i int) int {
 	if len(parts) == 0 {
 		return j + 1
 	}
-	spans := r.inline(strings.Join(parts, " "), r.pal.base)
-	if len(r.pending) > 0 && strings.TrimSpace(mdSpansText(spans)) == "" {
-		return j // anchors and nothing else: they mark what comes next
+	text := strings.Join(parts, " ")
+	spans := r.inline(text, r.pal.base)
+	if strings.TrimSpace(mdSpansText(spans)) == "" && (len(r.pending) > 0 || strings.Contains(text, mdCommentOpen)) {
+		return j // anchors, which mark what comes next, or comments: nothing to draw
 	}
 	r.emitWrapped(i, nil, nil, spans)
 	return j
@@ -1172,7 +1182,8 @@ func mdStartsBlock(s string) bool {
 	if _, _, _, ok := mdListItem(s); ok {
 		return true
 	}
-	return mdQuoteDepth(s) > 0 || mdThematicBreak(s) || mdFoldCloses(s) || mdDetailsRe.MatchString(s)
+	return mdQuoteDepth(s) > 0 || mdThematicBreak(s) || mdFoldCloses(s) || mdDetailsRe.MatchString(s) ||
+		mdCommentOpens(s)
 }
 
 // mdThematicBreak recognises "---" / "***" / "___" with optional spaces.

@@ -102,6 +102,10 @@ func mdFoldAt(lines []string, i int) (mdFold, bool) {
 			fence = fc
 			continue
 		}
+		if next, ok := mdCommentAt(lines, k); ok {
+			k = next - 1
+			continue
+		}
 		switch {
 		case mdDetailsRe.MatchString(lines[k]):
 			depth++

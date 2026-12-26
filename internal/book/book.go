@@ -318,7 +318,7 @@ var (
 	// lists name their parts.
 	boldRe    = regexp.MustCompile(`^\s*(?:\*\*(.+?)\*\*|__(.+?)__):?\s*$`)
 	headingRe = regexp.MustCompile(`^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$`)
-	fenceRe   = regexp.MustCompile("^ {0,3}(```+|~~~+)")
+	fenceRe   = regexp.MustCompile("^ {0,3}(```+|~~~+)(.*)$")
 	schemeRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]+:`)
 )
 
@@ -331,20 +331,8 @@ var (
 // after the last list does.
 func readContents(path string) []entry {
 	var out []entry
-	part, fence := "", ""
-	for _, line := range readLines(path, maxIndexBytes) {
-		if m := fenceRe.FindStringSubmatch(line); m != nil {
-			switch {
-			case fence == "":
-				fence = m[1]
-			case strings.HasPrefix(m[1], fence):
-				fence = ""
-			}
-			continue
-		}
-		if fence != "" {
-			continue
-		}
+	part := ""
+	for _, line := range proseLines(readLines(path, maxIndexBytes)) {
 		if m := headingRe.FindStringSubmatch(line); m != nil {
 			// The page's own title is over everything and names no part.
 			part = ""
@@ -380,6 +368,68 @@ func readContents(path string) []entry {
 	return out
 }
 
+// proseLines blanks, in place, what a page holds but does not SAY: fenced
+// code and HTML comments. An example of a contents list is not one, and a
+// chapter the author commented out is not in the book. Line numbers stay as
+// they were, so a caller can still look at the line above.
+//
+// The rules are the preview's (editor/markdowncomment.go): a comment that is
+// never closed, or that starts inside a code span, is text.
+func proseLines(lines []string) []string {
+	fence := ""
+	closed := true // false once a search has found no closing mark: none is left
+	for i := 0; i < len(lines); i++ {
+		m := fenceRe.FindStringSubmatch(lines[i])
+		if fence != "" {
+			if m != nil && strings.HasPrefix(m[1], fence) && strings.TrimSpace(m[2]) == "" {
+				fence = ""
+			}
+			lines[i] = ""
+			continue
+		}
+		if m != nil {
+			fence, lines[i] = m[1], ""
+			continue
+		}
+		for from := 0; ; {
+			at := strings.Index(lines[i][from:], "<!--")
+			if at < 0 {
+				break
+			}
+			at += from
+			if strings.Count(lines[i][:at], "`")%2 == 1 {
+				from = at + 1
+				continue
+			}
+			// The end may be lines further down. All of them go, except what
+			// follows the closing mark, which stays on ITS line and is looked
+			// at when the walk gets there.
+			//
+			// Searching from the opening mark's own dashes is what makes
+			// "<!-->" a whole comment, as HTML has it.
+			head, end := lines[i][:at], strings.Index(lines[i][at+2:], "-->")
+			if end >= 0 {
+				lines[i] = head + lines[i][at+2+end+3:]
+				continue
+			}
+			k := i + 1
+			for closed && k < len(lines) && !strings.Contains(lines[k], "-->") {
+				k++
+			}
+			if closed = closed && k < len(lines); !closed {
+				break
+			}
+			_, lines[k], _ = strings.Cut(lines[k], "-->")
+			for j := i + 1; j < k; j++ {
+				lines[j] = ""
+			}
+			lines[i] = head
+			break
+		}
+	}
+	return lines
+}
+
 // ---------------------------------------------------------------------
 // Titles and names
 // ---------------------------------------------------------------------
@@ -388,16 +438,8 @@ func readContents(path string) []entry {
 // Only the head of the file is read: a title further down than that is
 // not one.
 func pageTitle(path string) string {
-	lines := readLines(path, maxHeadBytes)
-	fence := false
+	lines := proseLines(readLines(path, maxHeadBytes))
 	for i, line := range lines {
-		if fenceRe.MatchString(line) {
-			fence = !fence
-			continue
-		}
-		if fence {
-			continue
-		}
 		if m := headingRe.FindStringSubmatch(line); m != nil {
 			if t := plainText(m[2]); t != "" {
 				return t

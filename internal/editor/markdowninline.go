@@ -31,9 +31,10 @@
 //     their own text, so those are not hidden.
 //   - Raw HTML is passed through as literal text. Hiding it would lose
 //     content the author wrote; rendering it would need an HTML parser,
-//     which is the dependency this file exists to avoid. The exception is
-//     <a name="x">, which has nothing to show: it becomes a "#x" target
-//     (markdownlinks.go) and disappears.
+//     which is the dependency this file exists to avoid. The exceptions
+//     have nothing to show: <a name="x"> becomes a "#x" target
+//     (markdownlinks.go) and disappears, and so do comments
+//     (markdowncomment.go).
 
 package editor
 
@@ -124,6 +125,10 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 		// <https://example.com> — the text IS the URL, so nothing is
 		// hidden by rendering it.
 		if r == '<' {
+			if next := inlineComment(rs, i); next > 0 {
+				i = next
+				continue
+			}
 			if end := indexRuneFrom(rs, i+1, '>'); end >= 0 {
 				body := string(rs[i+1 : end])
 				if isMDAutolink(body) {

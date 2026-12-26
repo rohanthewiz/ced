@@ -97,6 +97,27 @@ func TestLoad_FileNamesOrderTheRest(t *testing.T) {
 		"part|X|part/x.md")
 }
 
+// TestLoad_CommentsAreNotRead pins that a commented-out chapter is out of
+// the list, that a comment above the title doesn't hide it, and that one
+// left open, or shown in a code span, hides nothing.
+func TestLoad_CommentsAreNotRead(t *testing.T) {
+	dir := write(t, map[string]string{
+		"README.md": "<!-- Generated.\n# Not this -->\n\n# Title <!-- omit -->\n\nHide with `<!--`.\n\n" +
+			"- [B](b.md)<!-- - [X](a.md) -->\n<!--\n- [C first](c.md)\n-->\n- [A](a.md)\n<!-- never closed\n- [C](c.md)\n",
+		"a.md": "", "b.md": "", "c.md": "",
+	})
+	want(t, outline(t, dir), "|Title|README.md", "|B|b.md", "|A|a.md", "|C|c.md")
+}
+
+// TestProseLines_FenceClosesOnABareMark pins that "```go" inside a fence is
+// a line of it, not its end.
+func TestProseLines_FenceClosesOnABareMark(t *testing.T) {
+	got := proseLines([]string{"```md", "```go", "x", "```", "y", "~~~", "```", "z"})
+	if want := []string{"", "", "", "", "y", "", "", ""}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestLoad_SummaryIsTheListNotAPage pins mdBook's layout.
 func TestLoad_SummaryIsTheListNotAPage(t *testing.T) {
 	dir := write(t, map[string]string{
@@ -165,6 +186,7 @@ func TestNaturalLess(t *testing.T) {
 // entry that is not a local markdown path.
 func FuzzReadContents(f *testing.F) {
 	f.Add("**P**\n1. [A](a.md)\n[B](<b.md> \"t\")\n```\n- [C](c.md)\n")
+	f.Add("<!-->\n<!--->`<!--`<!-- a\n--> - [A](a.md) <!--\n")
 	f.Fuzz(func(t *testing.T, src string) {
 		p := filepath.Join(t.TempDir(), "README.md")
 		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {

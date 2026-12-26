@@ -1595,6 +1595,7 @@ and quotes:
 - **Tables** never cut a cell. Text too long for its column runs on below,
   and when that makes it hard to see where a row ends, the rows get rules
   between them.
+- **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written.
 
 ### Links in the markdown preview
 

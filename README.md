@@ -127,7 +127,8 @@ The goals, in order:
 - **Multi-select in the file tree** — click the left edge of a row (or
   press `Space` with the tree focused) to tick it, then act on the whole
   set at once: open, copy the paths, copy for paste, copy to another
-  folder, zip into one archive, delete, or stage/unstage in git. The verb list is
+  folder, move, zip into one archive, extract, trash, delete, or stage/unstage
+  in git. The verb list is
   ≡ **File ▸ Selected items…** or the tree's
   right-click menu; `*` ticks or clears every visible row, and
   shift-click extends a run where your terminal reports it.
@@ -143,6 +144,22 @@ The goals, in order:
   file itself is not saved. The same verb is ≡ **File ▸ Copy file to…** /
   **Copy folder (…) to…** (the whole project when no folder is active),
   and **Copy N items to…** for a tree selection.
+- **Move, extract, and trash** — the rest of what you would open Finder
+  for, on the same menus:
+  - **Move** a file or folder with **Move to…** (a typed folder, like Copy
+    to…), or with **Copy** and then **Move here** on the destination in the
+    tree. Open tabs follow, unsaved edits included. Nothing is overwritten:
+    if the name is taken, ced asks whether to keep both under a new name.
+    Moving to another disk copies first and deletes the original after; a
+    file that changed meanwhile is kept, and you are told.
+  - **Extract** unpacks a `.zip`, `.tar`, `.tar.gz` / `.tgz`, `.tar.bz2`,
+    `.gz` or `.bz2` beside itself, into a folder of its own unless the
+    archive already holds just one. A damaged archive leaves nothing
+    behind, and one that tries to write outside its folder is refused.
+  - **Move to Trash** is the delete you can take back (Finder's **Put
+    Back** works on macOS 15 and later; Linux uses the desktop's Trash). Unsaved edits are
+    saved first, so they go with the file. **Delete** is still permanent,
+    and still asks.
 - **Type to find in the file tree** — with the tree focused, type any
   part of a name: every row in the current folder (and the folders
   expanded below it) containing it lights up, and the cursor jumps to the
@@ -584,7 +601,7 @@ Then:
     in a pane beside this one; Move then closes the tab here. An
     unsaved tab is saved first, since the second editor reads the disk.
   - *Add to group…* / *Remove from group* — see tab groups below.
-  - *Zip file*, *Copy to…* (into any folder on disk — see above),
+  - *Zip file*, *Copy to…* / *Move to…* (into any folder on disk — see above),
     *Copy relative / absolute path*, *Copy reference (path:line)*
     (`/abs/path/file.go:42`, the caret's line), *Close tab*, *Close other tabs*
     (unsaved tabs are kept).
@@ -634,7 +651,7 @@ Then:
   (Save is the default) when files have unsaved changes. `Esc q` and `≡` → Quit do the same.
 - If your terminal forwards Button3, right-click on a file or folder
   in the tree opens a per-item context menu (New File on folders,
-  Rename, Delete, Copy / Paste, Copy to…). macOS Terminal + tmux often
+  Rename, Move to Trash, Delete, Copy / Paste, Copy to…, Move to…). macOS Terminal + tmux often
   swallows right-click, so all of those actions also live in the main
   `≡` menu.
 - Drag the splitter between a side panel and the editor to resize it,
@@ -883,16 +900,22 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Add tab to group…` | | Put the active tab into a tab group (new or existing). |
 | `Tab groups…` | | Every tab group, each with its own menu — plus a new folder group for the active folder. |
 | `Rename file` | | Rename the active file. |
-| `Delete file` | | Delete the active file (asks first). |
+| `Trash file` | | Move the active file to the Trash, saving unsaved edits into it first. |
+| `Delete file` | | Delete the active file for good (asks first). |
 | `Rename folder` / `Rename folder (<folder>)` | | Rename the active folder. |
-| `Delete folder` / `Delete folder (<folder>)` | | Delete the active folder (asks first). |
+| `Trash folder` / `Trash folder (<folder>)` | | Move the active folder to the Trash. |
+| `Delete folder` / `Delete folder (<folder>)` | | Delete the active folder for good (asks first). |
 | `Copy file` | | Put the active file on ced's file clipboard, for a later **Paste**. |
 | `Copy file to…` | | Copy the active file into a typed folder anywhere on disk. |
+| `Move file to…` | | Move the active file into a typed folder; its tab follows. |
 | `Copy folder` / `Copy folder (<folder>)` | | Put the active folder on the file clipboard. |
 | `Copy project folder to…` / `Copy folder (<folder>) to…` | | Copy the active folder (or the whole project) into a typed folder. |
+| `Move folder to…` / `Move folder (<folder>) to…` | | Move the active folder into a typed folder; open tabs inside it follow. |
 | `Paste file/folder` / `Paste <name>` | | Paste the file clipboard into the active folder; never overwrites. |
+| `Move file/folder here` / `Move <name> here` | | Move what **Copy** picked up into the active folder, instead of pasting a copy. |
 | `Zip file` | | Zip the active file. |
 | `Zip folder` / `Zip folder (<folder>)` | | Zip the active folder (or the project). |
+| `Extract archive…` / `Extract <name>` | | Unpack the archive selected in the tree beside itself, or pick one from the active folder. |
 | `Copy file name` | | Copy the active file's name to the clipboard. |
 | `Copy relative path` | | Copy its project-relative path. |
 | `Copy absolute path` | | Copy its absolute path. |
@@ -1174,12 +1197,16 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 | `Find all in folder…` / `Find in project…` | folders, the project | Search the text of every file under this folder (the project, on its root row). |
 | `Find files in folder…` / `Find file in project…` | folders, the project | The file finder, limited to this folder. |
 | `Rename` | not the project | Rename the file or folder. |
-| `Delete` | not the project | Delete it (asks first, naming any open tab with unsaved edits that the delete would close). |
+| `Move to Trash` | not the project | Move it to the Trash. Unsaved edits are saved into it first. |
+| `Delete` | not the project | Delete it for good (asks first, naming any open tab with unsaved edits that the delete would close). |
 | `Git restore…` | a file in a git repository | Throw away its uncommitted changes, back to `HEAD` (asks first, and says how much is lost). |
 | `Copy` | not the project | Put it on ced's file clipboard for **Paste**. |
 | `Copy to…` | everywhere | Copy it into a folder you type, anywhere on disk. |
+| `Move to…` | not the project | Move it into a folder you type. Open tabs follow. |
 | `Paste` | after a **Copy** | Paste the copied files into this folder (or this file's folder). |
+| `Move here` | after a **Copy** | Move the copied files into this folder instead, leaving no original. |
 | `Zip` | everywhere | Make a `.zip` of it, next to it. |
+| `Extract` | archives | Unpack it, next to it (`.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.gz`, `.bz2`). |
 | `Copy name` | everywhere | Put its name on the system clipboard. |
 | `Copy rel path` | everywhere | Put its project-relative path on the system clipboard. |
 | `Copy abs path` | everywhere | Put its absolute path on the system clipboard. |
@@ -1187,7 +1214,7 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 | `Preview` / `Stop Preview` | Markdown files | Open the file rendered, or go back to its source. |
 | `Soft Wrap` / `Stop Soft Wrap` | text files | Wrap the file's long lines at the pane edge, or stop. |
 | `Select` / `Unselect` | not the project | Tick it into the tree's multi-selection. |
-| `Selected (<n>)…` | something is ticked | Act on everything ticked: copy, zip, delete… |
+| `Selected (<n>)…` | something is ticked | Act on everything ticked: copy, move, zip, trash, delete… |
 | `Add to favorites…` | folders, the project | Name this place, so `ced fav <name>` comes back to it. |
 | `New tab group…` / `Tab group <name>…` | folders | Start a folder tab group here, or manage the one it has. |
 | `Open in $EDITOR` / `Open in <editor>` | everywhere | Open it in your own `$VISUAL` / `$EDITOR`. |
@@ -1215,6 +1242,7 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 | `Remove from group <name>` | a grouped tab | Take the tab out of its group. |
 | `Zip file` | always | Make a `.zip` of the file, next to it. |
 | `Copy to…` | always | Copy the file into a folder you type; unsaved edits are copied as shown. |
+| `Move to…` | always | Move the file into a folder you type; the tab follows, unsaved edits and all. |
 | `Copy file name` | always | Put the file's name on the system clipboard. |
 | `Copy relative path` | always | Put its project-relative path on the system clipboard. |
 | `Copy absolute path` | always | Put its absolute path on the system clipboard. |
@@ -3492,6 +3520,9 @@ and `rc.grsh` (sourced by the terminal panel).
 │   ├── theme/                # Named themes: palette derivation, contrast, registry
 │   ├── book/                 # A folder of markdown files in reading order, for book mode
 │   ├── cats/                 # cats host detection, control socket, event stream, hooks
+│   ├── transfer/             # Moving to another disk: copy, then delete what hasn't changed since
+│   ├── trash/                # Move to Trash on macOS and Linux
+│   ├── unpack/               # Archive extraction (zip, tar, gz, bz2)
 │   ├── crash/                # Panic guard for goroutines + rescue of unsaved buffers
 │   ├── child/                # Detached child processes (git, formatters, plugins)
 │   ├── clipboard/            # OSC 52, plus `tmux load-buffer` inside tmux

@@ -96,6 +96,9 @@ internal/spell/               Struct-tag spell check over github.com/rohanthewiz
                               cats-todo, N-146): ident.txt, ident.go (name splitter,
                               compounds), structtag.go, userdict.go (ced's header)
 internal/userconfig/          ~/.config/ced/config.json + other config paths
+internal/transfer/            Cross-disk move: copy with a version manifest, then delete only what is unchanged
+internal/trash/               Move to Trash: /usr/bin/trash (macOS 15+), ~/.Trash, freedesktop spec
+internal/unpack/              Archive extraction (zip, tar, gz, bz2): staged, confined by os.Root
 internal/crash/               Goroutine panic guard (Recover/SetHandler); rescue folders
 internal/child/               Detached children: Setsid, group kill on ctx, WaitDelay; GitEnv
 internal/clipboard/           OSC 52; inside tmux also `tmux load-buffer -w` (TmuxLoadBuffer seam, N-151)
@@ -149,6 +152,8 @@ internal/app/
   jsonkeys.go                 ≡ File "Reformat JSON (pick keys)…": key tick list + live preview, Apply / Copy
   encoding.go                 Convert-to-UTF-8 question (save/≡/status), diff-line decode
   copypaste.go copyto.go      File clipboard Copy/Paste; Copy to… a typed folder (one engine)
+  moveto.go                   Move here (the file clipboard) / Move to… (typed); tabs follow
+  extract.go trash.go         Extract an archive beside itself; Move to Trash
   spellcheck.go spellfix.go   Struct-tag spelling: underline source + lazy load; picker
   copyref.go                  Copy reference: `<abs path>:<line>` (editor/tab right-click, ≡ File)
   folder.go favorites.go favmanage.go recentlocations.go remote.go
@@ -223,7 +228,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   `lspLookPath`/`chatLookPath` never-found, builtin formatters nil,
   `clipboard.TmuxLoadBuffer` a no-op, `configPathFn` in a temp dir,
   plugin/skill/theme/chat-archive/history/session/favorites/rescue paths at
-  temp dirs, exit note discarded, `pluginShell` refusing, `editorEnv` empty, `gonotesCreate`
+  temp dirs, `trashPut` refusing, exit note discarded, `pluginShell` refusing, `editorEnv` empty, `gonotesCreate`
   refusing, rc.grsh disabled, tree auto-fit off). New integrations that
   touch the machine need a package-var seam pinned there. Tests build
   `App` directly, so menu sections start expanded and inlay hints off.
@@ -1719,6 +1724,28 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   seeded with the last destination (`history.CopyDestinations`, recorded
   when a copy runs, display form).
 
+- **Move (moveto.go)**: Move here = the COPY clipboard moved instead of
+  pasted (Finder's ⌘C, ⌥⌘V) — no Cut state; Move to… = Copy to…'s prompt
+  and destination history. Never overwrites: a taken name is a CONFIRM
+  ("keep both?"), never Paste's silent rename. `outermostPaths` drops
+  sources inside other sources. Same disk = rename on the main loop;
+  EXDEV = `transfer.Copy` → `moveCopiedEvent` (tabs switch HERE, before
+  the delete) → `RemoveSource` → `moveDoneEvent`. RemoveSource deletes
+  only entries still at the version recorded before the copy — never
+  `os.RemoveAll`. Tests reach that path through the `moveRename` seam.
+- **`pathMoved` (fileops.go)** is the ONE place a path change is applied
+  (rename file, rename folder, move): tabs, active folder, parked
+  bookmarks, and the LSP / Copilot documents closed and re-opened — a
+  bare `Tab.Path` rewrite leaves the server on the old file.
+- **Extract (extract.go, internal/unpack)**: offered by NAME, lands beside
+  the archive via `uniquePastePath`, one top-level entry isn't wrapped.
+  Everything is written to a `.ced-extract-*` staging folder and renamed,
+  so a failure leaves nothing. `..` refuses the archive; symlinks are made
+  LAST and outward ones skipped + reported. `FuzzExtract` after any change.
+- **Trash (trash.go, internal/trash)**: beside Delete, not instead of it.
+  Never confirms because it never loses: unsaved tabs are saved first, and
+  a failure is reported, NEVER turned into a permanent delete.
+
 ### Overflow markers (app/overflow.go)
 - `▴`/`▾` in the LAST column of a viewport's first/last row on every
   scrolling surface; reserves no column; always drawn, no toggle
@@ -1983,9 +2010,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   terminal rows spends the above-the-fold budget.
 - **Adding a menu row means updating the pins** — a README menu-reference
   row first, then the layout counts:
-  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 209 group
-  actions + 17 headers (228), 36 splits, height 270, dividers
-  `[2, 5, 267]`; also the Git fold height (37 rows + 8 splits = 45) in
+  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 215 group
+  actions + 17 headers (234), 36 splits, height 276, dividers
+  `[2, 5, 273]`; also the Git fold height (37 rows + 8 splits = 45) in
   `TestMenuLayout_CollapseHidesSectionRows`,
   `TestMenuLayout_WithCustomActions`, the two tall-window heights in
   `TestMenuModalRect_*`, and `TestMenuLayout_TerminalRowsAboveTheFold`.

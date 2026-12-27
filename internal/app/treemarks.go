@@ -324,9 +324,20 @@ func (a *App) treeMarkActionItems(targets []*filetree.Node) []paletteItem {
 		add("Copy "+what+" to…", func(app *App) {
 			app.promptCopyTo(paths)
 		})
+		// The marks are dropped as the move starts: they are kept by path,
+		// and these paths are about to name nothing.
+		clearMarks := func(app *App) { app.tree.ClearMarks() }
+		add("Move "+what+" to…", func(app *App) {
+			app.promptMoveTo(paths, clearMarks)
+		})
 		add("Zip "+what+"…", func(app *App) {
 			app.startZipSet(paths)
 		})
+		if archives := archivesIn(paths); len(archives) > 0 {
+			add("Extract "+fileClipLabel(archives), func(app *App) {
+				app.startExtract(archives)
+			})
+		}
 		// Staging from the tree, only in a repo. Discard is deliberately
 		// NOT here: reverting a file's contents is a loss the git panel
 		// shows you the diff of first, and offering it from a surface
@@ -340,6 +351,9 @@ func (a *App) treeMarkActionItems(targets []*filetree.Node) []paletteItem {
 				app.runGitCmd("Unstage "+what, append([]string{"reset", "-q", "--"}, paths...)...)
 			})
 		}
+		add("Move "+what+" to Trash", func(app *App) {
+			app.trashPaths(paths)
+		})
 		add("Delete "+what+"…", func(app *App) {
 			app.treeMarkDelete(targets)
 		})

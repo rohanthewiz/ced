@@ -370,10 +370,14 @@ func builtinMenuGroups() []menuGroup {
 			{label: "Tab groups…", action: (*App).menuTabGroups, enabled: alwaysTrue},
 			// ── Rename / delete, file then folder ──
 			{splitAbove: true, label: "Rename file", action: (*App).menuRename, enabled: (*App).hasFileTab},
+			// Trash (trash.go) sits above Delete in both pairs: the delete
+			// that can be taken back is the one to meet first.
+			{label: "Trash file", action: (*App).menuTrashFile, enabled: (*App).hasFileTab},
 			{label: "Delete file", action: (*App).menuDelete, enabled: (*App).hasFileTab},
 			{action: (*App).menuRenameFolder, enabled: (*App).hasActiveSubfolder, labelFor: (*App).renameFolderLabel},
+			{action: (*App).menuTrashFolder, enabled: (*App).hasActiveSubfolder, labelFor: (*App).trashFolderLabel},
 			{action: (*App).menuDeleteFolder, enabled: (*App).hasActiveSubfolder, labelFor: (*App).deleteFolderLabel},
-			// ── Copy / paste / zip the file or folder itself ──
+			// ── Copy / move / paste / zip the file or folder itself ──
 			{splitAbove: true, label: "Copy file", action: (*App).menuCopyFile, enabled: (*App).hasFileTab},
 			// Copy to… (copyto.go): the same copy into a TYPED folder,
 			// anywhere on disk — Paste can only land where the tree
@@ -382,11 +386,20 @@ func builtinMenuGroups() []menuGroup {
 			// folder row is always live: with no active subfolder it
 			// copies the whole project, which Copy folder cannot.
 			{label: "Copy file to…", action: (*App).menuCopyFileTo, enabled: (*App).hasFileTab},
+			// Move (moveto.go) mirrors Copy: a typed folder here and for the
+			// folder below, and "Move <name> here" beside Paste, which takes
+			// what Copy picked up without leaving the original.
+			{label: "Move file to…", action: (*App).menuMoveFileTo, enabled: (*App).hasFileTab},
 			{action: (*App).menuCopyFolder, enabled: (*App).hasActiveSubfolder, labelFor: (*App).copyFolderLabel},
 			{action: (*App).menuCopyFolderTo, enabled: alwaysTrue, labelFor: (*App).copyFolderToLabel},
+			{action: (*App).menuMoveFolderTo, enabled: (*App).hasActiveSubfolder, labelFor: (*App).moveFolderToLabel},
 			{action: (*App).menuPasteItem, enabled: (*App).hasFileClip, labelFor: (*App).pasteItemLabel},
+			{action: (*App).menuMoveHere, enabled: (*App).hasFileClip, labelFor: (*App).moveHereLabel},
 			{label: "Zip file", action: (*App).menuZipFile, enabled: (*App).hasFileTab},
 			{action: (*App).menuZipFolder, enabled: alwaysTrue, labelFor: (*App).zipFolderLabel},
+			// Always live (extract.go): with no archive to hand it says so,
+			// and names the kinds it takes.
+			{action: (*App).menuExtract, enabled: alwaysTrue, labelFor: (*App).extractLabel},
 			// ── Its name, paths and text onto the clipboard ──
 			{splitAbove: true, label: "Copy file name", action: (*App).menuCopyFileName, enabled: (*App).hasFileTab},
 			{label: "Copy relative path", action: (*App).menuCopyRelativePath, enabled: (*App).hasFileTab},
@@ -2679,6 +2692,14 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.handleGonotesDone(e)
 	case *pasteDoneEvent:
 		a.handlePasteDone(e)
+	case *moveCopiedEvent:
+		a.handleMoveCopied(e)
+	case *moveDoneEvent:
+		a.handleMoveDone(e)
+	case *extractDoneEvent:
+		a.handleExtractDone(e)
+	case *trashDoneEvent:
+		a.handleTrashDone(e)
 	case *gitCmdDoneEvent:
 		a.handleGitCmdDone(e)
 	case *gitStatusReportEvent:

@@ -184,6 +184,57 @@ func (a *App) doCreateFolder(parent, name string) {
 	a.flash(fmt.Sprintf("Created %s%c", name, filepath.Separator))
 }
 
+// pathMoved points everything ced keys by path at newPath after a file or
+// folder went there from oldPath: open tabs at or under it, the active
+// folder, and parked bookmarks. Shared by rename and move, which differ only
+// in how far the thing travelled.
+//
+// A folder takes the tabs INSIDE it along: moving /proj/foo must point a tab
+// at /proj/foo/main.go to its new home, or the next save would silently
+// re-create the old folder.
+//
+// The language server and Copilot track documents by path too, so each
+// tab's old document is closed and a new one opened. Rewriting Tab.Path
+// alone left the server holding the old file open beside the new one, and
+// the tab with no document of its own: no further edit was ever sent.
+//
+// stay, when set, names tabs to leave on the old path (a move between disks
+// keeps an original that changed under it, and the tab belongs with that).
+func (a *App) pathMoved(oldPath, newPath string, stay func(*editor.Tab) bool) {
+	for _, t := range a.tabs {
+		if t == nil || !tabPathRemoved(t.Path, oldPath) || (stay != nil && stay(t)) {
+			continue
+		}
+		was := t.Path
+		// closeTab's list of path-keyed state, minus what follows the tab.
+		delete(a.fileDiffs, was)
+		a.validateForget(was)
+		a.lspCloseDoc(was)
+		a.copilotCloseDoc(was)
+
+		t.Path = filepath.Join(newPath, was[len(oldPath):])
+		renamedTabDisk(t)
+		t.DiskGone = false
+
+		a.lspOpenDoc(t)
+		a.copilotOpenDoc(t)
+		a.validateTab(t)
+		a.requestFileDiff(t.Path)
+	}
+	// Left on the old path, the active folder would send the next "New file"
+	// somewhere that no longer exists. It follows the move while that ends
+	// inside the project; outside it there is no folder the tree can show.
+	if tabPathRemoved(a.activeFolder, oldPath) {
+		if dir, ok := a.projectFolderFor(filepath.Join(newPath, a.activeFolder[len(oldPath):])); ok {
+			a.setActiveFolder(dir)
+		} else {
+			a.setActiveFolder(a.rootDir)
+		}
+	}
+	// Parked bookmarks are keyed by path; an open tab's ride its Path.
+	a.bookmarksRenamed(oldPath, newPath, true)
+}
+
 // doRenameFile renames oldPath to a sibling whose basename is newName,
 // refreshing the tree and updating any open tab that points at the file.
 func (a *App) doRenameFile(oldPath, newName string) {
@@ -200,17 +251,7 @@ func (a *App) doRenameFile(oldPath, newName string) {
 		a.flash(fmt.Sprintf("Rename failed: %v", err))
 		return
 	}
-	// Update any open tab that pointed at oldPath so its title reflects the
-	// new name and its disk-reconciliation logic stays correct.
-	for _, t := range a.tabs {
-		if t.Path == oldPath {
-			t.Path = newPath
-			renamedTabDisk(t)
-			t.DiskGone = false
-		}
-	}
-	// Parked bookmarks are keyed by path; the open tab's ride its Path.
-	a.bookmarksRenamed(oldPath, newPath, false)
+	a.pathMoved(oldPath, newPath, nil)
 	a.workspaceChanged()
 	a.flash(fmt.Sprintf("Renamed to %s", newName))
 }
@@ -513,15 +554,9 @@ func (a *App) menuDelete() {
 
 // doRenameFolder renames oldPath to a sibling whose basename is
 // newName, refreshes the tree, and rewrites every open tab whose
-// file lives under the renamed directory so the buffers don't end
-// up backed by a stale path. Reuses renameFile under the hood since
-// os.Rename works on directories the same as files.
-//
-// The descendant-tab path-rewriting case is what doRenameFile lacks:
-// renaming /proj/foo to /proj/bar must also point a tab at
-// /proj/foo/main.go to /proj/bar/main.go. tabPathRemoved-style
-// prefix matching with the trailing separator avoids the
-// /proj/foo vs /proj/foobar collision a substring match would hit.
+// file lives under the renamed directory (pathMoved) so the buffers
+// don't end up backed by a stale path. Reuses renameFile under the
+// hood since os.Rename works on directories the same as files.
 func (a *App) doRenameFolder(oldPath, newName string) {
 	newName = trimSpace(newName)
 	if newName == "" {
@@ -536,32 +571,7 @@ func (a *App) doRenameFolder(oldPath, newName string) {
 		a.flash(fmt.Sprintf("Rename failed: %v", err))
 		return
 	}
-	prefix := oldPath + string(filepath.Separator)
-	for _, t := range a.tabs {
-		switch {
-		case t.Path == oldPath:
-			// Defensive — tabs shouldn't be backed by directories,
-			// but if one is we still rewrite it cleanly.
-			t.Path = newPath
-		case strings.HasPrefix(t.Path, prefix):
-			t.Path = filepath.Join(newPath, t.Path[len(prefix):])
-		default:
-			continue
-		}
-		renamedTabDisk(t)
-		t.DiskGone = false
-	}
-	// Keep activeFolder in sync. If we don't, the next "New file"
-	// would target the deleted path and fail confusingly.
-	if a.activeFolder == oldPath || strings.HasPrefix(a.activeFolder, prefix) {
-		if a.activeFolder == oldPath {
-			a.setActiveFolder(newPath)
-		} else {
-			a.setActiveFolder(filepath.Join(newPath, a.activeFolder[len(prefix):]))
-		}
-	}
-	// Every parked bookmark under the folder moves with it.
-	a.bookmarksRenamed(oldPath, newPath, true)
+	a.pathMoved(oldPath, newPath, nil)
 	a.workspaceChanged()
 	a.flash(fmt.Sprintf("Renamed to %s", newName))
 }

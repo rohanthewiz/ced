@@ -374,7 +374,7 @@ func TestOpenTreeContext_Folder(t *testing.T) {
 		t.Fatal("context should open")
 	}
 	// "" is a split row between two runs (N-108).
-	wantLabels := []string{"New File", "New Folder", "Find all in folder…", "Find files in folder…", "", "Rename", "Delete", "", "Copy", "Copy to…", "Zip", "",
+	wantLabels := []string{"New File", "New Folder", "Find all in folder…", "Find files in folder…", "", "Rename", "Move to Trash", "Delete", "", "Copy", "Copy to…", "Move to…", "Zip", "",
 		"Copy name", "Copy rel path", "Copy abs path", "", "Select", "Add to favorites…", "New tab group…", "", "Open in $EDITOR",
 		fileManagerLabel(), "Open in terminal", "Shell command…", "Refresh"}
 	if len(contextOf(a).items) != len(wantLabels) {
@@ -408,7 +408,7 @@ func TestOpenTreeContext_File(t *testing.T) {
 	}
 	a.openTreeContext(node, 5, 5)
 	// "" is a split row between two runs (N-108).
-	wantLabels := []string{"Rename", "Delete", "", "Copy", "Copy to…", "Zip", "", "Copy name", "Copy rel path", "Copy abs path", "",
+	wantLabels := []string{"Rename", "Move to Trash", "Delete", "", "Copy", "Copy to…", "Move to…", "Zip", "", "Copy name", "Copy rel path", "Copy abs path", "",
 		"Soft Wrap", "", "Select", "", "Open in $EDITOR", fileManagerLabel(), "Open in terminal", "Shell command…", "Refresh"}
 	if len(contextOf(a).items) != len(wantLabels) {
 		t.Fatalf("file context should have %d items, got %d", len(wantLabels), len(contextOf(a).items))
@@ -1493,6 +1493,10 @@ func treeMenuLabels(t *testing.T) []string {
 	if err := os.WriteFile(filepath.Join(dir, "run.sh"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Extract is offered by name, so an empty file will do.
+	if err := writeFile(filepath.Join(dir, "old.zip"), ""); err != nil {
+		t.Fatal(err)
+	}
 	a := newTestApp(t, dir)
 	a.gitIsRepo = true
 	a.fileClipPaths = []string{filepath.Join(dir, "notes.md")}
@@ -1500,7 +1504,7 @@ func treeMenuLabels(t *testing.T) []string {
 	for _, c := range a.tree.Root.Children {
 		byName[c.Name] = c
 	}
-	for _, n := range []string{"sub", "notes.md", "run.sh"} {
+	for _, n := range []string{"sub", "notes.md", "run.sh", "old.zip"} {
 		if byName[n] == nil {
 			t.Fatalf("fixture: %s not in the tree", n)
 		}
@@ -1510,7 +1514,7 @@ func treeMenuLabels(t *testing.T) []string {
 	}
 	a.tree.SetMark(byName["sub"], true)
 	var out []string
-	for _, n := range []*filetree.Node{a.tree.Root, byName["sub"], byName["notes.md"], byName["run.sh"]} {
+	for _, n := range []*filetree.Node{a.tree.Root, byName["sub"], byName["notes.md"], byName["run.sh"], byName["old.zip"]} {
 		a.openTreeContext(n, 5, 5)
 		for _, it := range contextOf(a).items {
 			out = append(out, it.label)

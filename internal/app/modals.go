@@ -21,6 +21,7 @@ import (
 	"github.com/rohanthewiz/ced/internal/book"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/filetree"
+	"github.com/rohanthewiz/ced/internal/unpack"
 )
 
 // Layout constants for the secondary modals. Width is wide enough to hold a
@@ -1295,6 +1296,8 @@ func (a *App) openTreeContext(n *filetree.Node, x, y int) {
 	items = append(items, treeCtxSplit())
 	if n != a.tree.Root {
 		items = append(items, contextItem{label: "Rename", action: ctxRename})
+		// The recoverable delete first (trash.go), then the permanent one.
+		items = append(items, contextItem{label: "Move to Trash", action: ctxTrash})
 		items = append(items, contextItem{label: "Delete", action: ctxDelete})
 		// Git restore (gitrestore.go) sits under Delete — the other row
 		// that throws a file's content away — and only on a file in a
@@ -1315,15 +1318,25 @@ func (a *App) openTreeContext(n *filetree.Node, x, y int) {
 	// so — unlike Copy — the root is a legal source: its copy just has to
 	// land outside it, which the verb checks.
 	items = append(items, contextItem{label: "Copy to…", action: ctxCopyTo})
+	// Move to… (moveto.go) never takes the root: ced is running in it.
+	if n != a.tree.Root {
+		items = append(items, contextItem{label: "Move to…", action: ctxMoveTo})
+	}
 	// Paste appears only once something has been copied — a permanently
 	// dimmed row would just be noise in a popup this small. The root is
 	// allowed: pasting into the project root is the common case.
 	if a.hasFileClip() {
 		items = append(items, contextItem{label: "Paste", action: ctxPaste})
+		// The same clipboard, without leaving the original behind.
+		items = append(items, contextItem{label: "Move here", action: ctxMoveHere})
 	}
 	// Zip works on files, folders, and the root alike — the archive
 	// is read-only on the source, so no root guard is needed.
 	items = append(items, contextItem{label: "Zip", action: ctxZip})
+	// Extract (extract.go) is its inverse, on archives only.
+	if !n.IsDir && unpack.IsArchive(n.Path) {
+		items = append(items, contextItem{label: "Extract", action: ctxExtract})
+	}
 	// Name / rel path / abs path: the three clipboard rows, shortest
 	// string first. The name row is on every node, root included — a
 	// folder's or project's name is as pasteable as a file's.

@@ -220,7 +220,8 @@ func TestTreeMarkActionItems_RowsForASet(t *testing.T) {
 
 	for _, want := range []string{
 		"Open 2 items", "Copy relative path of 2 items", "Copy absolute path of 2 items",
-		"Copy 2 items for paste", "Copy 2 items to…", "Zip 2 items…", "Delete 2 items…",
+		"Copy 2 items for paste", "Copy 2 items to…", "Move 2 items to…", "Zip 2 items…",
+		"Move 2 items to Trash", "Delete 2 items…",
 		"Clear selection (2)", "Select all visible rows",
 	} {
 		if !strings.Contains(labels, want) {

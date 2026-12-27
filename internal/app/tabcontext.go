@@ -188,6 +188,8 @@ func (a *App) tabContextItems(t *editor.Tab) []editorContextItem {
 		// prompt and then a file somewhere else on disk. An unsaved
 		// buffer is copied as shown (copypaste.go's overlay), never saved.
 		editorContextItem{label: "Copy to…", action: func(app *App) { app.promptCopyTo([]string{t.Path}) }, enabled: hasPath},
+		// The tab follows its file to the new folder (moveto.go).
+		editorContextItem{label: "Move to…", action: func(app *App) { app.promptMoveTo([]string{t.Path}, nil) }, enabled: hasPath},
 		// Name, then the two paths — the tree's order (shortest string
 		// first); ≡ File "Copy file name" is the active-tab twin.
 		editorContextItem{label: "Copy file name", action: func(app *App) {

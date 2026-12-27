@@ -424,7 +424,7 @@ func (a *App) copyPathsToFileClip(paths []string) {
 	}
 	a.fileClipPaths = live
 	a.clipKind = clipFile
-	a.flash(fmt.Sprintf("Copied %s — Paste to duplicate", fileClipLabel(live)))
+	a.flash(fmt.Sprintf("Copied %s — Paste to duplicate, or Move here", fileClipLabel(live)))
 }
 
 // fileClipLabel names a clipboard set for a flash or a menu row: the
@@ -436,6 +436,15 @@ func fileClipLabel(paths []string) string {
 		return filepath.Base(paths[0])
 	}
 	return itoa(len(paths)) + " items"
+}
+
+// disarmFileClip empties the file clipboard, for when what it names is gone
+// from where it was: every source vanished, or a move took them.
+func (a *App) disarmFileClip() {
+	a.fileClipPaths = nil
+	if a.clipKind == clipFile {
+		a.clipKind = clipNone
+	}
 }
 
 // hasFileClip is the menu predicate for the Paste row: true when a
@@ -492,10 +501,7 @@ func (a *App) startPaste(destDir string) {
 	if len(plan) == 0 {
 		// Every copied source vanished; disarm so the Paste row doesn't
 		// keep offering a paste that can never succeed.
-		a.fileClipPaths = nil
-		if a.clipKind == clipFile {
-			a.clipKind = clipNone
-		}
+		a.disarmFileClip()
 		a.flash(fmt.Sprintf("Paste failed: %s no longer exists", strings.Join(missing, ", ")))
 		return
 	}
@@ -724,15 +730,20 @@ func ctxCopy(a *App, n *filetree.Node) {
 // the result is visible, same as ctxNewFile), or into the parent
 // folder for files.
 func ctxPaste(a *App, n *filetree.Node) {
-	dest := n.Path
-	if n.IsDir {
-		if !n.Expanded {
-			a.tree.Toggle(n)
-		}
-	} else {
-		dest = filepath.Dir(n.Path)
+	a.startPaste(a.treeDropDir(n))
+}
+
+// treeDropDir is the folder a drop on tree row n means: the row itself for a
+// folder (expanded, so the result is visible), its parent for a file. Shared
+// by Paste and Move here (moveto.go), which must never disagree about where.
+func (a *App) treeDropDir(n *filetree.Node) string {
+	if !n.IsDir {
+		return filepath.Dir(n.Path)
 	}
-	a.startPaste(dest)
+	if !n.Expanded {
+		a.tree.Toggle(n)
+	}
+	return n.Path
 }
 
 // -----------------------------------------------------------------------------

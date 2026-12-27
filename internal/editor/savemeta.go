@@ -113,6 +113,10 @@ func keepIdentity(tmp *os.File, target string, m targetMeta) error {
 	return copyXattrs(target, tmp)
 }
 
+// CopyXattrs is copyXattrs for the other writer that must carry a file's
+// identity to a new inode: a move to another disk (internal/transfer).
+func CopyXattrs(src string, dst *os.File) error { return copyXattrs(src, dst) }
+
 // copyXattrs copies every extended attribute of src onto the open file
 // dst. A filesystem without xattr support has nothing to copy.
 func copyXattrs(src string, dst *os.File) error {

@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-169**
+**Next ID: N-174**
 
 ## Open
 
@@ -52,6 +52,34 @@ plus the LSP work done in the seeding session itself
   (`2026-1226-0905-n161-n167-n166-footnotes-alerts-book-order`): GitHub's
   `> [!NOTE]` is drawn as a box, front matter was already drawn (muted), and
   an image stays `▣` and its alt text.
+
+- **N-169** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value medium
+  **A copy gets today's date and loses its tags.** Paste and Copy to… write
+  the content and permissions only (`copyFileContents`, `copyTreeWith`);
+  Finder keeps the modification date and the extended attributes. Move
+  already keeps both (`internal/transfer`: `os.Chtimes`,
+  `editor.CopyXattrs`), so this is mostly reusing that. A copy written from
+  an unsaved buffer should keep today's date. Offered to the owner, not
+  answered yet.
+
+- **N-170** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value medium
+  **Deleting a ticked folder and a file inside it reports a failure that
+  isn't one.** `doDeletePaths` deletes the folder, then can't find the file:
+  "Deleted 1 items; failed: one.go" (confirmed with a probe test). Nothing is
+  lost. Run the set through `outermostPaths` (moveto.go) first, as Move and
+  Trash do.
+
+- **N-171** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
+  **A move can't be undone or dragged.** Finder has ⌘Z for a move, and
+  dragging a row onto a folder. Undo would be one slot holding the last
+  run's source and destination pairs. A drag needs a guard against
+  accidental drops over a slow SSH link. Do either when it is missed.
+
+- **N-172** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
+  **Extract doesn't read `.7z`, `.rar`, `.xz` or password-protected zips.**
+  The standard library has none of them, and a dependency per format is a
+  poor trade. macOS's `bsdtar` reads several; shelling out to it would lose
+  the staging and `os.Root` guarantees unless its output is staged as well.
 
 ## Validate
 
@@ -611,6 +639,16 @@ and `raised`.
   `Esc f` then `Esc` through tmux's Esc folding, ↺ and a pinned Find in book
   list, the place kept after a restart, and the box colours on a light
   theme.
+
+- **N-173** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
+  Hand check of Move, Extract and Trash. Seen in the real binary on macOS:
+  a cross-disk move, a trashed file landing in its own disk's Trash, and the
+  Extract row and picker. Not seen: **Put Back** in Finder on something ced
+  trashed (the README promises it), Restore from a Linux desktop's file
+  manager, the `~/.Trash` fallback on a macOS older than 15 (tested only
+  against a temp folder; the OS may refuse a terminal without Full Disk
+  Access), **Move here** and the taken-name question by mouse, and a large
+  folder moved to a slow USB stick or network share.
 
 ## Roadmap
 

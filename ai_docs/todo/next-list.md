@@ -625,7 +625,7 @@ Wanted, but not next. Parked, not declined.
 
 Newest first. Closures before 2026-09-21 live in the session docs.
 
-- closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
+- closed 2026-12-28, `2026-1228-1345-n101-n175-n177-n178-typescript-7-git-paths-batch-save` —
   **N-178** `⟳` on a project list (Find in project, a recipe, Find in book)
   refills that list. It was worse than raised: only a pinned list ever got its
   answer (as a new, unpinned list); an unpinned one was itself the dialog in
@@ -633,7 +633,7 @@ Newest first. Closures before 2026-09-21 live in the session docs.
   real binary). Now pin, filter, replace box and ↺ stay, struck rows are
   back, and no hits closes the list, as an in-file list always did.
 
-- closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
+- closed 2026-12-28, `2026-1228-1345-n101-n175-n177-n178-typescript-7-git-paths-batch-save` —
   **N-177** A recipe or replace over many files no longer freezes the window.
   1,637 files of a duckdb copy: 1.6s to apply and to undo, 20.7s before. The
   time went into making the drive empty its cache twice per file, which more
@@ -643,7 +643,7 @@ Newest first. Closures before 2026-09-21 live in the session docs.
   file now stops the edit before anything is replaced. An undo that can't
   write a file says which; that message used to be overwritten at once.
 
-- closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
+- closed 2026-12-28, `2026-1228-1345-n101-n175-n177-n178-typescript-7-git-paths-batch-save` —
   **N-175** Git's diffs and logs show a non-ASCII path as it is. Every git
   READ now runs with `-c core.quotePath=false` (`child.Git`), so the panels,
   the ✦ commit draft and the cherry-pick overlap get real names; writes don't,
@@ -653,7 +653,7 @@ Newest first. Closures before 2026-09-21 live in the session docs.
   `diffNewPath` reads all of git's spellings. Tested with a real git on
   `資料/日本語.txt`, `my file.txt` and `q"uote.txt`.
 
-- closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
+- closed 2026-12-28, `2026-1228-1345-n101-n175-n177-n178-typescript-7-git-paths-batch-save` —
   **N-143** (blame of a file with long history). Checked in the real binary
   on duckdb's `src_backend_parser_gram.cpp` (32,182 lines): the first screen
   fills after about 2.0s, the whole file after 3.5s, and lines paged to
@@ -661,7 +661,7 @@ Newest first. Closures before 2026-09-21 live in the session docs.
   files: nine busy duckdb files of 400–7,800 lines finish whole in 0.2–0.3s,
   so nearly all of them never start the second git process.
 
-- closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
+- closed 2026-12-28, `2026-1228-1345-n101-n175-n177-n178-typescript-7-git-paths-batch-save` —
   **N-101** (TypeScript 7 with the real server). The check found a defect:
   ced showed nothing at all. TypeScript 7 names its own requests with text
   (`"ts1"`), ced only read whole-number ids, and the first such request, just

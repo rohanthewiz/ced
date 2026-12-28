@@ -75,6 +75,24 @@ func TestCheck_Findings(t *testing.T) {
 	}
 }
 
+// TestCheck_Diagrams: one that is drawn is no finding, however long its lines
+// are, and one that isn't is, with the reason.
+func TestCheck_Diagrams(t *testing.T) {
+	long := "A[\"" + strings.Repeat("some words ", 12) + "\"]"
+	got, n := run(t, map[string]string{
+		"README.md": "# Book\n\n```mermaid\nflowchart TD\n" + long + " --> B\n```\n\n```mermaid\npie\n" + long + "\n```\n\n" +
+			"```mermaid\nflowchart TD\nA@{ shape: x }\n```\n\n```\n" + long + "\n```\n",
+	})
+	if n != 0 || !strings.Contains(got, "Look at (3):") {
+		t.Fatalf("%d to fix:\n%s", n, got)
+	}
+	for _, s := range []string{"README.md:8: diagram shown as its source: not a kind", "README.md:13: diagram shown as its source: a statement ced doesn't know: A@{ shape: x }", "README.md:19: code line of"} {
+		if !strings.Contains(got, s) {
+			t.Errorf("no %q:\n%s", s, got)
+		}
+	}
+}
+
 // TestCheck_EachFolderByItsOwnList: a page is missing from the list of the
 // folder it is in, not from the book's cover, and a folder without a list has
 // nothing to be missing from. SUMMARY.md is checked though it is no page.

@@ -32,6 +32,7 @@ import (
 
 	"github.com/rohanthewiz/ced/internal/book"
 	"github.com/rohanthewiz/ced/internal/editor"
+	"github.com/rohanthewiz/ced/internal/mermaid"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
 
@@ -47,6 +48,8 @@ var (
 	// spelling: (<with spaces.md>) or (plain.md "title").
 	linkRe  = regexp.MustCompile(`\]\(\s*(?:<([^>#]+)[^>]*>|([^)<>#\s]+))[^)]*\)`)
 	fenceRe = regexp.MustCompile("^\\s*(```|~~~)")
+	// diagramRe is the opening fence of a diagram.
+	diagramRe = regexp.MustCompile("^\\s*(?:```+|~~~+)\\s*(?i:mermaid)\\b")
 	// rawRe is a DRAWN row that still has its markup: a box, GitHub alert,
 	// fold or comment that isn't written quite right. Quote bars may stand before it. A space may not: code rows
 	// have one, and markup shown in code is meant to be seen.
@@ -221,15 +224,38 @@ func passedOver(b *book.Book, path, l string) bool {
 	return false
 }
 
+// notDrawn is why the preview shows a diagram as its source, "" when it
+// draws it.
+func notDrawn(body []string) string {
+	d, err := mermaid.Parse(body)
+	if err != nil {
+		return err.Error()
+	}
+	if _, ok := d.Draw(width); !ok {
+		return fmt.Sprintf("it needs more than %d columns", width)
+	}
+	return ""
+}
+
 // checkPage reports on one page.
 func (r *report) checkPage(b *book.Book, name, path string) {
 	lines := readLines(path)
 	contents := isSummary(path) || isCover(path)
-	fence := false
+	fence, diagram := false, -1 // the line a diagram's fence is on
 	for i, l := range lines {
 		if fenceRe.MatchString(l) {
-			fence = !fence
+			if diagram >= 0 {
+				if why := notDrawn(lines[diagram+1 : i]); why != "" {
+					r.look = append(r.look, finding{name, diagram + 1, "diagram shown as its source: " + why})
+				}
+			}
+			if fence, diagram = !fence, -1; fence && diagramRe.MatchString(l) {
+				diagram = i
+			}
 			continue
+		}
+		if fence && diagram >= 0 {
+			continue // its lines are as long as they like, once it is drawn
 		}
 		if fence {
 			if c := len([]rune(strings.ReplaceAll(l, "\t", "    "))); c > codeWidth {

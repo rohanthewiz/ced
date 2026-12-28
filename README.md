@@ -1631,6 +1631,13 @@ and quotes:
   `Tab` and press `Enter`, and `???+` starts open. GitHub's alerts
   (`> [!NOTE]`, and the same for `TIP`, `IMPORTANT`, `WARNING` and
   `CAUTION`) are drawn as boxes too.
+- **Mermaid diagrams**: flowcharts, state diagrams and sequence diagrams are
+  drawn with boxes and arrows, to fit the pane. One laid out sideways is
+  turned to run down the page when it is too wide. Find looks through the
+  words in them, and a double-click on a box goes to its line in the source.
+  Other kinds (`pie`, `gantt`, `classDiagram`, …), and a diagram with a
+  statement ced doesn't know, show as their source, as does one the pane is
+  too narrow for, which says so.
 - **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written,
   except [links](#links-in-the-markdown-preview) and a `<details>` block,
   which opens and closes the same way.

@@ -57,7 +57,7 @@ internal/editor/
   diskstamp.go                Disk version: (mtime,size,inode) stamp + content sum
   encoding.go                 Non-UTF-8 files held as Windows-1252; control-rune stand-ins
   highlight.go syntax.go      Chroma → CLASS grid (1 byte/rune) + palette; re-lex settle policy + grid patch
-  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, boxes, comments, find
+  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, boxes, comments, find, diagrams
   softwrap.go                 Soft-wrap layout, row-unit scroll/hit-test/Up-Down
   find.go replace.go          The one match scanner; replace current/all
   multiedit.go multicaret.go  Multi-range edit (one undo step); secondary carets
@@ -68,6 +68,7 @@ internal/editor/
   jumpmargin.go               Context margin a jump lands with (MarkJump)
   ghost.go                    Ghost-text display form + render-row splice
   conflict.go lens.go         Conflict-marker blocks + resolvers; clickable end-of-line lens
+internal/mermaid/             Mermaid as text: parsers (flowchart, state, sequence), layered layout, canvas
 internal/book/                Folder of markdown → pages in reading order (contents list, mkdocs nav, names)
 internal/diff/diff.go         Patience line differ + unified rendering
 internal/search/              Project-wide text search over the finder index; rewrite.go
@@ -194,7 +195,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   repo file. Parsers of what ced didn't write get a `Fuzz*` (LSP frames,
   ndjson, compiler output, conflict markers, SQL lexer, JSON check, the
   read→EncodedBytes round trip, the markdown renderer and its text
-  stamps); a fuzz find is fixed with a unit test
+  stamps, mermaid diagrams); a fuzz find is fixed with a unit test
   and its `testdata/fuzz` entry committed. A perf fix adds a loose
   budget test beside its benchmark. `newTestApp` takes `testing.TB`.
 - `make test` (race detector) / `make coverage`. Run tests locally: CI
@@ -741,7 +742,28 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   ends a paragraph. Ink = STATUS colours (`noteStyles`), never syntax ones.
   GitHub's `> [!NOTE]` is the same box (`mdAlert`): its five kinds, the tag
   alone on the quote's first line, a body; anything else stays a quote.
-  Mermaid (its source) and images (`▣ alt`) are left out on purpose.
+  Images (`▣ alt`) are left out on purpose.
+- Mermaid (internal/mermaid, editor/markdownmermaid.go, N-167): flowchart /
+  graph, stateDiagram and sequenceDiagram, a layout engine of ced's own.
+  ALL OR NOTHING: a statement the parser doesn't know refuses the diagram,
+  and two lines that would run into each other throw the layout away
+  (`canvas.clash`); the page then shows the source. Never draw what is left
+  after skipping something. New syntax is parsed or refused, not ignored,
+  unless it only styles.
+  - Lines of different nets may only cross, drawn as a bridge (`│`), never
+    `┼`. `attach` decides what may share a port: a way may split or join
+    between two ranks, not both.
+  - `TestLayout_PicturesSayWhatTheSourceDoes` reads random pictures back and
+    compares them with the edges. Run it with `seeds` at 3000 after touching
+    layout, order, place, route or paint, then put 150 back.
+  - Every size question is asked on the main / cross axes; only paint.go
+    knows x from y.
+  - LABELS are the page's texts, filed in source order whether or not there
+    is room to draw (find's numbers can't depend on the width). Too narrow →
+    the source, its cells stamped with the labels. Not parsed → plain code.
+  - Rows name rising source lines; what a cell is from is `Tab.MDLineAt`.
+  - Lines and borders are lifted to `mdDiagramLine` (4.5), frames to
+    `mdDiagramFrame` (3): an arrow is information, not decoration.
 - Find (editor/markdownfind.go) searches the page's TEXTS, not the source
   and not the rows: a text is one paragraph / item / cell / code line with
   its markup gone (`mdText`), and every drawn cell is stamped with its text

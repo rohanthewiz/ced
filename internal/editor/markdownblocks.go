@@ -409,6 +409,9 @@ func (r *mdRenderer) thematicBreak(src int) {
 // The block paints its own background across the full width, so a fence
 // reads as a slab rather than as differently-colored prose. Rows hard-
 // wrap: a code line's columns mean something.
+//
+// A mermaid block is drawn as the diagram it is instead, if it is one ced
+// can read (markdownmermaid.go).
 func (r *mdRenderer) fencedCode(i int, fence string, indent int, lang string) int {
 	body := make([]string, 0, 8)
 	srcs := make([]int, 0, 8)
@@ -419,6 +422,9 @@ func (r *mdRenderer) fencedCode(i int, fence string, indent int, lang string) in
 		}
 		body = append(body, mdStripIndent(r.lines[j], indent))
 		srcs = append(srcs, j)
+	}
+	if j < len(r.lines) && lang == mermaidLang && len(body) > 0 && r.mermaidBlock(body, srcs) {
+		return j + 1
 	}
 	r.codeRows(body, srcs, lang)
 	if j < len(r.lines) {
@@ -456,16 +462,34 @@ func (r *mdRenderer) indentedCode(i int) int {
 
 // codeRows paints a code block: an optional language chip, then the
 // highlighted body on the block background, hard-wrapped.
+//
+// Each line is filed as a text of its own (markdownfind.go).
 func (r *mdRenderer) codeRows(body []string, srcs []int, lang string) {
-	if len(body) == 0 || r.collect {
+	if r.collect {
 		return // Chroma is the one expensive step the first walk would repeat
 	}
+	r.codeBlock(body, srcs, lang, lang, func(n int, cells []mdCell) {
+		text := r.texts.add(mdText{src: srcs[n] + r.srcBase, s: body[n], closed: r.closed})
+		for i := range cells {
+			cells[i].at.text = int32(text)
+		}
+	})
+}
+
+// codeBlock is the drawing half of codeRows. chip is what the row above the
+// code says, "" for no such row. stamp is handed the cells of each line, n
+// counting from 0, with their places in the line but no text to go with
+// them, and says which text they are from.
+func (r *mdRenderer) codeBlock(body []string, srcs []int, lang, chip string, stamp func(n int, cells []mdCell)) {
+	if len(body) == 0 {
+		return
+	}
 	r.blank()
-	if lang != "" {
+	if chip != "" {
 		// The language is worth a row: it is what the highlighting is
 		// keyed on, so showing it makes a wrongly-tagged fence
 		// diagnosable instead of merely odd-looking.
-		r.emit(-1, styleCells(lang, r.pal.meta))
+		r.emit(-1, styleCells(chip, r.pal.meta))
 	}
 	// One Chroma pass for the whole block, not one per line — the lexer
 	// is stateful (a string literal spans lines), and per-line calls
@@ -488,7 +512,8 @@ func (r *mdRenderer) codeRows(body []string, srcs []int, lang string) {
 				styles[k] = slabInk(r.th, floor, styles[k], inks)
 			}
 		}
-		cells := codeCells(line, styles, r.pal.code, r.texts.add(mdText{src: srcs[n] + r.srcBase, s: line, closed: r.closed}))
+		cells := codeCells(line, styles, r.pal.code, 0)
+		stamp(n, cells)
 		for k, chunk := range hardWrap(cells, r.width-1) {
 			src := srcs[n]
 			if k > 0 {

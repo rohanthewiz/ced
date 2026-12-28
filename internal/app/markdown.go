@@ -248,7 +248,8 @@ func (a *App) markdownPress(t *editor.Tab, x, y int) {
 	if a.lastClick.x == x && a.lastClick.y == y && now.Sub(a.lastClick.when) < doubleClickMs {
 		a.lastClick = clickRecord{}
 		rows := a.markdownRows(t)
-		a.leaveMarkdownView(t, editor.MDLineForRow(rows, t.MDScroll+(y-ey)))
+		left, _ := t.MDLayout(ew)
+		a.leaveMarkdownView(t, t.MDLineAt(rows, t.MDScroll+(y-ey), x-ex-left))
 		return
 	}
 	a.lastClick = clickRecord{x: x, y: y, when: now}

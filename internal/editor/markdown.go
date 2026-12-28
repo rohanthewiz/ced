@@ -36,8 +36,9 @@
 // lists, GFM pipe tables, thematic breaks, YAML front matter, and the
 // inline run — emphasis, strong, strikethrough, code spans, links,
 // images and autolinks. Links may be inline or by reference
-// (markdownrefs.go). It is a READER, so nothing here is round-
-// trippable and nothing needs to be: the source is one keystroke away.
+// (markdownrefs.go). Mermaid diagrams are drawn (markdownmermaid.go). It
+// is a READER, so nothing here is round-trippable and nothing needs to be:
+// the source is one keystroke away.
 
 package editor
 
@@ -48,6 +49,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/mermaid"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
 
@@ -164,6 +166,8 @@ type mdPalette struct {
 	tblHead tcell.Style
 	check   tcell.Style
 	notes   [4]tcell.Style // a box's bar and title, by mdNote
+
+	diagram [mermaid.Title + 1]tcell.Style // by mermaid.Kind (markdownmermaid.go)
 }
 
 // mdPaletteFor derives the render styles from the active theme.
@@ -209,6 +213,7 @@ func mdPaletteFor(th theme.Theme) mdPalette {
 		tblHead: base.Foreground(accent).Bold(true),
 		check:   base.Foreground(ink(th.GitAdded, th.BG)).Bold(true),
 		notes:   noteStyles(base, accent, ink(th.GitAdded, th.BG), ink(th.DiagWarning, th.BG), ink(th.DiagError, th.BG)),
+		diagram: diagramStyles(base, th, accent, muted),
 	}
 }
 

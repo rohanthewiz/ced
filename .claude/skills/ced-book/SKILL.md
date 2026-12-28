@@ -130,6 +130,14 @@ to each other. The note is drawn where it is written, so put notes at the
 end of the page, or of the section they belong to. The label is shown as it
 is (`[1]`), not renumbered.
 
+**Diagrams.** A `mermaid` block with a `flowchart` (or `graph`), a
+`stateDiagram-v2` or a `sequenceDiagram` is drawn, in text, 84 columns wide
+at most. Keep the words in boxes and on arrows short: long ones wrap, and
+the diagram gets tall. A flowchart of more than about four boxes side by
+side is turned to run down the page. Colours and `classDef` are ignored.
+Other kinds of diagram, and newer syntax (`A@{ shape: … }`, `box`, `create`
+and `--` regions), show as their source; the checker says which and why.
+
 **Widths.** The text column is 84 at most, and narrower in a small window.
 
 - Code: up to 80 columns. Longer lines wrap mid-word, which spoils output
@@ -144,7 +152,7 @@ is (`[1]`), not renumbered.
 | --- | --- | --- |
 | `> [!NOTE] Title` | the tag shows in the quote | the tag on a line by itself, or a boxed note |
 | front matter | shown, muted, above the page | leave it out |
-| a `mermaid` block | its source | a small `text` drawing, or say it in words |
+| a `pie`, `gantt`, `classDiagram`, … in `mermaid` | its source | a flowchart or a table, or say it in words |
 | an image | its alt text | alt text that carries the point |
 
 If the folder also feeds a website that needs one of these, don't strip it
@@ -164,12 +172,13 @@ It prints the pages and parts as ced will order them, then:
 - **Fix**: dead links, pages that no list names, and markup shown as typed
   (a box with no indented body, a `<details>` never closed). Exit status 1
   when there are any.
-- **Look at**: code that wraps, and links on a cover that weren't read as
-  entries. Judge these; a long line of real output may be right as it is.
+- **Look at**: code that wraps, diagrams that show as their source, and
+  links on a cover that weren't read as entries. Judge these; a long line of
+  real output may be right as it is.
 
 Read the outline first. A wrong order or a missing part there is the
-mistake a reader meets first. The checker doesn't look for front matter,
-images or mermaid, so search for those yourself.
+mistake a reader meets first. The checker doesn't look for front matter or
+images, so search for those yourself.
 
 Some books are **generated**: a comment at the top of the page, or a test
 in the repository, says so. Edit the source and regenerate, or the next

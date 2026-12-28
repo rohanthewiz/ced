@@ -169,6 +169,39 @@ func TestMarkdownView_EnterLeavesOnTheVisibleLine(t *testing.T) {
 	}
 }
 
+// TestMarkdownView_DoubleClickOnADiagramGoesToThatBox: boxes beside each
+// other share a screen row but not a source line, so the column has to count.
+// The click goes through markdownPress, which owns the page's margin.
+func TestMarkdownView_DoubleClickOnADiagramGoesToThatBox(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	src := "# T\n\n```mermaid\nflowchart TD\n  A[top]\n  A --> B[left]\n  A --> C[right]\n```\n"
+	openMD(t, a, "d.md", src)
+	tab := a.activeTabPtr()
+	for word, line := range map[string]int{"top": 4, "left": 5, "right": 6} {
+		if a.markdownTab() == nil {
+			a.toggleMarkdownView()
+		}
+		a.draw()
+		ex, ey, ew, _ := a.editorRect()
+		left, _ := tab.MDLayout(ew)
+		x, y := -1, -1
+		for i, r := range a.markdownRows(tab) {
+			if c := strings.Index(string(r.Runes), word); c >= 0 {
+				// Index counts bytes; the borders before the word are wider.
+				x, y = ex+left+len([]rune(string(r.Runes)[:c])), ey+i-tab.MDScroll
+			}
+		}
+		if x < 0 {
+			t.Fatalf("%q isn't on the page: the diagram wasn't drawn", word)
+		}
+		a.markdownPress(tab, x, y)
+		a.markdownPress(tab, x, y)
+		if a.markdownTab() != nil || tab.Cursor.Line != line {
+			t.Errorf("a double-click on %q: preview %v, line %d, want line %d", word, a.markdownTab() != nil, tab.Cursor.Line, line)
+		}
+	}
+}
+
 // TestMarkdownView_LeaderTogglesFromInsideThePreview pins the reason
 // swallowing keys is safe: the leader table is dispatched well above the
 // read-only branch, so Esc-v still gets the source back and the whole ≡

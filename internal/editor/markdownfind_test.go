@@ -382,6 +382,8 @@ func FuzzMDTexts(f *testing.F) {
 	f.Add("???+ tip \"t\"\n    ---\n    a: b\n    ---\n\n    ??? note\n        x\n    > y\n!!! z\n  w")
 	f.Add("> [!note]\n> ---\n> a: b\n> ---\n> > [!TIP]\n> <details>\n> x\n\n> [!CAUTION]\nlazy")
 	f.Add("<details>\n!!! note\n    <details>\n    a\n    </details>\n    b\n    </details>\n")
+	f.Add("> ```mermaid\n> graph LR\n> a[\"b &lt; c<br>d\"] -- e --> f\n> ```")
+	f.Add("```mermaid\nsequenceDiagram\n\ta->>b: c\\nd\n\tb->>b: e\n```")
 	f.Fuzz(func(t *testing.T, src string) {
 		texts := layoutTexts(t, src)
 		if !slices.Equal(texts[0], texts[2]) || !slices.Equal(texts[1], texts[3]) {

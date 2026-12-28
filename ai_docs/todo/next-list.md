@@ -62,7 +62,7 @@ plus the LSP work done in the seeding session itself
   poor trade. macOS's `bsdtar` reads several; shelling out to it would lose
   the staging and `os.Root` guarantees unless its output is staged as well.
 
-- **N-175** · raised `2026-1228-1245-n170-n174-bulk-delete-wide-characters` · value medium
+- **N-175** · raised `2026-1228-1316-n170-n174-bulk-delete-wide-characters` · value medium
   **Git's diffs and logs spell a non-ASCII path in octal.** The git panel and
   the git log show `"a/\350\263\207…"` for `資料/日本語.txt` (seen in the real
   binary). It is git's `core.quotePath`, on by default. Passing
@@ -70,7 +70,7 @@ plus the LSP work done in the seeding session itself
   check that whatever reads a path back out of a diff header
   (`diffTargetLine`, `gitLogDetailTarget`) copes with both spellings.
 
-- **N-176** · raised `2026-1228-1245-n170-n174-bulk-delete-wide-characters` · value low
+- **N-176** · raised `2026-1228-1316-n170-n174-bulk-delete-wide-characters` · value low
   **Combining marks and joined emoji still take a cell per rune.** A mark
   typed as its own code point, or 👨‍👩‍👧, is drawn as its parts with blanks
   between them, because ced draws one rune per cell (`cells.RuneWidth` never
@@ -734,7 +734,7 @@ Wanted, but not next. Parked, not declined.
 
 Newest first. Closures before 2026-09-21 live in the session docs.
 
-- closed 2026-12-28, `2026-1228-1245-n170-n174-bulk-delete-wide-characters` —
+- closed 2026-12-28, `2026-1228-1316-n170-n174-bulk-delete-wide-characters` —
   **N-174** A double-width character no longer hides the one after it. New
   package `internal/cells` measures, cuts, wraps and draws text by terminal
   cells (checked against tcell for every code point up to U+3FFFF), and the
@@ -745,7 +745,7 @@ Newest first. Closures before 2026-09-21 live in the session docs.
   Checked by tests on each surface and in the real binary (source, preview,
   find, git panel in both layouts, git log, tree, tabs, dialogs).
 
-- closed 2026-12-28, `2026-1228-1245-n170-n174-bulk-delete-wide-characters` —
+- closed 2026-12-28, `2026-1228-1316-n170-n174-bulk-delete-wide-characters` —
   **N-170** Deleting a ticked folder and a file inside it is one delete and
   says so ("Deleted pkg"). `doDeletePaths` runs the set through
   `outermostPaths`, as Move and Trash do. Test:

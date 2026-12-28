@@ -173,6 +173,7 @@ image `ced-tmux-harness` = golang:1.26.1 + tmux 3.5a, built on first use):
 .claude/skills/run-ced/tmux/run.sh <project-dir> <out-dir> -text -cols 100 -rows 30 \
   -script '2500@;300@{esc}p;500@main.go;700@{enter};800@SNAP;400@{esc}q;800@'
 .claude/skills/run-ced/tmux/checks.sh <scratch-dir>   # the scripted checks, PASS/FAIL
+ONLY='N-16[05]' .claude/skills/run-ced/tmux/checks.sh <scratch-dir>   # just those
 ```
 
 - ced and the driver are cross-compiled on the host (`GOOS=linux`) and

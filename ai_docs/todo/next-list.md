@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-177**
+**Next ID: N-179**
 
 ## Open
 
@@ -77,6 +77,21 @@ plus the LSP work done in the seeding session itself
   answers 0 for text). Also, Chinese and Japanese prose in the preview wraps
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
+
+- **N-177** · raised `2026-1228-1345-n101-tmux-checks-typescript-7` · value medium
+  **A large recipe or project replace freezes the window while it writes.**
+  Measured on a copy of duckdb: 1,637 files, 20.7s to apply and as long to
+  undo, about 12.6ms a file, all on the main loop with nothing on screen to
+  say so (50 files would take 0.6s). The time is likely each file's two disk
+  flushes (`WriteFileAtomic`), which run one after another. Try writing the
+  closed files with a few workers, keeping validate-first and the rollback;
+  if that is still seconds, show progress.
+
+- **N-178** · raised `2026-1228-1345-n101-tmux-checks-typescript-7` · value low
+  **`⟳` on a pinned project list loses the pin.** Find in project, a recipe
+  and Find in book answer with a new list, which always opens unpinned
+  (`handleProjectSearch` and its twins); an in-file list keeps its pin. The
+  README says a pinned list stays open. Carry the pin through the re-run.
 
 ## Validate
 
@@ -458,34 +473,23 @@ and `raised`.
 
 - **N-137** · raised `2026-1110-1630-reliability-performance-usability-audit` · value medium
   **CI runs when started by hand; a push still doesn't start it.** The first
-  Linux run ever (2026-12-26) failed four tests, all fixed in 46395de: one
-  real bug, Go 1.27 having reworded `encoding/json`'s errors, and three
-  tests that assumed a Mac. The next run passed on ubuntu-latest. Left:
-  (1) the macos-latest job, which was still waiting for a runner (run
-  51963463238); the same suite passes on the dev Mac with Go 1.26 and 1.27.
+  Linux run ever (2026-12-26) failed four tests, all fixed in 46395de; Linux
+  has passed since, last on 2026-12-28 (run 52366640197, after N-174). Left:
+  (1) the macos-latest job has never run: twice now GitHub gave up after 15
+  minutes ("The job was not acquired by Runner of type hosted", with a note
+  about macOS arm64 capacity). Nothing in the repo causes that; the same
+  suite passes on the dev Mac with Go 1.26 and 1.27.
   (2) A user action: open the Actions tab on GitHub and enable workflows
   for the fork, so that pushes run it. Then reword README's Development
   section and CLAUDE.md's Tests section, which say to start it by hand.
 
 - **N-141** · raised `2026-1110-1909-n127-git-status-off-loop` · value low
-  **Focus pacing in a real cats and tmux.** The tick slows to 30s after
-  CSI O and refreshes on CSI I (tickpace.go). Seen only through run-ced's
-  PTY, which sends the bytes by hand. Check in cats (which forwards
-  per-pane focus) and in tmux with `focus-events on`: moving to the next
-  pane slows the tick (a file made there shows within 30s, not 10s),
-  coming back shows it at once, and a ced pane beside an agent still
-  picks up its writes while unfocused. Also that tmux WITHOUT
-  `focus-events` keeps the 10s tick.
-
-- **N-143** · raised `2026-1113-1713-n081-editor-ctx-lsp-rows-blame-file` · value low
-  **Fix landed 2026-11-28, unchecked on a deep-history file.** A first
-  blame now asks its window when the full pass is silent for
-  `blameWindowDelay` (300ms; at once past 5000 lines), and a viewport
-  moved onto un-asked lines asks another window while the full pass runs
-  (merged per seq). Unit + real-git tests pass. What stays: open
-  duckdb's gram.cpp (or any file with long history) with blame on, page
-  through it during the first seconds, and check the column fills ahead
-  of the full pass and 300ms feels right.
+  **Focus pacing in a real cats.** The tick slows to 30s after CSI O and
+  refreshes on CSI I (tickpace.go). 2026-12-28: checked in real tmux by the
+  harness (`tmux/checks.sh`, `focus.sh`): with the next pane focused a new
+  file shows after 11–32s, on coming back at once, and without
+  `focus-events` within the 10s tick. Left: the same in cats, which forwards
+  focus per pane, with ced beside a working agent.
 
 - **N-145** · raised `2026-1116-1247-struct-tag-spellcheck` · value low
   **Struct-tag spelling marks in a real terminal.** run-ced's emulator
@@ -527,25 +531,25 @@ and `raised`.
   label were seen in the real binary.
 
 - **N-160** · raised `2026-1223-1436-markdown-link-keys` · value low
-  Hand check of the preview's link keys in tmux and in cats (seen only
-  through run-ced's PTY): `Tab`, `Shift-Tab` and `Enter` reach ced and
-  pick / follow, `Esc o` (which tmux may fold into Alt+o) comes back with
-  the link still picked, and the reversed link reads well on a light theme.
+  Hand check of the preview's link keys in cats: `Tab`, `Shift-Tab` and
+  `Enter` reach ced and pick / follow, and `Esc o` comes back with the link
+  still picked. 2026-12-28: all four pass in real tmux (`tmux/checks.sh`),
+  and the reversed link reads well on both light themes.
 
 - **N-165** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value low
-  Hand check of plugin recipes in tmux and in cats (seen only through
-  run-ced's PTY, by keyboard, top dock): `Esc x <key>` through tmux's Esc
-  folding, `y`, a real click on `[ Apply to N ]` and on a row's `✕`, the
-  list docked right and pinned, `⟳`, and a recipe over a big real repo
-  (scan time, and any stall when many files are applied at once).
+  Hand check of plugin recipes in cats: `Esc x <key>`, `y`, a real click on
+  `[ Apply to N ]` and on a row's `✕`, the list docked right and pinned, `⟳`.
+  2026-12-28: all of these pass in real tmux (`tmux/checks.sh`). Over a copy
+  of duckdb (3,512 files, 7,432 matching lines) the scan takes 0.3s and the
+  question 0.1s; applying stalls, now N-177. `⟳` on a pinned list brings it
+  back unpinned, now N-178.
 
 - **N-168** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
-  Hand check of book mode in tmux and in cats (seen only through run-ced's
-  PTY, by keyboard): `← →`, Space and PgUp at a page's ends, real clicks on
-  the contents panel, the footer, a box's title and a Find in book row,
-  `Esc f` then `Esc` through tmux's Esc folding, ↺ and a pinned Find in book
-  list, the place kept after a restart, and the box colours on a light
-  theme.
+  Hand check of book mode in cats: `← →`, Space and PgUp at a page's ends,
+  clicks on the contents panel, the footer, a box's title and a Find in book
+  row, `Esc f` then `Esc`, ↺ and a pinned list, the place kept after a
+  restart. 2026-12-28: all of these pass in real tmux (`tmux/checks.sh`),
+  and the box colours read well on both light themes.
 
 - **N-173** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
   Hand check of Move, Extract and Trash. Seen in the real binary on macOS:
@@ -643,6 +647,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
+  **N-143** (blame of a file with long history). Checked in the real binary
+  on duckdb's `src_backend_parser_gram.cpp` (32,182 lines): the first screen
+  fills after about 2.0s, the whole file after 3.5s, and lines paged to
+  meanwhile show `…` until their answer comes. The 300ms wait suits shorter
+  files: nine busy duckdb files of 400–7,800 lines finish whole in 0.2–0.3s,
+  so nearly all of them never start the second git process.
 
 - closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
   **N-101** (TypeScript 7 with the real server). The check found a defect:

@@ -37,21 +37,9 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-174**
+**Next ID: N-175**
 
 ## Open
-
-- **N-167** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
-  **Should the preview draw mermaid blocks?** They show as their source, and
-  24 of the 26 cats pages have one. This is the owner's call, being a project
-  either way: a layout engine of ced's own (no Go library draws mermaid as
-  text without a browser or CGO), for flowcharts first and sequence diagrams
-  next. The cheap alternative is to leave it, or to label the block "diagram
-  (source)". Recommended: leave it until a diagram is missed while reading.
-  The rest of this item is settled
-  (`2026-1226-0905-n161-n167-n166-footnotes-alerts-book-order`): GitHub's
-  `> [!NOTE]` is drawn as a box, front matter was already drawn (muted), and
-  an image stays `▣` and its alt text.
 
 - **N-169** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value medium
   **A copy gets today's date and loses its tags.** Paste and Copy to… write
@@ -80,6 +68,16 @@ plus the LSP work done in the seeding session itself
   The standard library has none of them, and a dependency per format is a
   poor trade. macOS's `bsdtar` reads several; shelling out to it would lose
   the staging and `os.Root` guarantees unless its output is staged as well.
+
+- **N-174** · raised `2026-1228-1234-n167-mermaid-diagrams` · value medium
+  **A double-width character hides the one after it.** `日本語 text` is drawn
+  `日語text`, in the source view as well as the preview (seen in the real
+  binary). ced counts one cell per rune on purpose (`RuneVisualWidth`,
+  editor/indent.go, calls wide characters "a separate, larger project"), and
+  the terminal gives these two. Nothing is lost in the file. A fix has to
+  reach every place that turns a rune index into a column: the editor's
+  render, hit-test and wrap, the preview, tables, mermaid boxes
+  (internal/mermaid/label.go) and the panels.
 
 ## Validate
 
@@ -736,6 +734,23 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-28, `2026-1228-1234-n167-mermaid-diagrams` —
+  **N-167** The preview draws mermaid (owner's call: "add the diagrams").
+  Flowcharts, state diagrams and sequence diagrams, by a layout engine of
+  ced's own (internal/mermaid; editor/markdownmermaid.go puts them on the
+  page). A statement it doesn't know, or two lines it can't keep apart, and
+  the source is shown instead: no picture that says something else than its
+  source. All 77 diagrams in the cats docs draw at a book's 84 columns; at
+  60, 5 of them show their source and say a wider window is needed. Not
+  drawn: other kinds (pie, gantt, class, ER, …), `A@{ shape: … }`, `box`,
+  `create`, `--` regions. The book checker names each one that isn't drawn.
+  Tests: `TestLayout_PicturesSayWhatTheSourceDoes` follows the lines of ~600
+  random flowcharts from box to box and compares them with the source (12,120
+  once), `FuzzDraw`, markdownmermaid_test.go,
+  `TestMarkdownView_DoubleClickOnADiagramGoesToThatBox`; seen in the real
+  binary. The rest of the item was settled in
+  `2026-1226-0905-n161-n167-n166-footnotes-alerts-book-order`.
 
 - closed 2026-12-26, `2026-1226-0905-n161-n167-n166-footnotes-alerts-book-order` —
   **N-166** Both gaps closed. A contents entry may be

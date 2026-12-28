@@ -226,7 +226,7 @@ check "N-165 a click on a row's cross leaves the line out" has 'Apply to 2' "$RE
 check "N-165 a click on the dock button moves the list right" has '⬒' \
   "$RECIPE;$(click 94 3);900@SNAP;$QUIT"
 
-check "N-165 pinned, a line left out, run again: all three are back" has 'Rewrite "get_x.*1/3' \
+check "N-165 pinned, a line left out, run again: all back, still pinned" has 'Rewrite "get_x.*[1-3]/3.*◆' \
   "$RECIPE;$(click 91 3);900@$(click 99 6);900@$(click 88 3);2500@SNAP;$QUIT"
 
 # N-168 · book mode's keys and clicks. Page n of 3 is what the footer says.

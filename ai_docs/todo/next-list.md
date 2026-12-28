@@ -70,12 +70,6 @@ plus the LSP work done in the seeding session itself
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
 
-- **N-178** · raised `2026-1228-1345-n101-tmux-checks-typescript-7` · value low
-  **`⟳` on a pinned project list loses the pin.** Find in project, a recipe
-  and Find in book answer with a new list, which always opens unpinned
-  (`handleProjectSearch` and its twins); an in-file list keeps its pin. The
-  README says a pinned list stays open. Carry the pin through the re-run.
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -524,8 +518,8 @@ and `raised`.
   `[ Apply to N ]` and on a row's `✕`, the list docked right and pinned, `⟳`.
   2026-12-28: all of these pass in real tmux (`tmux/checks.sh`). Over a copy
   of duckdb (3,512 files, 7,432 matching lines) the scan takes 0.3s and the
-  question 0.1s; applying stalls, now N-177. `⟳` on a pinned list brings it
-  back unpinned, now N-178.
+  question 0.1s; applying took 21s, now 1.6s (N-177). `⟳` keeps the pin
+  since N-178.
 
 - **N-168** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
   Hand check of book mode in cats: `← →`, Space and PgUp at a page's ends,
@@ -630,6 +624,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
+  **N-178** `⟳` on a project list (Find in project, a recipe, Find in book)
+  refills that list. It was worse than raised: only a pinned list ever got its
+  answer (as a new, unpinned list); an unpinned one was itself the dialog in
+  the way, so its `⟳` said "run it again" and changed nothing (seen in the
+  real binary). Now pin, filter, replace box and ↺ stay, struck rows are
+  back, and no hits closes the list, as an in-file list always did.
 
 - closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
   **N-177** A recipe or replace over many files no longer freezes the window.

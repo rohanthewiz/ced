@@ -136,6 +136,14 @@ func (a *App) handleRecipeScan(e *recipeScanEvent) {
 	label := e.run.cmd.Label
 	if len(e.changes) == 0 {
 		a.flash(fmt.Sprintf("%s: nothing to change in %s", label, plural(e.scanned, "file", "files")))
+	}
+	if old := a.listAwaiting(); old != nil {
+		// The command as it is now: its manifest may have been edited since.
+		old.recipe = &e.run
+		old.refill(a, a.recipeRows(e.changes), e.truncated)
+		return
+	}
+	if len(e.changes) == 0 {
 		return
 	}
 	if a.modal != nil || a.menuOpen {
@@ -154,10 +162,7 @@ func (a *App) handleRecipeScan(e *recipeScanEvent) {
 		// No filter seed: the query is a label, not text the rows hold.
 	}
 	m.captureOrigin(a)
-	m.rebuildView()
-	a.dropFindAllPin()
-	a.openModal(m)
-	m.ensureRowVisible(a)
+	a.showProjectList(m)
 }
 
 // recipeArrow separates a row's old text from its new.

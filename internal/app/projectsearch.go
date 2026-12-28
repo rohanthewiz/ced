@@ -236,6 +236,12 @@ func (a *App) handleProjectSearch(e *projectSearchEvent) {
 	verb := a.projectSearchVerb(e.dir)
 	if len(e.hits) == 0 {
 		a.flash(fmt.Sprintf("%s: no occurrences of %s%s", verb, quoteTyped(e.query), findOptionsNote(e.opts)))
+	}
+	if old := a.listAwaiting(); old != nil {
+		old.refill(a, a.projectSearchRows(e.hits), e.truncated)
+		return
+	}
+	if len(e.hits) == 0 {
 		return
 	}
 	if a.modal != nil || a.menuOpen {
@@ -262,12 +268,7 @@ func (a *App) handleProjectSearch(e *projectSearchEvent) {
 	}
 	// Where ↺ revert loc returns to once clicks have opened other files.
 	m.captureOrigin(a)
-	m.rebuildView()
-	// Same replacement rule as showFindAll: a fresh list supersedes a
-	// pinned survivor from an earlier search.
-	a.dropFindAllPin()
-	a.openModal(m)
-	m.ensureRowVisible(a)
+	a.showProjectList(m)
 }
 
 // searchScopeDir normalizes a folder scope: "" and the project root

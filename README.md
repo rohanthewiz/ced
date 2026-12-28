@@ -1902,7 +1902,8 @@ opened, from either list.
 dragging its bottom border resizes it — docked right, drag the splitter
 between it and the editor. `p` (or `◇`) **pins** it into a panel that
 stays open while you edit: a filter box (`/`) narrows the rows, `Delete`
-or a row's `✕` strikes one off, `⟳` (or `a`) re-runs the search, and a
+or a row's `✕` strikes one off, `⟳` (or `a`) re-runs the search in the
+same list (what you struck off is back; pin and filter stay), and a
 replace box rewrites the rows that are left as one undo step. Opening it
 with a single-line selection searches for that; otherwise it asks,
 pre-filled with the find bar's text if it's open (never the word the

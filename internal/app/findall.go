@@ -317,6 +317,10 @@ type findAllModal struct {
 	// originLoc is the origin as a navigation entry, for the list whose
 	// origin tab may not be there to go back to. Unset on the others.
 	originLoc navLoc
+
+	// rerunSeq is the number (App.projectSearchSeq) of the search this
+	// project-mode list's own ⟳ started, 0 when none is out.
+	rerunSeq int
 }
 
 // filterOnly reports whether the list has a filter box and no replace box.
@@ -2436,27 +2440,19 @@ func (m *findAllModal) dismissRow(a *App, vi int) {
 // rerun executes the same question again. In-file it is synchronous —
 // fresh matches against the buffer as it is now, dismissals reset,
 // filter kept (it narrows the new answer the way it narrowed the old).
-// A project search re-runs through the async pipeline, whose arrival
-// replaces this list wholesale; a producer that is not a text search
-// (heading != "") has nothing to re-run and says so.
+// A project-mode list asks through the async pipeline and is refilled when
+// the answer comes (refill); a producer that is not a text search (heading
+// != "") has nothing to re-run and says so.
 func (m *findAllModal) rerun(a *App) {
-	if m.recipe != nil {
-		// Through the command's own door, so the kill switch is asked again.
-		a.runPluginCommand(m.recipe.plugin, m.recipe.cmd)
-		return
-	}
-	if m.book {
-		a.startBookSearch(m.query, m.opts)
-		return
-	}
 	if m.project {
-		if m.heading != "" {
-			a.flash("This list came from the language server — re-run it from the menu")
-			return
+		// The number the search was given is how the answer finds its way
+		// back to this list (listAwaiting). None given: nothing started, and
+		// whoever refused has said why.
+		before := a.projectSearchSeq
+		m.askProjectAgain(a)
+		if a.projectSearchSeq != before {
+			m.rerunSeq = a.projectSearchSeq
 		}
-		// Under the list's own scope as well as its own options: a
-		// folder search re-runs over that folder (scopeDir "" = project).
-		a.startFolderSearch(m.query, m.opts, m.scopeDir)
 		return
 	}
 	tab := m.tab(a)
@@ -2481,6 +2477,69 @@ func (m *findAllModal) rerun(a *App) {
 	m.rebuildView()
 	m.scroll = 0
 	m.selectRow(a, editor.FirstMatchAtOrAfter(matches, tab.Cursor))
+}
+
+// askProjectAgain starts the search behind a project-mode list once more.
+func (m *findAllModal) askProjectAgain(a *App) {
+	switch {
+	case m.recipe != nil:
+		// Through the command's own door, so the kill switch is asked again.
+		a.runPluginCommand(m.recipe.plugin, m.recipe.cmd)
+	case m.book:
+		a.startBookSearch(m.query, m.opts)
+	case m.heading != "":
+		a.flash("This list came from the language server — re-run it from the menu")
+	default:
+		// Under the list's own scope as well as its own options: a
+		// folder search re-runs over that folder (scopeDir "" = project).
+		a.startFolderSearch(m.query, m.opts, m.scopeDir)
+	}
+}
+
+// listAwaiting is the list whose own ⟳ asked for the project answer just in
+// (already known to be the newest), nil when the answer is to a new question
+// or that list has gone since.
+func (a *App) listAwaiting() *findAllModal {
+	if p := a.findAllPin; p != nil && p.rerunSeq == a.projectSearchSeq {
+		return p
+	}
+	if m, ok := a.modal.(*findAllModal); ok && m.rerunSeq == a.projectSearchSeq {
+		return m
+	}
+	return nil
+}
+
+// refill gives a project-mode list the answer to its ⟳. In place, like an
+// in-file re-run: dismissed rows are back, and the pin, the filter, the
+// replace box and the way back (↺) stay as they are. No rows is an answer
+// too, and closes the list; the caller has said so in words.
+//
+// It used to arrive as a new list like any other answer. For a pinned list
+// that lost the pin; an unpinned one was itself the dialog in the way, so its
+// ⟳ only ever said "run it again" (N-178).
+func (m *findAllModal) refill(a *App, rows []findAllRow, truncated bool) {
+	m.rerunSeq = 0
+	if len(rows) == 0 {
+		if m.pinned {
+			m.closePin(a)
+		} else {
+			m.abort(a)
+		}
+		return
+	}
+	m.rows, m.truncated = rows, truncated
+	m.rebuildView()
+	m.ensureRowVisible(a)
+}
+
+// showProjectList opens a project-mode list as the answer to a new question.
+// Same replacement rule as showFindAll: it supersedes a pinned survivor from
+// an earlier search. The caller has set the origin.
+func (a *App) showProjectList(m *findAllModal) {
+	m.rebuildView()
+	a.dropFindAllPin()
+	a.openModal(m)
+	m.ensureRowVisible(a)
 }
 
 // rowStale reports whether the buffer has moved under an in-file row:
@@ -2556,11 +2615,9 @@ func (m *findAllModal) confirmReplace(a *App) {
 		//     refreshed on the spot (and closes itself on no hits).
 		//   - Across the project it CLOSES, like a pinned recipe's. The
 		//     commit has just restarted the file index, so a search now is
-		//     refused as "still indexing"; one sent later meets the receipt
-		//     in the modal slot; and a project answer always arrives as a
-		//     new, unpinned list, so waiting for both would still not keep
-		//     the pin. Left up, it would offer to replace what it already
-		//     replaced (N-162). The receipt says what changed.
+		//     refused as "still indexing". Left up, it would offer to
+		//     replace what it already replaced (N-162). The receipt says
+		//     what changed.
 		if !wasPinned {
 			return
 		}

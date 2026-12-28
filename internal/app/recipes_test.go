@@ -245,6 +245,30 @@ func TestRecipe_StartExplainsWhyItCannotRun(t *testing.T) {
 	}
 }
 
+// TestRecipe_RerunRefillsAPinnedList: a recipe's ⟳ keeps the pin too, and the
+// list still applies what it now shows (N-178).
+func TestRecipe_RerunRefillsAPinnedList(t *testing.T) {
+	a, root := recipeApp(t)
+	m := scanRecipe(t, a, root, needleRecipe(), recipePaths...)
+	rows := len(m.rows)
+	m.togglePin(a)
+	m.dismissRow(a, 0)
+	m.rerunSeq = a.projectSearchSeq + 1 // what rerun notes of the scan it starts
+	scanRecipe(t, a, root, needleRecipe(), recipePaths...)
+	if a.findAllPin != m || !m.pinned || a.modal != nil || len(m.view) != rows {
+		t.Fatalf("pin %v, dialog %T, %d of %d rows", a.findAllPin == m, a.modal, len(m.view), rows)
+	}
+	m.confirmReplace(a)
+	cm, ok := a.modal.(*confirmModal)
+	if !ok {
+		t.Fatalf("Apply opened %T", a.modal)
+	}
+	cm.yes(a)
+	if got := readFile(t, root, "alpha.go"); strings.Contains(got, "needle") {
+		t.Errorf("alpha.go = %q", got)
+	}
+}
+
 // TestRecipe_ListHasNoReplaceBox: the replacement is decided, so the row
 // is a filter and the button; Tab leaves the filter; y means nothing on an
 // ordinary list.

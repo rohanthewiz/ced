@@ -40,6 +40,15 @@ func searchedBook(t *testing.T) (*App, string, *findAllModal) {
 func findInBook(t *testing.T, a *App, query string) *findAllModal {
 	t.Helper()
 	a.startBookSearch(query, a.findOptions())
+	awaitBookSearch(t, a)
+	a.draw()
+	m, _ := a.modal.(*findAllModal)
+	return m
+}
+
+// awaitBookSearch runs the main loop until no search is out.
+func awaitBookSearch(t *testing.T, a *App) {
+	t.Helper()
 	deadline := time.Now().Add(testWait)
 	for a.projectSearchActive > 0 {
 		if time.Now().After(deadline) {
@@ -51,9 +60,6 @@ func findInBook(t *testing.T, a *App, query string) *findAllModal {
 		}
 		a.handleEvent(a.screen.PollEvent())
 	}
-	a.draw()
-	m, _ := a.modal.(*findAllModal)
-	return m
 }
 
 // TestFindInBook_ListsAndTurns pins the feature end to end: hits in reading
@@ -118,6 +124,10 @@ func TestFindInBook_RevertAndRerun(t *testing.T) {
 	m.rerun(a)
 	if a.projectSearchSeq != seq+1 {
 		t.Fatalf("⟳ started nothing: %q", a.statusMsg)
+	}
+	awaitBookSearch(t, a)
+	if a.modal != modal(m) || len(m.rows) != 2 {
+		t.Errorf("⟳ left %T with %d rows, want the same list with two", a.modal, len(m.rows))
 	}
 }
 

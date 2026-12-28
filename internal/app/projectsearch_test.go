@@ -583,6 +583,84 @@ func TestFindInFolder_SearchesOnlyThatFolder(t *testing.T) {
 	}
 }
 
+// TestProjectList_RerunRefillsItInPlace pins ⟳ on a project list (N-178), as
+// a dialog and pinned: the same list gets the new rows, a struck row is back,
+// and its filter, replace box and pin are kept. No hits closes it.
+func TestProjectList_RerunRefillsItInPlace(t *testing.T) {
+	for _, pinned := range []bool{false, true} {
+		a, root := folderSearchApp(t)
+		a.startFolderSearch("needle", editor.FindOptions{}, "")
+		awaitProjectSearch(t, a)
+		m, ok := a.modal.(*findAllModal)
+		if !ok || len(m.rows) != 4 {
+			t.Fatalf("list %+v, want four hits", m)
+		}
+		if pinned {
+			m.togglePin(a)
+		}
+		up := func() bool {
+			if pinned {
+				return a.findAllPin == m && m.pinned && a.modal == nil
+			}
+			return a.modal == modal(m) && a.findAllPin == nil
+		}
+		m.replace = newTextField("pin")
+		m.filter = newTextField("func")
+		m.dismissRow(a, 0)
+		if err := os.WriteFile(filepath.Join(root, "alpha.go"), []byte("func needle() {}\nfunc needle2() {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		m.rerun(a)
+		awaitProjectSearch(t, a)
+		if !up() || len(m.rows) != 5 || len(m.view) != 2 {
+			t.Errorf("pinned %v: ⟳ left %d rows, %d shown, list up %v (said %q); want 5, 2, true",
+				pinned, len(m.rows), len(m.view), up(), a.statusMsg)
+		}
+		if m.replace.String() != "pin" || m.filter.String() != "func" {
+			t.Errorf("pinned %v: ⟳ emptied a box: %q, %q", pinned, m.replace.String(), m.filter.String())
+		}
+
+		for _, f := range []string{"alpha.go", "sub/bravo.go", "subway/delta.go"} {
+			if err := os.WriteFile(filepath.Join(root, f), []byte("none\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m.rerun(a)
+		awaitProjectSearch(t, a)
+		if a.modal != nil || a.findAllPin != nil || !strings.Contains(a.statusMsg, "no occurrences") {
+			t.Errorf("pinned %v: with no hits left the list stays, said %q", pinned, a.statusMsg)
+		}
+	}
+}
+
+// TestProjectList_AnswerToAnotherQuestion: only the list's own ⟳ refills it. A
+// new search takes a pinned list's place, and the answer to a ⟳ whose list was
+// closed meanwhile opens as any answer does.
+func TestProjectList_AnswerToAnotherQuestion(t *testing.T) {
+	a, _ := folderSearchApp(t)
+	a.startFolderSearch("needle", editor.FindOptions{}, "")
+	awaitProjectSearch(t, a)
+	old := a.modal.(*findAllModal)
+	old.togglePin(a)
+	old.rerun(a) // out, and overtaken by the next one
+	a.startFolderSearch("func", editor.FindOptions{}, "")
+	for a.projectSearchActive > 0 {
+		awaitProjectSearch(t, a)
+	}
+	m, ok := a.modal.(*findAllModal)
+	if !ok || m == old || m.query != "func" || a.findAllPin != nil {
+		t.Fatalf("a new search should open its own list, got %+v", m)
+	}
+
+	m.rerun(a)
+	m.abort(a)
+	awaitProjectSearch(t, a)
+	if again, ok := a.modal.(*findAllModal); !ok || again == m || len(again.rows) != 1 {
+		t.Errorf("the answer to a closed list's ⟳ = %+v", again)
+	}
+}
+
 // TestFindInFolder_RootIsAProjectSearch: the tree root's row hands over
 // the root, which must read as Find in project — no scope on the event,
 // so the title and ⟳ behave exactly like the ≡ row's search.

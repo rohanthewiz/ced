@@ -154,6 +154,12 @@ func (a *App) handleBookSearch(e *bookSearchEvent) {
 	}
 	if len(e.hits) == 0 {
 		a.flash(fmt.Sprintf("Find in book: no occurrences of %s%s", quoteTyped(e.query), findOptionsNote(e.opts)))
+	}
+	if old := a.listAwaiting(); old != nil {
+		old.refill(a, bookSearchRows(e.hits), e.truncated)
+		return
+	}
+	if len(e.hits) == 0 {
 		return
 	}
 	if a.modal != nil || a.menuOpen {
@@ -175,10 +181,7 @@ func (a *App) handleBookSearch(e *bookSearchEvent) {
 	// By place as well: the page the search was asked from is a tab the book
 	// closes as soon as a hit on another page is opened.
 	m.originLoc, _ = a.currentNavLoc()
-	m.rebuildView()
-	a.dropFindAllPin()
-	a.openModal(m)
-	m.ensureRowVisible(a)
+	a.showProjectList(m)
 }
 
 // bookSearchRows builds one row per hit: the chapter, then the text around

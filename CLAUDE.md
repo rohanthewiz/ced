@@ -992,8 +992,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   was changed — No, or a commit that refused (`findAllModal.reopen`, tint
   borrowed again).
 - A PINNED project list closes once its own Replace / Apply lands (the
-  receipt stands in; a re-run would meet a restarting index and come back
-  unpinned anyway); a pinned in-file list re-runs in place.
+  receipt stands in, and a re-run would meet a restarting index); a pinned
+  in-file list re-runs in place. ⟳ on a project list REFILLS that list
+  (`refill`, found by `rerunSeq` / `listAwaiting`, N-178): pin, filter, boxes
+  and origin stay; every producer's handler asks `listAwaiting` before it
+  looks at the modal slot.
 - Text the user typed is shown with `quoteTyped` / `showTyped` (find.go),
   never `%q`: that doubles a pattern's backslashes. An edit's `label` is
   unquoted (`Replace foo`); what wraps it adds the quotes.

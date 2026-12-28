@@ -114,16 +114,26 @@ func Builtins() []Spec {
 		{
 			Name: "darcula", Label: "Darcula", Dark: true, Source: SourceBuiltin,
 			Colors: Palette{
-				"bg": "#2b2b2b", "fg": "#a9b7c6", "muted": "#808080", "line": "#4b4b4b",
+				// The background is DARKER than JetBrains' own #2b2b2b. That
+				// mid grey is tuned for an IDE window; full-screen in a
+				// terminal it reads as washed out, and it held comments and
+				// strings to ~3.5:1 (~4.2:1 here). The text colours are
+				// untouched, they are what says "Darcula".
+				//
+				// The other three greys (line, sidebar-bg, line-hl) are
+				// steps measured FROM bg, so they moved with it: each keeps
+				// the contrast ratio it had on #2b2b2b. Retune them together.
+				"bg": "#1e1e1e", "fg": "#a9b7c6", "muted": "#808080", "line": "#404040",
 				"accent": "#6897bb", "ok": "#6a8759", "warn": "#ffc66d", "err": "#ff6b68",
 
 				// The sidebar steps DOWN from the editor like every other
-				// dark theme (shadePanel's 18%). JetBrains' own #3c3f41 tool
+				// dark theme, by ~1.1:1 (shadePanel's flat 18% is only 1.05:1
+				// on a bg this dark: the seam vanishes). JetBrains' own #3c3f41 tool
 				// pane is a step UP — fine in an IDE full of grey chrome,
 				// but in a terminal it reads as a foreign grey slab bolted
 				// onto the editor (and it also paints the tab strip and
 				// every tool window header).
-				"sidebar-bg": "#232323", "line-hl": "#323232", "selection": "#214283",
+				"sidebar-bg": "#151515", "line-hl": "#262626", "selection": "#214283",
 				"accent-soft": "#9876aa", "find-match": "#32593d",
 				// Folders are JetBrains' neutral label grey, not the derived
 				// accent: Darcula's blue is its NUMBER color, and a tree full

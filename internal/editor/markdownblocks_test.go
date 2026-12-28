@@ -488,8 +488,8 @@ func TestMDDelimiterRow(t *testing.T) {
 }
 
 // TestRenderMarkdown_FencedTokensGetBackWhatTheSlabTook pins slabInk's
-// two-sided rule on Darcula, whose #808080 comments read ~3.6:1 on the
-// page but ~2.8:1 on the code slab. Restored, the comment must read on
+// two-sided rule on Darcula, whose #808080 comments read ~4.2:1 on the
+// page but ~3.3:1 on the code slab. Restored, the comment must read on
 // the slab at least as well as it did on the page — yet stay DIMMER
 // than the code beside it, since lifting it to 4.5 would flatten the
 // theme's comment/code hierarchy.

@@ -3379,7 +3379,7 @@ restart, and it's remembered in `~/.config/ced/config.json`.
 | Theme | | Theme | |
 |---|---|---|---|
 | `tokyo-night` | Tokyo Night — the default | `dark-game` | Neon / synthwave |
-| `darcula` | JetBrains Darcula | `dark-city` | Desaturated noir |
+| `darcula` | JetBrains Darcula, on a darker background | `dark-city` | Desaturated noir |
 | `gruvbox-dark` | Gruvbox Dark | `solarized-light` | Solarized Light ☀ |
 | `solarized-dark` | Solarized Dark | `corporate` | Clean light blue/grey ☀ |
 | `cool-blue` | Nord | | |

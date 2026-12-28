@@ -127,6 +127,35 @@ func TestBuiltin_DarculaSidebarStepsDown(t *testing.T) {
 	}
 }
 
+// TestBuiltin_DarculaBackgroundIsDark pins Darcula's editor background
+// below JetBrains' #2b2b2b, which read as too light in a terminal, and
+// checks that the surfaces beside it kept their distance: the tree panel
+// and the caret line are steps away from bg, so darkening bg alone (or
+// scaling them by a flat percentage) makes them melt into it.
+func TestBuiltin_DarculaBackgroundIsDark(t *testing.T) {
+	s, ok := Find(Builtins(), "darcula")
+	if !ok {
+		t.Fatal("darcula builtin missing")
+	}
+	th, err := s.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if jb := mustColor("#2b2b2b"); RelLuminance(th.BG) >= RelLuminance(jb) {
+		t.Errorf("darcula bg %s is not darker than JetBrains' #2b2b2b", s.Colors["bg"])
+	}
+	// 1.08 is just under what both surfaces measure (~1.1:1), which is
+	// also what they had on the old background.
+	for _, n := range []struct {
+		name string
+		c    tcell.Color
+	}{{"sidebar-bg", th.SidebarBG}, {"line-hl", th.LineHL}} {
+		if r := ContrastRatio(n.c, th.BG); r < 1.08 {
+			t.Errorf("darcula %s is %.2f:1 against bg, want >= 1.08", n.name, r)
+		}
+	}
+}
+
 // TestBuiltin_DarculaFoldersAreNeutral pins Darcula's tree folders off
 // the blue accent (the active-folder color) and checks the brightness
 // tiers still tell folders from files from dotfiles.

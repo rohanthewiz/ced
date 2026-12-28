@@ -95,7 +95,7 @@ func TestLiftToContrast_LeavesReadableAndUnmeasurableAlone(t *testing.T) {
 
 // TestLiftToContrast_LowerTargetLiftsLess pins that the target is
 // honoured rather than always 4.5: the markdown slab asks for a fenced
-// comment's page contrast (~3.6 in Darcula), and must get a dimmer
+// comment's page contrast (~4.2 in Darcula), and must get a dimmer
 // result than a 4.5 ask would.
 func TestLiftToContrast_LowerTargetLiftsLess(t *testing.T) {
 	grey := tcell.NewRGBColor(0x60, 0x60, 0x60)

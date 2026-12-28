@@ -53,7 +53,7 @@
 //     colour each side like its wash (green above, the incoming hue
 //     below), so a word and the region it names always match. The label
 //     sits on the separator's neutral grey, where some themes' greens
-//     drop near 2.5:1 (Darcula, Solarized Light), so its runs are lifted
+//     drop to 2.5–3:1 (Darcula, Solarized Light), so its runs are lifted
 //     to 4.5:1 (liftToContrast) — same hue, readable.
 
 package app

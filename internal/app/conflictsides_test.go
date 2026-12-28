@@ -156,7 +156,7 @@ func TestSeparatorNotes_Diff3LabelsBothSeparators(t *testing.T) {
 
 // TestSeparatorNotes_ReadableInEveryTheme pins the contrast lift: on the
 // separator's grey every run of the label clears 4.5:1 in every shipped
-// theme — before the lift Darcula's green sat near 2.5:1.
+// theme — before the lift Darcula's green sat near 3:1.
 func TestSeparatorNotes_ReadableInEveryTheme(t *testing.T) {
 	s := conflictSidesFromInfo(gitOpInfo{op: "cherry-pick", short: "2a0370b"}, "main")
 	three := editor.ConflictBlock{Start: 0, Base: 2, Mid: 4, End: 6}

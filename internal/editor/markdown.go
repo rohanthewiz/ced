@@ -247,7 +247,7 @@ func inkFloor(th theme.Theme) float64 {
 //
 // Deliberately not inkFloor outright. Syntax colours are the theme's
 // own tuning against bg, and their spread is information — Darcula's
-// #808080 comments sit at 3.6:1 so they recede behind the code. Lifting
+// #808080 comments sit at 4.2:1 so they recede behind the code. Lifting
 // every token to 4.5 would pull comments up level with the code and
 // flatten that. The slab is ced's addition, so ced gives back exactly
 // what it took and no more.

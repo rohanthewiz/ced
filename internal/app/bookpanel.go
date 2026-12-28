@@ -104,7 +104,7 @@ func (a *App) bookSections(i int) []bookRow {
 			here = len(out)
 		}
 		out = append(out, bookRow{kind: bookRowSection, page: i, line: n,
-			text: strings.TrimSpace(string(r.Runes))})
+			text: strings.TrimSpace(r.String())})
 	}
 	if here >= 0 {
 		out[here].here = true

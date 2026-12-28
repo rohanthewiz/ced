@@ -1257,12 +1257,11 @@ func (t *Tab) EnsureVisible(viewW, viewH int) {
 	if t.Cursor.Line >= t.ScrollY+viewH {
 		t.ScrollY = t.Cursor.Line - viewH + 1
 	}
-	if t.Cursor.Col < t.ScrollX {
-		t.ScrollX = t.Cursor.Col
+	line := ""
+	if t.Cursor.Line >= 0 && t.Cursor.Line < len(t.Buffer.Lines) {
+		line = t.Buffer.Lines[t.Cursor.Line]
 	}
-	if t.Cursor.Col >= t.ScrollX+contentW {
-		t.ScrollX = t.Cursor.Col - contentW + 1
-	}
+	t.ScrollX = scrollXToShow(line, t.ScrollX, t.Cursor.Col, contentW)
 	if t.ScrollY < 0 {
 		t.ScrollY = 0
 	}
@@ -1571,11 +1570,12 @@ func (t *Tab) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 						}
 						col := 0
 						for _, r := range ann.Text {
-							if col >= annW {
+							rw := RuneVisualWidth(r, col)
+							if col+rw > annW {
 								break
 							}
 							scr.SetContent(x+gutterWidth+col, cy, r, nil, st)
-							col += RuneVisualWidth(r, col)
+							col += rw
 						}
 					}
 				}
@@ -1622,9 +1622,11 @@ func (t *Tab) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 				}
 				if runeIdx >= from {
 					// Paint each cell of this rune. The rune's first cell
-					// shows the actual glyph (or ' ' for tabs); padding cells
-					// for a multi-cell tab show a space so the trailing tab
-					// area still gets the right bg.
+					// shows the actual glyph (or ' ' for tabs); the other
+					// cells of a tab or a wide character show a space so
+					// they still get the right bg. (tcell never draws the
+					// one a wide character covers, but it is what remains
+					// when an overlay blanks the character: app/widecells.go.)
 					st := rowStyles[runeIdx-styleBase]
 					glyph := r
 					if r == '\t' {
@@ -1635,6 +1637,10 @@ func (t *Tab) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 						// (encoding.go's controlStandIn). Same cell, same
 						// style, a visible stand-in.
 						glyph = controlStandIn(r)
+					} else if visualCol-scrollVisual+width > contentW {
+						// A wide character with only half its cells left
+						// would cover the pane's neighbour.
+						glyph = ' '
 					}
 					for cell := 0; cell < width; cell++ {
 						sc := visualCol - scrollVisual + cell
@@ -1903,8 +1909,13 @@ func (t *Tab) scrollXCeiling() (max int, known bool) {
 	// RuneColAtVisual snaps back to the rune STARTING at or before the
 	// target column, so a tab straddling the edge is scrolled to its own
 	// start rather than half past it — the same courtesy hit-testing
-	// gives a click inside a tab.
-	return RuneColAtVisual(widest, widestVisual-t.lastContentW), true
+	// gives a click inside a tab. Not for a wide character: its line would
+	// end one cell past the pane, and the last character stay out of reach.
+	max = RuneColAtVisual(widest, widestVisual-t.lastContentW)
+	if widest[max] != '\t' && LineVisualCol(widest, max) < widestVisual-t.lastContentW {
+		max++
+	}
+	return max, true
 }
 
 // MaxScroll reports the largest ScrollY that clampScroll will allow for a

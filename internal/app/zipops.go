@@ -427,19 +427,7 @@ func (a *App) zipFolderLabel() string {
 		return "Zip folder"
 	}
 	rel := a.relativeFolderLabel(folder)
-	const maxLen = maxLabelSuffix
-	suffix := " (" + rel + ")"
-	if runeLen(suffix) > maxLen {
-		keep := maxLen - len(" (…)")
-		if keep < 4 {
-			keep = 4
-		}
-		if keep < len(rel) {
-			rel = "…" + rel[len(rel)-keep:]
-		}
-		suffix = " (" + rel + ")"
-	}
-	return "Zip folder" + suffix
+	return "Zip folder" + labelSuffix(" (", rel, ")")
 }
 
 // ctxZip archives the file or folder the user right-clicked in the

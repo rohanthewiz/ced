@@ -56,7 +56,11 @@
 
 package app
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/rohanthewiz/ced/internal/cells"
+)
 
 // diffSelPos is one end of a pane selection: a display row and a rune
 // column within that row's selectable text.
@@ -104,7 +108,8 @@ func (p *diffPane) diffSelRange() (start, end diffSelPos, ok bool) {
 // side, and ok=false for a hole (a paired row with no line on that
 // side). Full rows use the painter's tab expansion at the hunk's prefix
 // width; split sides use drawDiffSide's form with the one-byte prefix
-// dropped.
+// dropped. Both are padded (cells.Pad), so the positions of a selection are
+// columns and rune indexes at once; diffSelText strips what it copies.
 func diffRowSelText(lines []string, r diffRow, right bool) (string, bool) {
 	if r.full {
 		if r.left < 0 || r.left >= len(lines) {
@@ -239,7 +244,7 @@ func (p *diffPane) diffSelText(lines []string, rows []diffRow) string {
 		}
 		runes := []rune(text)
 		from, to := p.diffSelRowSpan(k, len(runes))
-		parts = append(parts, string(runes[from:to]))
+		parts = append(parts, cells.Strip(string(runes[from:to])))
 	}
 	return strings.Join(parts, "\n")
 }

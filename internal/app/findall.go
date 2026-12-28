@@ -63,9 +63,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/history"
 	"github.com/rohanthewiz/ced/internal/userconfig"
@@ -599,7 +601,7 @@ func findAllRowsFor(buf *editor.Buffer, matches []editor.Match) []findAllRow {
 			continue
 		}
 		text, trimmed := compactLine(buf.Lines[mt.Line])
-		n := runeLen(text)
+		n := utf8.RuneCountInString(text) // hit is an index into it
 		hit, hitW := mt.Col-trimmed, mt.Width
 		if hit < 0 {
 			// The hit starts inside the indentation we trimmed off (a
@@ -1647,14 +1649,10 @@ func (m *findAllModal) labelWidth(a *App) int {
 // distinguishing part of a path is its tail — twenty rows all reading
 // "internal/app/…" would say nothing at all.
 func rowLabelText(label string, width int) string {
-	runes := []rune(label)
-	if len(runes) <= width {
-		return label
-	}
-	if width <= 1 {
+	if width < 1 && label != "" {
 		return "…"
 	}
-	return "…" + string(runes[len(runes)-(width-1):])
+	return cells.ClipFront(label, width)
 }
 
 // -----------------------------------------------------------------------------
@@ -2036,8 +2034,8 @@ func (m *findAllModal) draw(a *App) {
 	// Clip the title against everything to its right — the count, the
 	// buttons, and drawFrame's "esc" — so a long query on a narrow
 	// column can never overwrite them.
-	if room := countX - (mx + 2); room > 0 && runeLen(title) > room {
-		title = string([]rune(title)[:room-1]) + "…"
+	if room := countX - (mx + 2); room > 0 {
+		title = cells.Clip(title, room)
 	}
 	c.drawFrame(a.screen, mx, my, mw, mh, title)
 	if countX > mx+1 {
@@ -2352,16 +2350,12 @@ func (m *findAllModal) drawRow(a *App, mx, ry, mw, digits int, r findAllRow, sel
 	if maxCols <= 0 {
 		return
 	}
-	for i, ch := range []rune(r.text) {
-		if i >= maxCols {
-			break
-		}
-		st := rowStyle
+	cells.DrawFunc(a.screen, textStart, ry, maxCols, r.text, func(i int) tcell.Style {
 		if r.hitW > 0 && i >= r.hit && i < r.hit+r.hitW {
-			st = hitStyle
+			return hitStyle
 		}
-		a.screen.SetContent(textStart+i, ry, ch, nil, st)
-	}
+		return rowStyle
+	})
 }
 
 // -----------------------------------------------------------------------------

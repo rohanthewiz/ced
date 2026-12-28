@@ -94,6 +94,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/diff"
 	"github.com/rohanthewiz/ced/internal/editor"
 )
@@ -290,7 +291,7 @@ func diffEditDisplayCol(line string, col int) int {
 		if r == '\t' {
 			c += hunkTipTabWidth - c%hunkTipTabWidth
 		} else {
-			c++
+			c += cells.RuneWidth(r)
 		}
 		i++
 	}
@@ -299,17 +300,17 @@ func diffEditDisplayCol(line string, col int) int {
 
 // diffEditRuneCol is diffEditDisplayCol's inverse for a click: the rune
 // whose cells hold dcol, or the end of the line past it. A click on the
-// right half of a tab's expansion lands after the tab, the way a click
-// on the right half of any wide glyph does in an editor.
+// right half of a tab's expansion lands after the tab; either half of a wide
+// character is that character, as in the editor (RuneColAtVisual).
 func diffEditRuneCol(line string, dcol int) int {
 	c, i := 0, 0
 	for _, r := range line {
-		w := 1
+		w := cells.RuneWidth(r)
 		if r == '\t' {
 			w = hunkTipTabWidth - c%hunkTipTabWidth
 		}
 		if dcol < c+w {
-			if w > 1 && dcol-c >= (w+1)/2 {
+			if r == '\t' && w > 1 && dcol-c >= (w+1)/2 {
 				return i + 1
 			}
 			return i

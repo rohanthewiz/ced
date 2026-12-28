@@ -41,6 +41,7 @@ package app
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/spell"
@@ -187,7 +188,7 @@ func (a *App) spellReplace(t *editor.Tab, h spellHit, word, fixed string) {
 		a.flash("The correction could not be applied")
 		return
 	}
-	t.MoveCursorTo(editor.Position{Line: h.line, Col: h.start + runeLen(fixed)}, false)
+	t.MoveCursorTo(editor.Position{Line: h.line, Col: h.start + utf8.RuneCountInString(fixed)}, false)
 }
 
 // spellAddWord writes word to the dictionary file at path and teaches the

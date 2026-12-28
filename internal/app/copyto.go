@@ -54,6 +54,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/filetree"
 	"github.com/rohanthewiz/ced/internal/history"
 )
@@ -104,10 +105,7 @@ func copyToWhat(paths []string) string {
 	if info, err := os.Stat(paths[0]); err == nil && info.IsDir() {
 		name += "/"
 	}
-	if r := []rune(name); len(r) > copyToTitleMax {
-		name = "…" + string(r[len(r)-copyToTitleMax+1:])
-	}
-	return name
+	return cells.ClipFront(name, copyToTitleMax)
 }
 
 // copyToSeed is the prompt's initial value: the last destination this

@@ -60,6 +60,7 @@ package app
 import (
 	"reflect"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rohanthewiz/ced/internal/lsp"
@@ -102,7 +103,7 @@ func (t buttonTip) tipLines() ([]string, []hoverEmph) {
 		return lines, nil
 	}
 	lines = append(lines, keys)
-	return lines, []hoverEmph{{line: len(lines) - 1, start: 0, end: runeLen(keys)}}
+	return lines, []hoverEmph{{line: len(lines) - 1, start: 0, end: utf8.RuneCountInString(keys)}}
 }
 
 // leaderKeysFor names the Esc-leader chord bound to a verb — "Esc q",

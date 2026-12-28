@@ -427,24 +427,7 @@ func (a *App) newFileLabel() string {
 		return "New file"
 	}
 	rel := a.relativeFolderLabel(folder)
-	// Truncate so the row never overflows the modal width — see
-	// maxLabelSuffix in app.go for why this is shared with the
-	// folder-rename / folder-delete labels.
-	const maxLen = maxLabelSuffix
-	suffix := " (in " + rel + ")"
-	if runeLen(suffix) > maxLen {
-		// Drop characters from the middle of rel so the trailing folder
-		// name (the most informative part) stays visible.
-		keep := maxLen - len(" (in …)")
-		if keep < 4 {
-			keep = 4
-		}
-		if keep < len(rel) {
-			rel = "…" + rel[len(rel)-keep:]
-		}
-		suffix = " (in " + rel + ")"
-	}
-	return "New file" + suffix
+	return "New file" + labelSuffix(" (in ", rel, ")")
 }
 
 // menuNewFolder prompts for a directory name and creates it inside the
@@ -490,19 +473,7 @@ func (a *App) newFolderLabel() string {
 		return "New folder"
 	}
 	rel := a.relativeFolderLabel(folder)
-	const maxLen = maxLabelSuffix
-	suffix := " (in " + rel + ")"
-	if runeLen(suffix) > maxLen {
-		keep := maxLen - len(" (in …)")
-		if keep < 4 {
-			keep = 4
-		}
-		if keep < len(rel) {
-			rel = "…" + rel[len(rel)-keep:]
-		}
-		suffix = " (in " + rel + ")"
-	}
-	return "New folder" + suffix
+	return "New folder" + labelSuffix(" (in ", rel, ")")
 }
 
 // relativeFolderLabel returns folder rendered relative to the project root,
@@ -617,19 +588,7 @@ func (a *App) renameFolderLabel() string {
 		return "Rename folder"
 	}
 	rel := a.relativeFolderLabel(folder)
-	const maxLen = maxLabelSuffix
-	suffix := " (" + rel + ")"
-	if runeLen(suffix) > maxLen {
-		keep := maxLen - len(" (…)")
-		if keep < 4 {
-			keep = 4
-		}
-		if keep < len(rel) {
-			rel = "…" + rel[len(rel)-keep:]
-		}
-		suffix = " (" + rel + ")"
-	}
-	return "Rename folder" + suffix
+	return "Rename folder" + labelSuffix(" (", rel, ")")
 }
 
 // menuDeleteFolder removes the editor's active folder (the same folder
@@ -678,19 +637,7 @@ func (a *App) deleteFolderLabel() string {
 		return "Delete folder"
 	}
 	rel := a.relativeFolderLabel(folder)
-	const maxLen = maxLabelSuffix
-	suffix := " (" + rel + ")"
-	if runeLen(suffix) > maxLen {
-		keep := maxLen - len(" (…)")
-		if keep < 4 {
-			keep = 4
-		}
-		if keep < len(rel) {
-			rel = "…" + rel[len(rel)-keep:]
-		}
-		suffix = " (" + rel + ")"
-	}
-	return "Delete folder" + suffix
+	return "Delete folder" + labelSuffix(" (", rel, ")")
 }
 
 // hasActiveSubfolder is the menu predicate shared by every "act on

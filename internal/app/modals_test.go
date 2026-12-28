@@ -559,13 +559,13 @@ func TestContextActivate_OutOfRangeIsNoop(t *testing.T) {
 	}
 }
 
-// TestRuneLen counts visible cells one-per-rune.
+// TestRuneLen counts the cells a text takes on screen.
 func TestRuneLen(t *testing.T) {
 	cases := map[string]int{
 		"":      0,
 		"abc":   3,
-		"héllo": 5, // five runes, one cell each by this helper's contract
-		"日本":    2,
+		"héllo": 5, // five runes of one cell each, six bytes
+		"日本":    4, // two runes, drawn two cells wide
 	}
 	for s, want := range cases {
 		if got := runeLen(s); got != want {

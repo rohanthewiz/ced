@@ -64,6 +64,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/lsp"
 	"github.com/rohanthewiz/ced/internal/mcp"
@@ -1006,7 +1007,9 @@ func (a *App) chatRows(w int) []chatRow {
 			text = "❯ " + text
 		}
 		inFence := false
-		for _, ln := range strings.Split(text, "\n") {
+		// Padded, so that a column of a row is the index of its rune:
+		// positions, highlight and copy all count in columns.
+		for _, ln := range strings.Split(cells.Pad(text), "\n") {
 			fence := m.role == chatRoleAgent && strings.HasPrefix(strings.TrimSpace(ln), "```")
 			if fence || inFence {
 				if fence {
@@ -1015,14 +1018,13 @@ func (a *App) chatRows(w int) []chatRow {
 				// Code (and the fence markers themselves): hard-wrap in
 				// w-sized chunks, no word breaking — a reflowed code
 				// line is worse than a truncated-looking one.
-				r := []rune(ln)
-				if len(r) == 0 {
+				if ln == "" {
 					rows = append(rows, chatRow{role: m.role, code: true})
 				}
-				for len(r) > 0 {
-					n := min(len(r), w)
-					rows = append(rows, chatRow{text: string(r[:n]), role: m.role, code: true})
-					r = r[n:]
+				for ln != "" {
+					var row string
+					row, ln = cells.Take(ln, w)
+					rows = append(rows, chatRow{text: row, role: m.role, code: true})
 				}
 				continue
 			}
@@ -1086,9 +1088,9 @@ func wrapChatText(s string, w int) []string {
 				out = append(out, line)
 				line = ""
 			}
-			r := []rune(word)
-			out = append(out, string(r[:w]))
-			word = string(r[w:])
+			var row string
+			row, word = cells.Take(word, w)
+			out = append(out, row)
 		}
 		switch {
 		case line == "":
@@ -1219,7 +1221,7 @@ func (a *App) chatSelectionText() string {
 		}
 		runes := []rune(rows[r].text)
 		from, to := a.chatRowSelSpan(r, len(runes))
-		parts = append(parts, string(runes[from:to]))
+		parts = append(parts, cells.Strip(string(runes[from:to])))
 	}
 	return strings.Join(parts, "\n")
 }
@@ -1986,14 +1988,10 @@ func (a *App) chatHeaderTitle() string {
 // hold even that yields "" — better a missing segment than one running
 // under a button.
 func chatFitHeader(s string, width int) string {
-	if width >= runeLen(s) {
-		return s
-	}
-	if width < 2 {
+	if width < 2 && width < runeLen(s) {
 		return ""
 	}
-	r := []rune(s)
-	return string(r[:width-1]) + "…"
+	return cells.Clip(s, width)
 }
 
 // chatHeaderStatus is the header's one-word state summary — empty in
@@ -2042,24 +2040,17 @@ func (a *App) drawChatRow(row chatRow, x, ry, w int, idx int) {
 	case row.role == chatRoleInfo:
 		st = st.Foreground(th.Muted).Italic(true)
 	}
-	text := row.text
-	if runeLen(text) > w {
-		text = string([]rune(text)[:w-1]) + "…"
-	}
-	drawAt(a.screen, x, ry, text, st)
-	// Selection last, so the highlight wins over every role style —
-	// same precedence the editor's decoration merge gives it. Spans are
-	// measured against the FULL row (chatRowSelSpan's runeCount), then
-	// clipped to what actually fits.
+	// The highlight wins over every role style, the same precedence the
+	// editor's decoration merge gives it. Its span is measured against the
+	// FULL row (chatRowSelSpan's runeCount); what is clipped isn't drawn.
 	from, to := a.chatRowSelSpan(idx, runeLen(row.text))
-	if from == to {
-		return
-	}
-	runes := []rune(text)
 	selSt := st.Background(th.Selection).Foreground(th.Text)
-	for c := from; c < to && c < len(runes); c++ {
-		a.screen.SetContent(x+c, ry, runes[c], nil, selSt)
-	}
+	cells.DrawFunc(a.screen, x, ry, w, cells.Clip(row.text, w), func(i int) tcell.Style {
+		if i >= from && i < to {
+			return selSt
+		}
+		return st
+	})
 }
 
 // The chat strip's resize seam is drawn by the DOCK, not by the panel:

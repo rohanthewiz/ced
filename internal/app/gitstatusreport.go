@@ -147,10 +147,7 @@ func (a *App) gitStatusReportBody(out []byte) []string {
 	lines := make([]string, 0, len(raw))
 	for _, ln := range raw {
 		ln = strings.TrimRight(ln, "\r")
-		if runeLen(ln) > gitStatusReportBodyWidth {
-			ln = string([]rune(ln)[:gitStatusReportBodyWidth-1]) + "…"
-		}
-		lines = append(lines, ln)
+		lines = append(lines, elide(ln, gitStatusReportBodyWidth))
 	}
 
 	// confirmModal's info flavour is bodyRows+7 tall (frame, title,

@@ -85,8 +85,8 @@ func (t *Tree) filterHit(n *Node) bool {
 
 // filterSpan locates the pattern in n's name, returning the rune column
 // where the first occurrence starts and its length in runes — (0, 0) when
-// n is not a match. Columns are RUNES because drawString advances one
-// column per rune, and the fold is per rune (unicode.ToLower on each)
+// n is not a match. Render turns them into screen columns (cells.Col). The
+// fold is per rune (unicode.ToLower on each)
 // rather than strings.ToLower on the whole name: a few runes lowercase to
 // more than one, and a fold that changed the rune count would shift the
 // lit cells off the letters that matched (find.go's foldRunes rule).

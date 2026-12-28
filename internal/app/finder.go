@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/filetree"
 	"github.com/rohanthewiz/ced/internal/finder"
 )
@@ -457,19 +458,15 @@ func (m *finderModal) drawRow(a *App, mx, ry, mw int, r finder.Result, selected 
 
 	startCol := mx + 2
 	maxCols := mw - 4
-	for i, ch := range pathRunes {
-		if i >= maxCols {
-			break
+	cells.DrawFunc(a.screen, startCol, ry, maxCols, r.Path, func(i int) tcell.Style {
+		switch {
+		case matchSet[i]:
+			return hitOnRow
+		case i <= sepIdx:
+			return mutedOnRow
 		}
-		st := rowStyle
-		if i <= sepIdx {
-			st = mutedOnRow
-		}
-		if matchSet[i] {
-			st = hitOnRow
-		}
-		a.screen.SetContent(startCol+i, ry, ch, nil, st)
-	}
+		return rowStyle
+	})
 }
 
 // countLabel formats the "shown/total" tail. Pulled into its own

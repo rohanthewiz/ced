@@ -22,6 +22,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/icons"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
@@ -503,7 +504,9 @@ func (t *Tree) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 		selected := t.Focused && t.Selected != nil && item.Node == t.Selected
 		drawNodeRow(scr, th, x, listTop+row, w, item, active, activeFile, dirty, conflicted, t.IconsEnabled, t.ExecMarks, selected, t.IsMarked(item.Node))
 		if start, k := t.filterSpan(item.Node); k > 0 {
-			paintFilterMatch(scr, th, x, listTop+row, w, nameColumn(item, t.IconsEnabled, t.ExecMarks)+start, k)
+			// From runes of the name to columns of the row.
+			from, to := cells.Col(item.Node.Name, start), cells.Col(item.Node.Name, start+k)
+			paintFilterMatch(scr, th, x, listTop+row, w, nameColumn(item, t.IconsEnabled, t.ExecMarks)+from, to-from)
 		}
 		visible = append(visible, item.Node)
 	}
@@ -718,10 +721,9 @@ func nodeRowSegments(item flatNode, withIcons, execMarks bool) (prefix, glyph, t
 //     about the tree. Expanding and collapsing a folder is deliberate;
 //     scrolling is not. The walk is bounded in practice because the tree
 //     is lazy — rows only exist for folders the user opened by hand.
-//   - It counts RUNES, because drawString advances exactly one column
-//     per rune. Both measure and paint therefore make the same
-//     (terminal-dependent) assumption about glyph width, so they can't
-//     disagree about whether a row fits.
+//   - It counts CELLS (internal/cells), as drawString does when it
+//     paints: a name in CJK characters needs two columns for each. One
+//     measure for both, so they can't disagree about whether a row fits.
 func (t *Tree) ContentWidth() int {
 	if t == nil || t.Root == nil {
 		return 0
@@ -752,21 +754,14 @@ func (t *Tree) ContentWidth() int {
 	return w
 }
 
-// runeLen is the column count drawString will consume for s — one column
-// per rune, matching what it actually does.
-func runeLen(s string) int { return utf8.RuneCountInString(s) }
+// runeLen is the column count drawString will consume for s: one per rune,
+// two for a wide one.
+func runeLen(s string) int { return cells.Width(s) }
 
 // drawString writes s left-aligned within [x, x+w). Excess content is
 // truncated; short content is implicitly padded by the row's pre-painted bg.
 func drawString(scr tcell.Screen, x, y, w int, s string, st tcell.Style) {
-	col := 0
-	for _, r := range s {
-		if col >= w {
-			return
-		}
-		scr.SetContent(x+col, y, r, nil, st)
-		col++
-	}
+	cells.Draw(scr, x, y, w, s, st)
 }
 
 // clampScroll keeps ScrollY within bounds for the current visible-row count.

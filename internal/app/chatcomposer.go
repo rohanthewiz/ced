@@ -20,8 +20,8 @@
 //     flat slice, and there is no per-line state (no styles, no undo) to
 //     justify a Buffer.
 //   - Display rows HARD-wrap at the field width, the find-bar/signature
-//     argument: only an exact rune-per-column mapping lets a caret index
-//     become a (row, col) by arithmetic, and lets a click become a caret
+//     argument: only rows that hold every rune let a caret index become
+//     a (row, col) by adding up widths, and lets a click become a caret
 //     index the same way. A word wrapper drops and merges spaces, so
 //     every position past the first break would be a guess. The wrapped
 //     transcript is prose being READ; this is text being EDITED.
@@ -37,6 +37,8 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/rohanthewiz/ced/internal/cells"
 )
 
 type chatComposer struct {
@@ -123,8 +125,10 @@ func (c *chatComposer) rows(w int) [][2]int {
 		if i == ls {
 			out = append(out, [2]int{ls, ls})
 		}
-		for s := ls; s < i; s += w {
-			out = append(out, [2]int{s, min(s+w, i)})
+		for s := ls; s < i; {
+			n := cutIndex(c.value[s:i], w)
+			out = append(out, [2]int{s, s + n})
+			s += n
 		}
 		ls = i + 1
 	}
@@ -147,12 +151,12 @@ func (c *chatComposer) caretRowCol(w int) (row, col int) {
 		}
 		atLineEnd := sp[1] == len(c.value) || c.value[sp[1]] == '\n'
 		if c.cursor < sp[1] || atLineEnd {
-			return r, c.cursor - sp[0]
+			return r, runesWidth(c.value[sp[0]:c.cursor])
 		}
 	}
 	// Unreachable for a valid caret; clamp to the last row defensively.
 	last := len(rows) - 1
-	return last, rows[last][1] - rows[last][0]
+	return last, runesWidth(c.value[rows[last][0]:rows[last][1]])
 }
 
 // moveVertical moves the caret delta display rows (±1 from the arrow
@@ -169,7 +173,7 @@ func (c *chatComposer) moveVertical(delta, w int) bool {
 		return false
 	}
 	sp := rows[target]
-	c.cursor = sp[0] + min(col, sp[1]-sp[0])
+	c.cursor = sp[0] + runeAtCell(c.value[sp[0]:sp[1]], col)
 	return true
 }
 
@@ -265,14 +269,7 @@ func (c *chatComposer) clickAt(x0, y0, w, x, y int) {
 		row = last
 	}
 	sp := rows[row]
-	col := x - x0
-	if col < 0 {
-		col = 0
-	}
-	if n := sp[1] - sp[0]; col > n {
-		col = n
-	}
-	c.cursor = sp[0] + col
+	c.cursor = sp[0] + runeAtCell(c.value[sp[0]:sp[1]], x-x0)
 }
 
 // adjustScroll slides the vertical window so the caret's row stays
@@ -314,9 +311,7 @@ func (c *chatComposer) draw(scr tcell.Screen, x, y, w, h int, style tcell.Style,
 			break
 		}
 		sp := rows[idx]
-		for i, r := range c.value[sp[0]:sp[1]] {
-			scr.SetContent(x+i, y+vr, r, nil, style)
-		}
+		cells.Draw(scr, x, y+vr, w, string(c.value[sp[0]:sp[1]]), style)
 	}
 	if !showCaret {
 		return

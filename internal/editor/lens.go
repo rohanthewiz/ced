@@ -45,6 +45,7 @@ package editor
 import (
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
 
@@ -153,15 +154,9 @@ func layoutLens(set []Lens, room int) []string {
 	return nil
 }
 
-// runeCount is the cell width of a lens label — one cell per rune, the
-// marker rule every chrome label in the editor follows.
-func runeCount(s string) int {
-	n := 0
-	for range s {
-		n++
-	}
-	return n
-}
+// runeCount is the cell width of a lens label. A label may quote a branch
+// name or a commit subject, so it can hold wide characters.
+func runeCount(s string) int { return cells.Width(s) }
 
 // paintLens draws one line's lens set after the line's text on its last
 // screen row and stamps the hit rects. usedCells is how many content
@@ -179,17 +174,10 @@ func (t *Tab) paintLens(scr tcell.Screen, th theme.Theme, lineIdx int, set []Len
 	x := contentX + start
 	for i, label := range labels {
 		if i > 0 {
-			for _, r := range lensSep {
-				scr.SetContent(x, cy, r, nil, sepSt)
-				x++
-			}
+			x += cells.Draw(scr, x, cy, runeCount(lensSep), lensSep, sepSt)
 		}
 		st := tcell.StyleDefault.Background(lineBg).Foreground(set[i].FG).Bold(true)
-		w := 0
-		for _, r := range label {
-			scr.SetContent(x+w, cy, r, nil, st)
-			w++
-		}
+		w := cells.Draw(scr, x, cy, runeCount(label), label, st)
 		t.lensHits = append(t.lensHits, LensHit{
 			Line: lineIdx, Lens: set[i],
 			X: x - originX, Y: cy - originY, W: w,

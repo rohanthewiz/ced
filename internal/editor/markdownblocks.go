@@ -32,10 +32,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
 
@@ -161,7 +161,7 @@ func (r *mdRenderer) textCells(src int, spans []mdSpan) []mdCell {
 	}
 	n := r.texts.add(mdText{src: src + r.srcBase, s: mdSpansText(spans), closed: r.closed})
 	for i := range cells {
-		cells[i].at = mdAt{int32(n), int32(i)}
+		cells[i].at.text = int32(n)
 	}
 	return cells
 }
@@ -932,12 +932,15 @@ func fitColumns(widths, words []int, lens [][]int, avail int) {
 
 // spansToCells flattens styled spans into per-rune cells, the form the
 // wrapper works in — a single word can carry several styles, so wrapping
-// at span granularity would lose them at every break.
+// at span granularity would lose them at every break. Each cell knows which
+// rune of the text it is; textCells adds which text.
 func spansToCells(spans []mdSpan) []mdCell {
 	var out []mdCell
+	off := int32(0)
 	for _, s := range spans {
 		for _, r := range s.text {
-			out = append(out, mdCell{r: r, st: s.style, link: s.link})
+			out = appendWide(out, mdCell{r: r, st: s.style, link: s.link, at: mdAt{off: off}})
+			off++
 		}
 	}
 	return out
@@ -947,7 +950,7 @@ func spansToCells(spans []mdSpan) []mdCell {
 func styleCells(s string, st tcell.Style) []mdCell {
 	out := make([]mdCell, 0, len(s))
 	for _, r := range s {
-		out = append(out, mdCell{r: r, st: st})
+		out = appendWide(out, mdCell{r: r, st: st})
 	}
 	return out
 }
@@ -999,7 +1002,7 @@ func codeCells(line string, styles []tcell.Style, base tcell.Style, text int) []
 			r, n = ' ', RuneVisualWidth(r, len(out))
 		}
 		for ; n > 0; n-- {
-			out = append(out, mdCell{r: r, st: st, at: mdAt{int32(text), int32(i)}})
+			out = appendWide(out, mdCell{r: r, st: st, at: mdAt{int32(text), int32(i)}})
 		}
 	}
 	return out
@@ -1013,8 +1016,8 @@ func alignCells(cells []mdCell, width, align int, pad tcell.Style) []mdCell {
 		if width <= 1 {
 			return repeatCells('…', width, pad)
 		}
-		cut := append([]mdCell{}, cells[:width-1]...)
-		return append(cut, mdCell{r: '…', st: pad})
+		cut, _ := splitCells(cells, width-1)
+		return padCells(append(cut, mdCell{r: '…', st: pad}), width, pad)
 	}
 	gap := width - len(cells)
 	switch align {
@@ -1057,9 +1060,10 @@ func wrapCells(cells []mdCell, width int) [][]mdCell {
 			line = nil
 		}
 		for len(word) > width {
-			out = append(out, append(line, word[:width-len(line)]...))
-			word = word[width-len(line):]
-			line = nil
+			// The line is empty here: anything on it was flushed above.
+			var row []mdCell
+			row, word = splitCells(word, width)
+			out = append(out, row)
 		}
 		line = append(line, word...)
 		word = nil
@@ -1104,8 +1108,12 @@ func hardWrap(cells []mdCell, width int) [][]mdCell {
 	}
 	var out [][]mdCell
 	for len(cells) > width {
-		out = append(out, cells[:width])
-		cells = cells[width:]
+		var row []mdCell
+		row, cells = splitCells(cells, width)
+		out = append(out, row)
+	}
+	if len(cells) == 0 {
+		return out // a one-cell row's last wide character took its filler along
 	}
 	return append(out, cells)
 }
@@ -1117,9 +1125,9 @@ func hardWrap(cells []mdCell, width int) [][]mdCell {
 func mdVisibleLen(s string, p mdPalette, refs mdRefs) (total, word int) {
 	text := mdSpansText(parseInline(s, p.base, p, refs, 0))
 	for _, w := range strings.Fields(text) {
-		word = max(word, utf8.RuneCountInString(w))
+		word = max(word, cells.Width(w))
 	}
-	return utf8.RuneCountInString(text), word
+	return cells.Width(text), word
 }
 
 // mdSpansText is the plain text of a run of spans: what will be read,

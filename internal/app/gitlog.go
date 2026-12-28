@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/theme"
@@ -1091,14 +1092,7 @@ func (a *App) drawGitLogListRow(row, px, ry, listW int) {
 		drawAt(a.screen, px+listW-tailW, ry, tail, mutedSt)
 		subjEnd = px + listW - tailW - 1
 	}
-	subj := c.Subject
-	if avail := subjEnd - subjX; runeLen(subj) > avail {
-		if avail < 1 {
-			return
-		}
-		subj = string([]rune(subj)[:avail-1]) + "…"
-	}
-	drawAt(a.screen, subjX, ry, subj, textSt)
+	drawAt(a.screen, subjX, ry, cells.Clip(c.Subject, subjEnd-subjX), textSt)
 }
 
 // drawGitLogDetail paints the detail pane's visible rows — unified or

@@ -7,7 +7,8 @@
 
 // indent.go owns two related concerns:
 //
-//   1. Visual-column math. Tabs render as multi-cell tab stops, so a rune's
+//   1. Visual-column math. Tabs render as multi-cell tab stops and Chinese,
+//      Japanese, Korean and emoji characters as two cells, so a rune's
 //      "screen position" is no longer equal to its index in the line. The
 //      renderer, cursor placement, and mouse hit-test all consult these
 //      helpers when converting between rune indices and visual cells.
@@ -23,6 +24,8 @@ package editor
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/rohanthewiz/ced/internal/cells"
 )
 
 // TabStop is the visual cell width of a hard tab. Four matches what most
@@ -37,10 +40,12 @@ const defaultSpaceIndent = "    "
 
 // RuneVisualWidth returns the cell count occupied by r when it lands at the
 // given visualCol (0-based, measured from the start of the line). Hard tabs
-// expand to fill enough cells to reach the next TabStop boundary; everything
-// else is one cell. This deliberately ignores east-asian wide chars and
-// combining marks — the rest of the buffer code treats one rune as one cell
-// and adding wide-char support is a separate, larger project.
+// expand to fill enough cells to reach the next TabStop boundary, wide
+// characters take the two cells the terminal gives them (N-174), and
+// everything else is one cell.
+//
+// Never zero, not even for a combining mark: every rune of the buffer has a
+// cell of its own, so the caret can stand on it and it can be deleted alone.
 func RuneVisualWidth(r rune, visualCol int) int {
 	if r == '\t' {
 		w := TabStop - (visualCol % TabStop)
@@ -49,7 +54,7 @@ func RuneVisualWidth(r rune, visualCol int) int {
 		}
 		return w
 	}
-	return 1
+	return max(cells.RuneWidth(r), 1)
 }
 
 // LineVisualCol returns the visual column (0-based) at the rune position
@@ -90,7 +95,8 @@ func LineVisualColString(line string, runeCol int) int {
 // before targetVisualCol, snapping clicks inside a tab's visual span back
 // to the tab's start. Used by mouse hit-testing — clicking anywhere in a
 // 4-cell tab places the cursor at the tab character itself, not somewhere
-// "inside" it (which would be a no-op anyway).
+// "inside" it (which would be a no-op anyway). The same goes for the right
+// half of a wide character.
 //
 // When targetVisualCol is past the line's end, the rune count is returned
 // (cursor lands at the end-of-line virtual position).

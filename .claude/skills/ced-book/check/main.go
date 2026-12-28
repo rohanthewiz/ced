@@ -31,6 +31,7 @@ import (
 	"strings"
 
 	"github.com/rohanthewiz/ced/internal/book"
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/mermaid"
 	"github.com/rohanthewiz/ced/internal/theme"
@@ -258,7 +259,7 @@ func (r *report) checkPage(b *book.Book, name, path string) {
 			continue // its lines are as long as they like, once it is drawn
 		}
 		if fence {
-			if c := len([]rune(strings.ReplaceAll(l, "\t", "    "))); c > codeWidth {
+			if c := cells.Width(strings.ReplaceAll(l, "\t", "    ")); c > codeWidth {
 				r.look = append(r.look, finding{name, i + 1, fmt.Sprintf("code line of %d columns wraps (%d fit)", c, codeWidth)})
 			}
 			continue

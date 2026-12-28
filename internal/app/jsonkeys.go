@@ -79,6 +79,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/clipboard"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/format"
@@ -252,7 +253,7 @@ func displayJSONKey(name string) string {
 }
 
 // displayJSONRune maps a rune to what one preview / list cell shows: a
-// tab is one blank (rows are measured one cell per rune), any other
+// tab is one blank (which is how a row measures it), any other
 // control rune the stand-in.
 func displayJSONRune(r rune) rune {
 	switch {
@@ -521,14 +522,15 @@ func (m *jsonKeysModal) previewRows(w int) []jsonPreviewRow {
 	for i, l := range m.lines {
 		row := jsonPreviewRow{line: i}
 		limit, col, r := w, 0, 0
-		for bi := range l {
-			if col == limit {
+		for bi, ch := range l {
+			cw := cells.RuneWidth(displayJSONRune(ch))
+			if col > 0 && col+cw > limit {
 				row.b1 = bi
 				rows = append(rows, row)
 				row = jsonPreviewRow{line: i, b0: bi, r0: r, cont: true}
 				limit, col = contW, 0
 			}
-			col++
+			col += cw
 			r++
 		}
 		row.b1 = len(l)
@@ -726,16 +728,13 @@ func (m *jsonKeysModal) drawPreview(a *App, g jsonKeysGeom, rows []jsonPreviewRo
 		if r.cont {
 			x += jsonWrapIndent
 		}
-		ci := r.r0
-		for _, ch := range line[r.b0:r.b1] {
-			st := base
-			if ci < len(styles) {
-				st = styles[ci]
+		text := strings.Map(displayJSONRune, line[r.b0:r.b1])
+		cells.DrawFunc(a.screen, x, g.top+i, max(g.prevEnd-x, 1), text, func(k int) tcell.Style {
+			if ci := r.r0 + k; ci < len(styles) {
+				return styles[ci]
 			}
-			a.screen.SetContent(x, g.top+i, displayJSONRune(ch), nil, st)
-			x++
-			ci++
-		}
+			return base
+		})
 	}
 }
 

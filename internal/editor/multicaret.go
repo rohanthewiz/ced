@@ -478,7 +478,7 @@ func (t *Tab) paintCarets(scr tcell.Screen, th theme.Theme, lineIdx, cy, content
 			continue
 		}
 		glyph := ' '
-		if col < len(runes) && runes[col] != '\t' {
+		if col < len(runes) && runes[col] != '\t' && sc+RuneVisualWidth(runes[col], 0) <= contentW {
 			glyph = runes[col]
 		}
 		scr.SetContent(contentX+sc, cy, glyph, nil, style)

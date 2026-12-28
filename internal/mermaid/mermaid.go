@@ -69,9 +69,9 @@ const (
 	Title       // what is written on that
 )
 
-// Cell is one character of a drawn diagram. Label is 1 + the index in
-// Labels of the text it belongs to, 0 for none, and Off the rune of that
-// text it is.
+// Cell is one screen cell of a drawn diagram. The one after a character that
+// takes two cells holds cells.Filler. Label is 1 + the index in Labels of the
+// text it belongs to, 0 for none, and Off the rune of that text it is.
 type Cell struct {
 	R     rune
 	Kind  Kind

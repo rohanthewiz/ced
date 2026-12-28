@@ -43,7 +43,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/plugins"
@@ -171,10 +173,7 @@ const rowLeadMax = 40
 // leading indentation off and tabs as one space, then cuts it to rowLeadMax.
 func rowLead(s string) string {
 	s = strings.ReplaceAll(strings.TrimLeft(s, " \t"), "\t", " ")
-	if r := []rune(s); len(r) > rowLeadMax {
-		s = "…" + string(r[len(r)-(rowLeadMax-1):])
-	}
-	return s
+	return cells.ClipFront(s, rowLeadMax)
 }
 
 // recipeRows builds one row per changed line. The row's col / width are
@@ -192,7 +191,7 @@ func (a *App) recipeRows(changes []search.Change) []findAllRow {
 		rows = append(rows, findAllRow{
 			line: ch.Line, col: col, width: width,
 			text: lead + edit + tail,
-			hit:  runeLen(lead), hitW: runeLen(edit),
+			hit:  utf8.RuneCountInString(lead), hitW: utf8.RuneCountInString(edit),
 			path:   ch.Path,
 			label:  fmt.Sprintf("%s:%d", a.projectSearchLabel(ch.Path), ch.Line+1),
 			before: ch.Before, becomes: becomes,

@@ -30,7 +30,10 @@
 
 package app
 
-import "github.com/gdamore/tcell/v2"
+import (
+	"github.com/gdamore/tcell/v2"
+	"github.com/rohanthewiz/ced/internal/cells"
+)
 
 // modal is the contract every secondary overlay implements. While a
 // modal is open it owns the keyboard and the mouse: handleKey and
@@ -102,8 +105,8 @@ func (b btnRect) contains(x, y int) bool {
 // -----------------------------------------------------------------------------
 
 // textField is the state of a single-line text input: the value, the
-// caret position (rune index), and the horizontal scroll offset that
-// keeps the caret visible when the value outgrows the field.
+// caret position (rune index), and the first visible rune, which moves to
+// keep the caret in view when the value outgrows the field.
 type textField struct {
 	value  []rune
 	cursor int
@@ -200,14 +203,8 @@ func (f *textField) clickAt(fieldStart, fieldEnd, x int) {
 	if x < fieldStart || x >= fieldEnd {
 		return
 	}
-	target := f.scroll + (x - fieldStart)
-	if target < 0 {
-		target = 0
-	}
-	if target > len(f.value) {
-		target = len(f.value)
-	}
-	f.cursor = target
+	f.scroll = clampInt(f.scroll, 0, len(f.value))
+	f.cursor = f.scroll + runeAtCell(f.value[f.scroll:], x-fieldStart)
 }
 
 // adjustScroll slides the horizontal scroll window so the caret stays
@@ -220,12 +217,16 @@ func (f *textField) adjustScroll(width int) {
 	if f.cursor < f.scroll {
 		f.scroll = f.cursor
 	}
-	if f.cursor >= f.scroll+width {
-		f.scroll = f.cursor - width + 1
+	// Back from the caret, as far as the field reaches with a cell left for
+	// the caret itself.
+	first, room := f.cursor, width-1
+	for first > 0 {
+		if room -= cells.RuneWidth(f.value[first-1]); room < 0 {
+			break
+		}
+		first--
 	}
-	if f.scroll < 0 {
-		f.scroll = 0
-	}
+	f.scroll = max(f.scroll, first, 0)
 }
 
 // draw renders the field on row y across [fieldStart, fieldEnd),
@@ -238,15 +239,9 @@ func (f *textField) draw(scr tcell.Screen, y, fieldStart, fieldEnd int, style tc
 	for cx := fieldStart - 1; cx <= fieldEnd; cx++ {
 		scr.SetContent(cx, y, ' ', nil, style)
 	}
-	for i := 0; i < width; i++ {
-		idx := f.scroll + i
-		if idx >= len(f.value) {
-			break
-		}
-		scr.SetContent(fieldStart+i, y, f.value[idx], nil, style)
-	}
+	cells.Draw(scr, fieldStart, y, width, string(f.value[min(f.scroll, len(f.value)):]), style)
 	if showCaret {
-		caret := fieldStart + (f.cursor - f.scroll)
+		caret := fieldStart + runesWidth(f.value[f.scroll:f.cursor])
 		if caret >= fieldStart && caret <= fieldEnd {
 			scr.ShowCursor(caret, y)
 		}

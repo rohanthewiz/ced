@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rohanthewiz/ced/internal/cells"
 )
 
 // statusSegment is one span of status-bar text. onClick is nil for
@@ -238,11 +239,7 @@ func (a *App) statusPathDir(path string, budget int) string {
 		// that reads as nothing at all, so say where it really is.
 		dir = filepath.Dir(absolutePathFor(path))
 	}
-	if runeLen(dir) > budget {
-		r := []rune(dir)
-		dir = "…" + string(r[len(r)-(budget-1):])
-	}
-	return dir
+	return cells.ClipFront(dir, budget)
 }
 
 // statusRightSegments builds the right-hand run: ambient session state

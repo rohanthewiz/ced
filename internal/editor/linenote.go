@@ -47,6 +47,7 @@ package editor
 import (
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
 
@@ -162,12 +163,8 @@ func placeNoteCells(scr tcell.Screen, runes []rune, styles []tcell.Style, cy, co
 		return
 	}
 	room := limit - start
-	if len(runes) > room {
-		runes = append(runes[:room-1:room-1], '…')
-	}
-	for i, r := range runes {
-		scr.SetContent(contentX+start+i, cy, r, nil, styles[i])
-	}
+	text := cells.Clip(string(runes), room)
+	cells.DrawFunc(scr, contentX+start, cy, room, text, func(i int) tcell.Style { return styles[i] })
 }
 
 // -----------------------------------------------------------------------------

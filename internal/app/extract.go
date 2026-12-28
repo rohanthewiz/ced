@@ -29,6 +29,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/filetree"
 	"github.com/rohanthewiz/ced/internal/unpack"
@@ -169,11 +170,7 @@ func (a *App) extractLabel() string {
 	if len(paths) == 0 {
 		return "Extract archive…"
 	}
-	name := []rune(fileClipLabel(paths))
-	if len(name) > maxLabelSuffix {
-		name = append([]rune("…"), name[len(name)-maxLabelSuffix+1:]...)
-	}
-	return "Extract " + string(name)
+	return "Extract " + cells.ClipFront(fileClipLabel(paths), maxLabelSuffix)
 }
 
 // Compile-time check that extractDoneEvent really is a tcell.Event.

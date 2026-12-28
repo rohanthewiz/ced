@@ -36,7 +36,9 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/lsp"
 )
@@ -110,11 +112,11 @@ func (a *App) handleLSPSignature(e *lspSignatureEvent) {
 // The label is HARD-wrapped and the prose is WORD-wrapped — the same
 // split the chat transcript makes between fenced code and text, and here
 // it is load-bearing twice over. A signature is code, so collapsing its
-// runs of whitespace would misrepresent it; and hard wrapping is what
-// keeps the mapping from a rune offset to a (line, column) exact
-// division, which is how the emphasis survives the wrap at all. Word
-// wrapping drops and merges spaces, so every offset past the first break
-// would be a guess.
+// runs of whitespace would misrepresent it; and hard wrapping keeps every
+// rune, so an offset into the label is found again by counting along the
+// rows, which is how the emphasis survives the wrap at all. Word wrapping
+// drops and merges spaces, so every offset past the first break would be a
+// guess.
 func signatureTipLines(sig lsp.Signature, width int) ([]string, []hoverEmph) {
 	if width < 1 {
 		width = 1
@@ -123,16 +125,16 @@ func signatureTipLines(sig lsp.Signature, width int) ([]string, []hoverEmph) {
 
 	var emph []hoverEmph
 	if sig.ParamStart >= 0 && sig.ParamEnd > sig.ParamStart {
-		for off := sig.ParamStart; off < sig.ParamEnd; {
-			row, col := off/width, off%width
-			if row >= len(lines) {
-				break
-			}
+		from := 0 // the label's rune this row starts at
+		for row, ln := range lines {
+			n := utf8.RuneCountInString(ln)
 			// One run per wrapped row: a parameter straddling a break gets
 			// both halves lit, which is what the user needs to see.
-			end := min(sig.ParamEnd-off+col, width)
-			emph = append(emph, hoverEmph{line: row, start: col, end: end})
-			off += end - col
+			start, end := max(sig.ParamStart-from, 0), min(sig.ParamEnd-from, n)
+			if start < end {
+				emph = append(emph, hoverEmph{line: row, start: start, end: end})
+			}
+			from += n
 		}
 	}
 
@@ -157,18 +159,19 @@ func signatureTipLines(sig lsp.Signature, width int) ([]string, []hoverEmph) {
 	return lines, emph
 }
 
-// hardWrap splits s into chunks of exactly w runes, preserving every
-// rune including whitespace — see signatureTipLines for why the exactness
-// is what the emphasis mapping rests on. An empty string yields one empty
+// hardWrap splits s into rows of w cells, preserving every rune
+// including whitespace — see signatureTipLines for why the exactness is
+// what the emphasis mapping rests on. An empty string yields one empty
 // line so the tooltip always has a body row.
 func hardWrap(s string, w int) []string {
-	runes := []rune(s)
-	if len(runes) == 0 {
+	if s == "" {
 		return []string{""}
 	}
 	var out []string
-	for i := 0; i < len(runes); i += w {
-		out = append(out, string(runes[i:min(i+w, len(runes))]))
+	for s != "" {
+		var row string
+		row, s = cells.Take(s, w)
+		out = append(out, row)
 	}
 	return out
 }

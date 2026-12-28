@@ -46,6 +46,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rohanthewiz/grsh"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/userconfig"
 )
@@ -936,12 +937,7 @@ func (a *App) termTitleCwd(maxW int) string {
 	if maxW < 4 {
 		return ""
 	}
-	cwd := abbrevHomePath(a.term.sess.Cwd())
-	if runeLen(cwd) > maxW {
-		r := []rune(cwd)
-		cwd = "…" + string(r[len(r)-maxW+1:])
-	}
-	return cwd
+	return cells.ClipFront(abbrevHomePath(a.term.sess.Cwd()), maxW)
 }
 
 // abbrevHomePath shortens a path under $HOME to the familiar ~ form.
@@ -1231,23 +1227,14 @@ func (a *App) drawTermRow(idx, x, ry, w int) {
 	case termErr:
 		st = st.Foreground(th.Error)
 	}
-	if runeLen(text) > w {
-		text = string([]rune(text)[:w-1]) + "…"
-	}
-	drawAt(a.screen, x, ry, text, st)
-
-	// The link is painted OVER the row rather than the row being drawn
-	// in pieces: the location is always a prefix, so one extra drawAt
-	// costs less than splitting every row's paint for the rare one that
-	// is a link. Clipped against the truncated text so a long line can't
-	// paint its underline past the pane edge.
-	if loc, isLink := a.termDiagAt(idx); isLink {
-		runes := []rune(text)
-		end := min(loc.start+loc.width, len(runes))
-		if loc.start < end {
-			linkSt := tcell.StyleDefault.Background(th.BG).
-				Foreground(th.Accent).Underline(true)
-			drawAt(a.screen, x+loc.start, ry, string(runes[loc.start:end]), linkSt)
+	// The link's span counts the runes of the whole line, which are the
+	// clipped text's own up to its "…".
+	loc, isLink := a.termDiagAt(idx)
+	linkSt := tcell.StyleDefault.Background(th.BG).Foreground(th.Accent).Underline(true)
+	cells.DrawFunc(a.screen, x, ry, w, cells.Clip(text, w), func(i int) tcell.Style {
+		if isLink && i >= loc.start && i < loc.start+loc.width {
+			return linkSt
 		}
-	}
+		return st
+	})
 }

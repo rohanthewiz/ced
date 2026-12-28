@@ -143,8 +143,5 @@ func (a *App) openConfigLabel() string {
 	if i := strings.IndexByte(msg, '\n'); i >= 0 {
 		msg = msg[:i]
 	}
-	if r := []rune(msg); len(r) > 40 {
-		msg = string(r[:39]) + "…"
-	}
-	return "Open config.json (problem: " + msg + ")"
+	return "Open config.json (problem: " + elide(msg, 40) + ")"
 }

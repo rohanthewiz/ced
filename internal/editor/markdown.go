@@ -83,6 +83,10 @@ const mdMinContent = 20
 // on, 0 elsewhere, which is what an outline of the page is read from.
 //
 // at says, cell for cell, what the runes were drawn from (markdownfind.go).
+//
+// Runes has one entry per screen cell: a character two cells wide is
+// followed by a cells.Filler, so an index into it is a column (widecells.go).
+// String is the text without them.
 type MDRow struct {
 	Runes  []rune
 	Styles []tcell.Style
@@ -104,7 +108,8 @@ type mdSpan struct {
 	anchor string
 }
 
-// mdCell is one rune with its style. Word wrapping happens at this
+// mdCell is one screen cell: a rune, or the filler after a wide one, with
+// its style. Word wrapping happens at this
 // granularity because a single word can carry several styles ("**bo**ld")
 // and breaking a line must not lose them. The link rides along for the
 // same reason (markdownlinks.go), and so do at, the place in the page's

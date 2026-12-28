@@ -60,6 +60,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/lsp"
 	"github.com/rohanthewiz/ced/internal/userconfig"
@@ -690,12 +691,8 @@ func (a *App) drawChatAttachments() {
 // with a leading ellipsis — the opposite end from chatFitHeader, because
 // a path's tail is the part that identifies it.
 func chatFitPath(s string, width int) string {
-	if width >= runeLen(s) {
-		return s
-	}
-	if width < 2 {
+	if width < 2 && width < runeLen(s) {
 		return ""
 	}
-	r := []rune(s)
-	return "…" + string(r[len(r)-(width-1):])
+	return cells.ClipFront(s, width)
 }

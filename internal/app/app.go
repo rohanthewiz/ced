@@ -21,6 +21,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/child"
 	"github.com/rohanthewiz/ced/internal/clipboard"
 	"github.com/rohanthewiz/ced/internal/crash"
@@ -3042,10 +3044,7 @@ func errorBodyLines(runErr error, out []byte, truncNote string) []string {
 		count := 0
 		for _, ln := range strings.Split(captured, "\n") {
 			ln = strings.TrimRight(ln, "\r")
-			if runeLen(ln) > maxLineWidth {
-				ln = string([]rune(ln)[:maxLineWidth-1]) + "…"
-			}
-			body = append(body, ln)
+			body = append(body, cells.Clip(ln, maxLineWidth))
 			count++
 			if count >= maxLines {
 				body = append(body, truncNote)
@@ -6128,6 +6127,7 @@ func (a *App) menuQuit() {
 // draw paints the entire screen. Called once per event in the main loop.
 // The action modal — if open — is drawn last so it sits on top of everything.
 func (a *App) draw() {
+	defer a.mendWideRunes() // after everything, whichever way this returns
 	a.screen.Clear()
 
 	if a.width < minWidth || a.height < minHeight {
@@ -6381,21 +6381,11 @@ func (a *App) drawEmptyEditor() {
 // used to do, and it was correct only while the editor band was the
 // whole window minus a sidebar.
 func (a *App) drawCentered(s string, x, y, w int, style tcell.Style) {
-	runes := []rune(s)
 	if w <= 0 {
 		return
 	}
-	start := x + (w-len(runes))/2
-	if start < x {
-		start = x
-	}
-	for i, r := range runes {
-		cx := start + i
-		if cx < x || cx >= x+w {
-			continue
-		}
-		a.screen.SetContent(cx, y, r, nil, style)
-	}
+	start := max(x+(w-runeLen(s))/2, x)
+	cells.Draw(a.screen, start, y, x+w-start, s, style)
 }
 
 // drawTooSmall paints a centred error message when the terminal window is
@@ -6590,8 +6580,8 @@ func (a *App) drawMenu() {
 		// on the hover background so it doesn't punch a hole in the
 		// highlight bar. Skipped when a long label would collide.
 		if item.shortcut != "" {
-			scX := mx + mw - 2 - len([]rune(item.shortcut))
-			if scX > mx+4+indent+len([]rune(label))+1 {
+			scX := mx + mw - 2 - runeLen(item.shortcut)
+			if scX > mx+4+indent+runeLen(label)+1 {
 				scStyle := mutedStyle
 				if hovered {
 					scStyle = tcell.StyleDefault.Background(hoverBg).Foreground(a.theme.Muted)
@@ -6682,24 +6672,13 @@ func (a *App) drawMenuSearchBox(mx, cy, mw int, hint string) (caretX, caretY int
 // drawStatusText writes s left-aligned into the status bar at (x, y) with a
 // max width of maxW cells. Truncates rather than wraps.
 func drawStatusText(scr tcell.Screen, x, y, maxW int, s string, st tcell.Style) {
-	col := 0
-	for _, r := range s {
-		if col >= maxW {
-			return
-		}
-		scr.SetContent(x+col, y, r, nil, st)
-		col++
-	}
+	cells.Draw(scr, x, y, maxW, s, st)
 }
 
 // drawAt writes s starting at (x, y) without bounds checking. Callers are
 // expected to keep the string within the rectangle they're drawing into.
 func drawAt(scr tcell.Screen, x, y int, s string, st tcell.Style) {
-	col := 0
-	for _, r := range s {
-		scr.SetContent(x+col, y, r, nil, st)
-		col++
-	}
+	cells.Draw(scr, x, y, math.MaxInt, s, st)
 }
 
 // detectLangLabel returns a short label for the active file's language —

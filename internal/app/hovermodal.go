@@ -19,9 +19,11 @@
 package app
 
 import (
+	"math"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rohanthewiz/ced/internal/cells"
 )
 
 // hoverModalMaxWidth caps the popup's width. A line longer than the box
@@ -189,7 +191,7 @@ type tooltipSeg struct {
 // tooltipLayout for the policy; this is the mechanics, kept separate so
 // the offset bookkeeping emphasis depends on is testable on its own.
 func wrapTooltipLine(r []rune, w int) []tooltipSeg {
-	if len(r) <= w {
+	if cutIndex(r, w) == len(r) {
 		return []tooltipSeg{{start: 0, end: len(r)}}
 	}
 	// Hanging indent = the line's own leading whitespace, dropped when it
@@ -212,7 +214,8 @@ func wrapTooltipLine(r []rune, w int) []tooltipSeg {
 			indent = hang
 		}
 		avail := w - indent
-		if len(r)-pos <= avail {
+		fit := pos + cutIndex(r[pos:], avail)
+		if fit == len(r) {
 			out = append(out, tooltipSeg{start: pos, end: len(r), indent: indent})
 			break
 		}
@@ -222,11 +225,11 @@ func wrapTooltipLine(r []rune, w int) []tooltipSeg {
 		if first {
 			content = lead
 		}
-		// Latest space that still leaves content on this row. r[pos+avail]
+		// Latest space that still leaves content on this row. r[fit]
 		// is the first rune that does NOT fit, so a space there is a clean
 		// break with the row full.
 		brk := -1
-		for b := pos + avail; b > content; b-- {
+		for b := fit; b > content; b-- {
 			if r[b] == ' ' {
 				brk = b
 				break
@@ -234,8 +237,8 @@ func wrapTooltipLine(r []rune, w int) []tooltipSeg {
 		}
 		if brk < 0 {
 			// No space in reach: hard-break so nothing overflows the box.
-			out = append(out, tooltipSeg{start: pos, end: pos + avail, indent: indent})
-			pos += avail
+			out = append(out, tooltipSeg{start: pos, end: fit, indent: indent})
+			pos = fit
 		} else {
 			// Walk back over a run of spaces so the row doesn't end in
 			// padding, then skip the whole run: the break is the space.
@@ -345,28 +348,21 @@ func drawTooltipBox(a *App, lines []string, emph []hoverEmph, mx, my, mw, mh int
 		if i >= mh-2 {
 			break
 		}
-		runes := []rune(ln)
 		// Rows are wrapped to mw-4 so this never fires at a sane width;
 		// it stays as the guard against a box narrower than 5 cells,
 		// where even the wrap floor of one cell can't fit.
-		if mw >= 5 && len(runes) > mw-4 {
-			runes = append(runes[:mw-5:mw-5], '…')
+		if mw >= 5 {
+			ln = cells.Clip(ln, mw-4)
 		}
-		drawAt(a.screen, mx+2, my+1+i, string(runes), c.body)
-		// Emphasis is repainted OVER the plain line rather than the line
-		// being drawn in segments: the guard above can cut a span short
-		// (or away entirely), and clamping one range is simpler to get
-		// right than three interlocking substrings. Rows past the "…"
-		// cut have no line to land on, so their emphasis is never drawn.
-		for _, e := range emph {
-			if e.line != i {
-				continue
+		// Asked rune by rune, because the emphasis counts runes: the guard
+		// above can cut a span short or away, and then nothing asks for it.
+		cells.DrawFunc(a.screen, mx+2, my+1+i, math.MaxInt, ln, func(k int) tcell.Style {
+			for _, e := range emph {
+				if e.line == i && k >= e.start && k < e.end {
+					return emphSt
+				}
 			}
-			s, en := max(e.start, 0), min(e.end, len(runes))
-			if s >= en {
-				continue
-			}
-			drawAt(a.screen, mx+2+s, my+1+i, string(runes[s:en]), emphSt)
-		}
+			return c.body
+		})
 	}
 }

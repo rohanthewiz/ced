@@ -45,6 +45,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/icons"
 )
@@ -120,7 +121,7 @@ func (a *App) tabBodyWidth(i int) int {
 	if a.iconsOn() {
 		iconW = 2 // glyph + space
 	}
-	nameLen := len([]rune(a.tabLabel(i)))
+	nameLen := runeLen(a.tabLabel(i))
 	return 1 + 2 + iconW + nameLen + 1 + 1 + 1
 }
 
@@ -192,7 +193,7 @@ func (a *App) layoutTabs() []tabRect {
 			r.Group = a.tabGroupOf(a.tabs[i])
 		}
 		body := cursor + r.ChipW
-		nameLen := len([]rune(a.tabLabel(i)))
+		nameLen := runeLen(a.tabLabel(i))
 		r.X = body
 		if !a.tabHiddenByGroup(i) {
 			r.Width = w - r.ChipW
@@ -220,7 +221,7 @@ func (a *App) tabOverflowRect() (x, y, w, hidden int, ok bool) {
 	}
 	label := a.tabOverflowLabel(hidden)
 	tx, ty, tw, _ := a.tabBarRect()
-	w = len([]rune(label))
+	w = runeLen(label)
 	return tx + tw - w, ty, w, hidden, true
 }
 
@@ -336,13 +337,7 @@ func (a *App) drawTabBar() {
 		if a.tabGitConflicted(tab) {
 			labelSt = st.Foreground(a.theme.Error)
 		}
-		for _, ru := range a.tabLabel(r.Index) {
-			if col >= tx+tw {
-				break
-			}
-			a.screen.SetContent(col, ty, ru, nil, labelSt)
-			col++
-		}
+		col += cells.Draw(a.screen, col, ty, tx+tw-col, a.tabLabel(r.Index), labelSt)
 		col++ // separator space before ×
 		if col < tx+tw {
 			// Loudness follows REACHABILITY: the × on the front tab is
@@ -379,14 +374,7 @@ func (a *App) drawTabGroupChip(r tabRect) {
 	tx, ty, tw, _ := a.tabBarRect()
 	bg := a.tabGroupColor(r.Group)
 	st := tcell.StyleDefault.Background(bg).Foreground(a.tabGroupChipFG(bg)).Bold(true)
-	col := r.ChipX
-	for _, ru := range a.tabChipText(r.Group) {
-		if col >= tx+tw {
-			break
-		}
-		a.screen.SetContent(col, ty, ru, nil, st)
-		col++
-	}
+	cells.Draw(a.screen, r.ChipX, ty, tx+tw-r.ChipX, a.tabChipText(r.Group), st)
 }
 
 // drawTabOverflow paints the "+N" button at the right edge of the tab bar

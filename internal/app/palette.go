@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/finder"
 )
 
@@ -429,7 +430,7 @@ func (m *paletteModal) drawPaneTabs(a *App, labels []string, rects []btnRect) {
 		if i == m.pane {
 			st = active
 		}
-		drawAt(a.screen, r.x, r.y, string([]rune(labels[i])[:r.w]), st)
+		drawAt(a.screen, r.x, r.y, cells.Cut(labels[i], r.w), st)
 	}
 }
 
@@ -971,16 +972,12 @@ func (m *paletteModal) drawRow(a *App, mx, ry, mw int, match paletteMatch, selec
 		startCol += paletteSwatchW
 		maxCols -= paletteSwatchW
 	}
-	for i, ch := range []rune(match.item.label) {
-		if i >= maxCols {
-			break
-		}
-		st := rowStyle
+	cells.DrawFunc(a.screen, startCol, ry, maxCols, match.item.label, func(i int) tcell.Style {
 		if matchSet[i] {
-			st = hitOnRow
+			return hitOnRow
 		}
-		a.screen.SetContent(startCol+i, ry, ch, nil, st)
-	}
+		return rowStyle
+	})
 }
 
 // drawSpacer paints a divider row: a dotted rule inset from the frame, in

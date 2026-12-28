@@ -18,6 +18,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/rohanthewiz/ced/internal/cells"
 )
 
 // tagRe matches the markup a label may hold. Mermaid's labels are HTML, but
@@ -104,7 +106,9 @@ type glyph struct {
 	off   int
 }
 
-// textLine is one line of a wrapped text.
+// textLine is one line of a wrapped text, a glyph to a cell: a character two
+// cells wide is followed by a cells.Filler with the same place in the label.
+// So a line's length is its width, which is what boxes are sized by.
 type textLine []glyph
 
 // text is what is written in one place: usually one label, but a state may
@@ -123,6 +127,9 @@ func (t text) lines() []textLine {
 				continue
 			}
 			line = append(line, glyph{r, l.n, i})
+			for n := cells.RuneWidth(r); n > 1; n-- {
+				line = append(line, glyph{cells.Filler, l.n, i})
+			}
 		}
 		out = append(out, line)
 	}
@@ -172,7 +179,7 @@ func words(l textLine) []textLine {
 	var out []textLine
 	from := 0
 	for i := 0; i <= len(l); i++ {
-		if i < len(l) && (l[i].r != ' ' || i+2 < len(l) && l[i+2].r == ' ' && lone(l[i+1].r) && i > from) {
+		if i < len(l) && (l[i].r != ' ' || i > from && lone(l[i+1:])) {
 			continue
 		}
 		if i > from {
@@ -183,8 +190,33 @@ func words(l textLine) []textLine {
 	return out
 }
 
-// lone reports whether a character by itself is only a mark between words.
-func lone(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
+// lone reports whether rest starts with a character that is only a mark
+// between words: no letter or digit, and a space after it.
+func lone(rest textLine) bool {
+	if len(rest) == 0 || unicode.IsLetter(rest[0].r) || unicode.IsDigit(rest[0].r) {
+		return false
+	}
+	i := 1
+	for i < len(rest) && rest[i].r == cells.Filler {
+		i++
+	}
+	return i < len(rest) && rest[i].r == ' '
+}
+
+// split cuts at most width cells off the front of l, never through a wide
+// character. Where not even one of those fits it is cut off whole: something
+// has to be.
+func (l textLine) split(width int) (head, rest textLine) {
+	n := width
+	for n > 0 && l[n].r == cells.Filler {
+		n--
+	}
+	if n == 0 {
+		for n = width; n < len(l) && l[n].r == cells.Filler; n++ {
+		}
+	}
+	return l[:n:n], append(textLine(nil), l[n:]...)
+}
 
 // floor is the narrowest a text should be wrapped to: its longest word, or
 // the longest piece of one that is long. hard is for when there is no room
@@ -206,7 +238,7 @@ func (t text) floor(hard bool) int {
 	return w
 }
 
-// wrap breaks the text into lines of at most width runes: at spaces, inside
+// wrap breaks the text into lines of at most width cells: at spaces, inside
 // a long word after punctuation, and otherwise wherever the line ends.
 func (t text) wrap(width int) []textLine {
 	width = max(width, 1)
@@ -252,8 +284,9 @@ func (t text) wrap(width int) []textLine {
 				}
 				line = append(append(line, sp...), p...)
 				for len(line) > width {
-					out = append(out, line[:width:width])
-					line = append(textLine(nil), line[width:]...)
+					var head textLine
+					head, line = line.split(width)
+					out = append(out, head)
 				}
 			}
 		}

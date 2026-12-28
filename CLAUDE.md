@@ -67,6 +67,7 @@ internal/editor/
   bookmark.go                 Line bookmarks: content-diff re-anchoring, gutter flag
   jumpmargin.go               Context margin a jump lands with (MarkJump)
   ghost.go                    Ghost-text display form + render-row splice
+  widecells.go                Preview cells and scroll for characters two cells wide
   conflict.go lens.go         Conflict-marker blocks + resolvers; clickable end-of-line lens
 internal/mermaid/             Mermaid as text: parsers (flowchart, state, sequence), layered layout, canvas
 internal/book/                Folder of markdown → pages in reading order (contents list, mkdocs nav, names)
@@ -101,6 +102,7 @@ internal/transfer/            Cross-disk move: copy with a version manifest, the
 internal/trash/               Move to Trash: /usr/bin/trash (macOS 15+), ~/.Trash, freedesktop spec
 internal/unpack/              Archive extraction (zip, tar, gz, bz2): staged, confined by os.Root
 internal/crash/               Goroutine panic guard (Recover/SetHandler); rescue folders
+internal/cells/               Text in terminal cells: width, cut, clip, wrap, draw; the filler form
 internal/child/               Detached children: Setsid, group kill on ctx, WaitDelay; GitEnv
 internal/clipboard/           OSC 52; inside tmux also `tmux load-buffer -w` (TmuxLoadBuffer seam, N-151)
 internal/icons/               Nerd Font detection + glyphs
@@ -117,6 +119,7 @@ internal/app/
   helpmenu.go                 ≡ Tools ▸ Help: Keyboard reference, Messages… (flash log), Open config.json
   buttontip.go                Hover labels on chrome buttons (one enumerator)
   tabbar.go tablabel.go tabcontext.go tabgroups.go statusbar.go
+  widecells.go                Panels' cell helpers; mends a wide character something was drawn over
   undercolor.go               May an underline be coloured (SGR 58): env allowlist
   toolwindow.go tooladapt.go toolheader.go toollayout.go toolmenu.go  Tool windows
   splitter.go treeautofit.go treefilter.go treemarks.go overflow.go
@@ -432,6 +435,16 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   their own span; the ghost line keeps the whole-line path. Per-frame
   caret helpers walk the string (`LineVisualColString`,
   `runesAroundCol`) — no `LineRunes` of a whole line every frame.
+- **Cells are not runes** (internal/cells, N-174): CJK and most emoji take
+  two cells, and tcell skips the cell after one. Whatever is measured, cut
+  or placed on screen counts cells (`cells.Width/Clip/Take/Draw`; `runeLen`,
+  `clipRunes`, `elide`, `drawAt` in the app); never `x+i` per rune, never
+  `[]rune(s)[:w]`. An index INTO a text (a hit, an emphasis, a caret) stays
+  in runes: `utf8.RuneCountInString`, and `cells.DrawFunc` asks its style by
+  rune index. Surfaces the user drags over (preview, diffs, chat) hold their
+  text PADDED (`cells.Pad`: a zero-width filler after each wide rune), so a
+  column IS a rune index there; every copy leaves through `cells.Strip`.
+  `mendWideRunes` runs last in `draw`: overlays need no care of their own.
 - **Scroll clamp** allows overscroll (`max(viewH/2, 3)`) — intentional.
 - **Line-number double-click (lineselect.go)** toggles the selection of
   that line (`Tab.SelectLine`: line + its break, caret at the line's

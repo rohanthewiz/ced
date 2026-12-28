@@ -82,6 +82,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/diff"
 	"github.com/rohanthewiz/ced/internal/userconfig"
 )
@@ -449,11 +450,12 @@ func diffBodyText(line string) string {
 // diffSpansToDisplay maps rune spans over raw body text to rune spans
 // over its display form, where each tab became the spaces up to the next
 // hunkTipTabWidth stop (diffDisplayLineCols with one prefix column — the
-// stops count from the cell after the prefix, i.e. from 0 here). A span
-// covering a tab covers every cell the tab expanded to.
+// stops count from the cell after the prefix, i.e. from 0 here) and each
+// wide character got its filler. A span covering one of those covers every
+// cell of it.
 func diffSpansToDisplay(raw string, spans []diff.Span) []diff.Span {
-	if len(spans) == 0 || !strings.ContainsRune(raw, '\t') {
-		return spans // no tabs: raw runes ARE display runes
+	if len(spans) == 0 || !strings.ContainsRune(raw, '\t') && !cells.Wide(raw) {
+		return spans // raw runes ARE display runes
 	}
 	// col[i] is the display column of raw rune i; col[len] is the end.
 	rs := []rune(raw)
@@ -464,7 +466,7 @@ func diffSpansToDisplay(raw string, spans []diff.Span) []diff.Span {
 		if r == '\t' {
 			c += hunkTipTabWidth - c%hunkTipTabWidth
 		} else {
-			c++
+			c += cells.RuneWidth(r)
 		}
 	}
 	col[len(rs)] = c
@@ -1078,11 +1080,7 @@ func diffShiftBody(line string, n int) string {
 	if n <= 0 || line == "" {
 		return line
 	}
-	rs := []rune(line)
-	if n >= len(rs)-1 {
-		return string(rs[:1])
-	}
-	return string(rs[:1]) + string(rs[1+n:])
+	return line[:1] + cells.Drop(line[1:], n) // the prefix is one ASCII byte
 }
 
 // diffShiftSpans moves display-rune spans n cells left, dropping what
@@ -1130,11 +1128,7 @@ func (a *App) drawDiffSide(lines []string, idx, no, numW, x, y, w int, bg tcell.
 		line = line[1:] // the prefix is one ASCII byte
 	}
 	if hscroll > 0 {
-		if rs := []rune(line); hscroll < len(rs) {
-			line = string(rs[hscroll:])
-		} else {
-			line = ""
-		}
+		line = cells.Drop(line, hscroll)
 		emph = diffShiftSpans(emph, hscroll)
 	}
 	text := tcell.StyleDefault.Background(bg).Foreground(fg)
@@ -1151,24 +1145,20 @@ func (a *App) drawDiffSide(lines []string, idx, no, numW, x, y, w int, bg tcell.
 		drawAt(a.screen, x, y, clipRunes(line, w), text)
 		return
 	}
-	// Rune by rune so each cell can take the emphasis. Cells line up with
-	// display runes one to one (drawAt's rule), so a span's offsets ARE
-	// cell offsets from x; a clip's trailing … inherits whatever its cell
+	// The display line is padded, so its runes ARE its cells and a span's
+	// offsets count both; a clip's trailing … inherits whatever its cell
 	// would have had.
 	em := diffEmphasisStyle(bg, fg)
 	k := 0 // index into emph, advanced as the walk passes each span
-	col := 0
-	for _, ch := range clipRunes(line, w) {
+	cells.DrawFunc(a.screen, x, y, w, clipRunes(line, w), func(col int) tcell.Style {
 		for k < len(emph) && col >= emph[k].To {
 			k++
 		}
-		st := text
 		if k < len(emph) && col >= emph[k].From {
-			st = em
+			return em
 		}
-		a.screen.SetContent(x+col, y, ch, nil, st)
-		col++
-	}
+		return text
+	})
 }
 
 // diffEmphasisStyle is the changed-word style on a side whose text is fg

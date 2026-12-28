@@ -64,6 +64,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/editor"
 )
 
@@ -680,9 +681,7 @@ func (m *conflictModal) draw(a *App) {
 		"Your version has unsaved edits.",
 	}
 	for i, ln := range lines {
-		if runeLen(ln) > mw-4 {
-			ln = string([]rune(ln)[:mw-4])
-		}
+		ln = cells.Cut(ln, mw-4)
 		drawAt(a.screen, mx+(mw-runeLen(ln))/2, my+4+i, ln, c.body)
 	}
 
@@ -705,10 +704,7 @@ func (m *conflictModal) draw(a *App) {
 	// Hover hint — the discoverability half of a four-way choice, where
 	// the labels alone can't say what each one costs.
 	if m.hover >= 0 && m.hover < len(conflictChoices) {
-		hint := conflictChoices[m.hover].hint
-		if runeLen(hint) > mw-4 {
-			hint = string([]rune(hint)[:mw-4])
-		}
+		hint := cells.Cut(conflictChoices[m.hover].hint, mw-4)
 		st := tcell.StyleDefault.Background(c.bg).Foreground(a.theme.Muted)
 		drawAt(a.screen, mx+(mw-runeLen(hint))/2, my+9, hint, st)
 	}

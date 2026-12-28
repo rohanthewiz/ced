@@ -204,8 +204,5 @@ func (a *App) lspProgressSuffix() string {
 		text += fmt.Sprintf(" %d%%", item.percent)
 	}
 	const maxProgressText = 48
-	if r := []rune(text); len(r) > maxProgressText {
-		text = string(r[:maxProgressText-1]) + "…"
-	}
-	return " · " + def.id + ": " + text
+	return " · " + def.id + ": " + elide(text, maxProgressText)
 }

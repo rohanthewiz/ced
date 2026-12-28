@@ -68,6 +68,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 )
 
@@ -753,22 +754,9 @@ func (m *gitPushModal) drawCheckRow(a *App, i int, on bool, label string) {
 	drawAt(a.screen, mx+2, inputRow, text, inputSt)
 }
 
-// gitPushClip truncates s to at most w cells. Rune-sliced, not
-// byte-sliced: branch names carry non-ASCII often enough (and the
-// warning line starts with ⚠) that a byte cut would emit a broken rune.
-func gitPushClip(s string, w int) string {
-	if w <= 0 {
-		return ""
-	}
-	r := []rune(s)
-	if len(r) <= w {
-		return s
-	}
-	if w == 1 {
-		return "…"
-	}
-	return string(r[:w-1]) + "…"
-}
+// gitPushClip truncates s to at most w cells, the cut marked, and to
+// nothing where there is no room.
+func gitPushClip(s string, w int) string { return cells.Clip(s, w) }
 
 // -----------------------------------------------------------------------------
 // Keyboard

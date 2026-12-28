@@ -59,6 +59,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/finder"
@@ -1179,11 +1180,7 @@ func (a *App) drawCompletionRow(item *lsp.CompletionItem, m completionMatch,
 	// The detail tail gets whatever is left after the label, and only
 	// when at least a few cells remain — a two-character sliver of a
 	// signature is noise, not information.
-	label := []rune(item.Label)
-	labelW := len(label)
-	if labelW > avail {
-		labelW = avail
-	}
+	labelW := min(runeLen(item.Label), avail)
 	tail := ""
 	if item.Detail != "" {
 		if room := avail - labelW - 2; room >= 6 {
@@ -1195,13 +1192,12 @@ func (a *App) drawCompletionRow(item *lsp.CompletionItem, m completionMatch,
 	for _, h := range m.hits {
 		hits[h] = true
 	}
-	for i := 0; i < labelW; i++ {
-		st := rowStyle
+	cells.DrawFunc(a.screen, col, ry, avail, item.Label, func(i int) tcell.Style {
 		if hits[i] {
-			st = hitOnRow
+			return hitOnRow
 		}
-		a.screen.SetContent(col+i, ry, label[i], nil, st)
-	}
+		return rowStyle
+	})
 	if tail != "" {
 		drawAt(a.screen, mx+mw-2-runeLen(tail), ry, tail, mutedStyle)
 	}
@@ -1211,12 +1207,8 @@ func (a *App) drawCompletionRow(item *lsp.CompletionItem, m completionMatch,
 // unmarked truncation reads as the server having said less than it did —
 // the same rule capLines follows one dimension over.
 func elide(s string, w int) string {
-	runes := []rune(s)
-	if len(runes) <= w {
-		return s
-	}
-	if w <= 1 {
+	if w < 1 && s != "" {
 		return "…"
 	}
-	return string(runes[:w-1]) + "…"
+	return cells.Clip(s, w)
 }

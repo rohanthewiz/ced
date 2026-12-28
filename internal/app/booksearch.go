@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rohanthewiz/ced/internal/book"
 	"github.com/rohanthewiz/ced/internal/crash"
@@ -191,7 +192,7 @@ func bookSearchRows(hits []bookHit) []findAllRow {
 		rows = append(rows, findAllRow{
 			line: h.Src, nth: h.Nth, width: h.Width,
 			text: lead + strings.ReplaceAll(string(rs[h.Col:]), "\t", " "),
-			hit:  runeLen(lead), hitW: h.Width,
+			hit:  utf8.RuneCountInString(lead), hitW: h.Width,
 			path:  h.page.Path,
 			label: elide(h.page.Title, bookSearchLabelMax),
 		})

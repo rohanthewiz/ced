@@ -55,6 +55,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/filetree"
 )
@@ -670,19 +671,7 @@ func (a *App) copyFolderLabel() string {
 		return "Copy folder"
 	}
 	rel := a.relativeFolderLabel(folder)
-	const maxLen = maxLabelSuffix
-	suffix := " (" + rel + ")"
-	if runeLen(suffix) > maxLen {
-		keep := maxLen - len(" (…)")
-		if keep < 4 {
-			keep = 4
-		}
-		if keep < len(rel) {
-			rel = "…" + rel[len(rel)-keep:]
-		}
-		suffix = " (" + rel + ")"
-	}
-	return "Copy folder" + suffix
+	return "Copy folder" + labelSuffix(" (", rel, ")")
 }
 
 // menuPasteItem pastes the file clipboard into the active folder (or
@@ -705,13 +694,8 @@ func (a *App) pasteItemLabel() string {
 		return "Paste " + fileClipLabel(a.fileClipPaths)
 	}
 	base := filepath.Base(a.fileClipPaths[0])
-	const maxLen = maxLabelSuffix
-	if runeLen(base) > maxLen {
-		// Keep the tail — the name and extension are the informative part.
-		r := []rune(base)
-		base = "…" + string(r[len(r)-maxLen+1:])
-	}
-	return "Paste " + base
+	// Keep the tail — the name and extension are the informative part.
+	return "Paste " + cells.ClipFront(base, maxLabelSuffix)
 }
 
 // -----------------------------------------------------------------------------

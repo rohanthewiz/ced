@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/theme"
@@ -1332,10 +1333,7 @@ func (a *App) drawGitPanelListRow(row, px, ry, listW int) {
 		text += " "
 	}
 	text += f.Rel
-	if runeLen(text) > listW-1 {
-		text = string([]rune(text)[:listW-2]) + "…"
-	}
-	drawAt(a.screen, px, ry, text, st)
+	drawAt(a.screen, px, ry, cells.Clip(text, listW-1), st)
 	// Give the index (X) column weight when it carries a staged change —
 	// " M" vs "M " is a one-column difference that's easy to miss, and
 	// it's now the panel's whole staged indicator. The code always
@@ -1414,7 +1412,8 @@ func gitPanelStatusColor(code string, th theme.Theme) tcell.Color {
 // returns dropped. drawAt draws a tab as ONE cell, so without this a
 // tab-indented file (every Go file) loses its depth — `\t\treturn nil`
 // would read as ` return nil`. Must run BEFORE clipping, since the
-// clip counts cells.
+// clip counts cells. Wide characters come back padded (cells.Pad): the
+// panes' selection, emphasis and horizontal scroll all index by column.
 //
 // The `+`/`-`/space column is kept verbatim and the stops are counted
 // from the cell AFTER it, so code lines up with the source's own tab
@@ -1437,7 +1436,7 @@ func diffDisplayLine(line string) string {
 func diffDisplayLineCols(line string, cols int) string {
 	line = strings.TrimRight(line, "\r")
 	if !strings.ContainsRune(line, '\t') {
-		return line // the common case: nothing to rewrite, no allocation
+		return cells.Pad(line) // the common case: nothing to rewrite, no allocation
 	}
 	n := 0
 	for n < cols && n < len(line) {
@@ -1461,9 +1460,9 @@ func diffDisplayLineCols(line string, cols int) string {
 			continue
 		}
 		b.WriteRune(r)
-		col++
+		col += cells.RuneWidth(r)
 	}
-	return b.String()
+	return cells.Pad(b.String())
 }
 
 // diffPrefixColsAt is how many prefix columns lines[idx] carries: read

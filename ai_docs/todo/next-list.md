@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-175**
+**Next ID: N-177**
 
 ## Open
 
@@ -62,15 +62,21 @@ plus the LSP work done in the seeding session itself
   poor trade. macOS's `bsdtar` reads several; shelling out to it would lose
   the staging and `os.Root` guarantees unless its output is staged as well.
 
-- **N-174** · raised `2026-1228-1234-n167-mermaid-diagrams` · value medium
-  **A double-width character hides the one after it.** `日本語 text` is drawn
-  `日語text`, in the source view as well as the preview (seen in the real
-  binary). ced counts one cell per rune on purpose (`RuneVisualWidth`,
-  editor/indent.go, calls wide characters "a separate, larger project"), and
-  the terminal gives these two. Nothing is lost in the file. A fix has to
-  reach every place that turns a rune index into a column: the editor's
-  render, hit-test and wrap, the preview, tables, mermaid boxes
-  (internal/mermaid/label.go) and the panels.
+- **N-175** · raised `2026-1228-1245-n170-n174-bulk-delete-wide-characters` · value medium
+  **Git's diffs and logs spell a non-ASCII path in octal.** The git panel and
+  the git log show `"a/\350\263\207…"` for `資料/日本語.txt` (seen in the real
+  binary). It is git's `core.quotePath`, on by default. Passing
+  `-c core.quotePath=false` to the commands whose text is shown would do it;
+  check that whatever reads a path back out of a diff header
+  (`diffTargetLine`, `gitLogDetailTarget`) copes with both spellings.
+
+- **N-176** · raised `2026-1228-1245-n170-n174-bulk-delete-wide-characters` · value low
+  **Combining marks and joined emoji still take a cell per rune.** A mark
+  typed as its own code point, or 👨‍👩‍👧, is drawn as its parts with blanks
+  between them, because ced draws one rune per cell (`cells.RuneWidth` never
+  answers 0 for text). Also, Chinese and Japanese prose in the preview wraps
+  at spaces or hard at the edge, not between any two characters as those
+  scripts allow. Do it when someone writes such text in ced.
 
 ## Validate
 
@@ -727,6 +733,17 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-28, `2026-1228-1245-n170-n174-bulk-delete-wide-characters` —
+  **N-174** A double-width character no longer hides the one after it. New
+  package `internal/cells` measures, cuts, wraps and draws text by terminal
+  cells (checked against tcell for every code point up to U+3FFFF), and the
+  editor, the preview, mermaid boxes, the tree, the tabs, every panel and
+  every dialog use it. Preview, diff panes and chat hold padded text, so
+  selection and find still index by column, and copies are stripped. A last
+  pass over the frame mends characters that a popup's border cuts in half.
+  Checked by tests on each surface and in the real binary (source, preview,
+  find, git panel in both layouts, git log, tree, tabs, dialogs).
 
 - closed 2026-12-28, `2026-1228-1245-n170-n174-bulk-delete-wide-characters` —
   **N-170** Deleting a ticked folder and a file inside it is one delete and

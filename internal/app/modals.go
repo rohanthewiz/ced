@@ -19,6 +19,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/rohanthewiz/ced/internal/book"
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/filetree"
 	"github.com/rohanthewiz/ced/internal/unpack"
@@ -1017,10 +1018,7 @@ func (m *confirmModal) draw(a *App) {
 		// OK button. The body is left-aligned because scp/ssh stderr
 		// usually starts with file paths that read poorly when centered.
 		for i, line := range m.lines {
-			if runeLen(line) > mw-4 {
-				line = string([]rune(line)[:mw-4])
-			}
-			drawAt(a.screen, mx+2, my+3+i, line, c.body)
+			drawAt(a.screen, mx+2, my+3+i, cells.Cut(line, mw-4), c.body)
 		}
 		ok := m.okButton(a)
 		drawButton(a.screen, ok.x, ok.y, "[  OK  ]", c.bg, a.theme.Accent, true)
@@ -1208,10 +1206,7 @@ func (m *dirtyModal) draw(a *App) {
 	c.drawFrame(a.screen, mx, my, mw, mh, m.title)
 
 	// Message — centered, truncated if too long.
-	msg := m.message
-	if runeLen(msg) > mw-4 {
-		msg = msg[:mw-4]
-	}
+	msg := cells.Cut(m.message, mw-4)
 	drawAt(a.screen, mx+(mw-runeLen(msg))/2, my+4, msg, c.body)
 
 	// Buttons. Cancel is neutral, Discard is red (destructive),
@@ -1709,21 +1704,13 @@ func drawButton(scr tcell.Screen, x, y int, label string, modalBG tcell.Color, f
 		// Focused button: invert — the label sits on a tinted block.
 		st = tcell.StyleDefault.Background(fg).Foreground(modalBG).Bold(true)
 	}
-	col := 0
-	for _, r := range label {
-		scr.SetContent(x+col, y, r, nil, st)
-		col++
-	}
+	drawAt(scr, x, y, label, st)
 }
 
-// runeLen returns the visible cell count of s (one cell per rune).
-func runeLen(s string) int {
-	n := 0
-	for range s {
-		n++
-	}
-	return n
-}
+// runeLen is the number of cells s takes on screen: one per rune, two for
+// the CJK characters and emoji that are drawn that wide (widecells.go). For
+// an index into s, use utf8.RuneCountInString.
+func runeLen(s string) int { return cells.Width(s) }
 
 // trimSpace strips ASCII whitespace from both ends of s. Tiny dependency-free
 // substitute for strings.TrimSpace so this file doesn't grow imports.

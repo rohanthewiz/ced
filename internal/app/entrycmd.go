@@ -56,6 +56,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/filetree"
 	"github.com/rohanthewiz/ced/internal/history"
 )
@@ -159,10 +160,7 @@ func entryCmdTitleName(path string, isDir bool) string {
 	if isDir {
 		name += "/"
 	}
-	if r := []rune(name); len(r) > entryCmdTitleMax {
-		name = "…" + string(r[len(r)-entryCmdTitleMax+1:])
-	}
-	return name
+	return cells.ClipFront(name, entryCmdTitleMax)
 }
 
 // entryCmdSeed is the field's starting text: the newest remembered

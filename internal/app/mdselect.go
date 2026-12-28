@@ -36,6 +36,7 @@ package app
 import (
 	"strings"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/editor"
 )
 
@@ -194,7 +195,9 @@ func (a *App) mdSelText() string {
 			b.WriteByte('\n')
 		}
 		if from < to {
-			b.WriteString(strings.TrimRight(string(rs[from:to]), " "))
+			// Stripped: a selected wide character comes with the
+			// filler that holds its second cell.
+			b.WriteString(strings.TrimRight(cells.Strip(string(rs[from:to])), " "))
 		}
 	}
 	return b.String()

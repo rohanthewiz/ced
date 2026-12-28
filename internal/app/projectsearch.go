@@ -53,6 +53,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -397,15 +398,7 @@ func (a *App) activeFolderRowLabel(base string) string {
 		return base
 	}
 	rel := a.relativeFolderLabel(a.activeFolder)
-	suffix := " (" + rel + ")"
-	if runeLen(suffix) > maxLabelSuffix {
-		keep := max(maxLabelSuffix-runeLen(" (…)"), 4)
-		if r := []rune(rel); keep < len(r) {
-			rel = "…" + string(r[len(r)-keep:])
-		}
-		suffix = " (" + rel + ")"
-	}
-	return base + suffix
+	return base + labelSuffix(" (", rel, ")")
 }
 
 // projectSearchRows compacts each hit into a display row, reusing the
@@ -416,7 +409,7 @@ func (a *App) projectSearchRows(hits []search.Hit) []findAllRow {
 	rows := make([]findAllRow, 0, len(hits))
 	for _, h := range hits {
 		text, trimmed := compactLine(h.Text)
-		n := runeLen(text)
+		n := utf8.RuneCountInString(text) // hit is an index into it
 		hit, hitW := h.Col-trimmed, h.Width
 		if hit < 0 {
 			hitW += hit

@@ -395,10 +395,7 @@ func mcpResultLines(text string) []string {
 				len(raw)-mcpResultMaxLines))
 			break
 		}
-		if len([]rune(line)) > mcpResultMaxWidth {
-			line = string([]rune(line)[:mcpResultMaxWidth-1]) + "…"
-		}
-		out = append(out, line)
+		out = append(out, elide(line, mcpResultMaxWidth))
 	}
 	return out
 }

@@ -100,6 +100,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
@@ -648,12 +649,8 @@ func (a *App) drawHunkTip() {
 // clipRunes cuts s to at most w cells, ending in "…" when it had to cut,
 // so a clipped line says it runs on.
 func clipRunes(s string, w int) string {
-	r := []rune(s)
-	if len(r) <= w {
-		return s
+	if w == 1 {
+		return cells.Cut(s, w) // one letter says more than a lone …
 	}
-	if w <= 1 {
-		return string(r[:max(w, 0)])
-	}
-	return string(r[:w-1]) + "…"
+	return cells.Clip(s, w)
 }

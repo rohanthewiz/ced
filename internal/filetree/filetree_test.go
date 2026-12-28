@@ -1940,7 +1940,7 @@ func TestRootStarCol_Layout(t *testing.T) {
 		{"proj", 4, 3},  // smallest panel that still gets a star
 		{"proj", 3, 0},  // too narrow: no star at all
 		{"", 40, 2},     // nameless root still gets its button
-		{"日本語", 40, 5},  // measured in runes, like drawString paints
+		{"日本語", 40, 8},  // measured in cells, two for each of these
 	}
 	for _, c := range cases {
 		if got := rootStarCol(c.name, c.w); got != c.want {

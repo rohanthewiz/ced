@@ -1007,6 +1007,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   after `closeGrace` and ALWAYS Waits. Inbound: Content-Length capped
   at 64MB; ndjson skips non-JSON-RPC lines and over-long ones. Servers
   mid-handshake sit in `a.lsp.handshakes` so `lspShutdown` closes them.
+- A peer names its requests as it likes (TypeScript 7: `"ts1"`): an id that
+  is no integer is kept raw (`message.peerID`) and answered through
+  `answerTo`, never parsed (N-101; it used to end the connection).
 - Several servers, ONE PER FILE by extension (lspservers.go; extensions
   disjoint). Installing the binary is the opt-in.
   Alternates may carry `lspCommandTraits` (keyed by argv[0], N-101):

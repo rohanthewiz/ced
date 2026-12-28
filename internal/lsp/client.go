@@ -50,13 +50,72 @@ const callTimeout = 5 * time.Second
 // message is the JSON-RPC envelope, used for both directions. Which
 // fields are set determines the shape: ID+Method = request,
 // ID+Result/Error = response, Method alone = notification.
+//
+// An id is a number OR a string, chosen by whoever asks. ced numbers its own
+// requests, so ID stays an integer: it is the key of Client.pending. A server
+// may name its requests as it likes, and TypeScript 7 sends "ts1"; that used
+// to fail the whole message, and with it the connection, a moment after the
+// handshake. Such an id is kept as it was written in peerID, and an answer
+// carries it back unread (answerTo). At most one of the two is set.
 type message struct {
+	JSONRPC string
+	ID      *int64
+	peerID  json.RawMessage
+	Method  string
+	Params  json.RawMessage
+	Result  json.RawMessage
+	Error   *respError
+}
+
+// wireMessage is message as it is spelled on the wire, its id still raw.
+type wireMessage struct {
 	JSONRPC string          `json:"jsonrpc"`
-	ID      *int64          `json:"id,omitempty"`
+	ID      json.RawMessage `json:"id,omitempty"`
 	Method  string          `json:"method,omitempty"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  json.RawMessage `json:"result,omitempty"`
 	Error   *respError      `json:"error,omitempty"`
+}
+
+// UnmarshalJSON reads a message, sorting its id into ID or peerID. A null id
+// (an error about a request the peer could not read) counts as none.
+func (m *message) UnmarshalJSON(data []byte) error {
+	var w wireMessage
+	if err := json.Unmarshal(data, &w); err != nil {
+		return err
+	}
+	*m = message{JSONRPC: w.JSONRPC, Method: w.Method, Params: w.Params, Result: w.Result, Error: w.Error}
+	if len(w.ID) == 0 || string(w.ID) == "null" {
+		return nil
+	}
+	var n int64
+	if json.Unmarshal(w.ID, &n) == nil {
+		m.ID = &n
+	} else {
+		m.peerID = w.ID
+	}
+	return nil
+}
+
+// MarshalJSON writes a message with whichever id it holds.
+func (m message) MarshalJSON() ([]byte, error) {
+	id := m.peerID
+	if m.ID != nil {
+		id = strconv.AppendInt(nil, *m.ID, 10)
+	}
+	return json.Marshal(wireMessage{JSONRPC: m.JSONRPC, ID: id, Method: m.Method,
+		Params: m.Params, Result: m.Result, Error: m.Error})
+}
+
+// isRequest reports whether m asks for an answer: a method and an id of
+// either kind.
+func (m *message) isRequest() bool {
+	return m.Method != "" && (m.ID != nil || m.peerID != nil)
+}
+
+// answerTo starts the response to a request, under the id it came with.
+func answerTo(m *message) *message {
+	return &message{JSONRPC: "2.0", ID: m.ID, peerID: m.peerID}
 }
 
 // respError is the JSON-RPC error object of a failed response.
@@ -395,7 +454,7 @@ func (c *Client) readLoop() {
 			break
 		}
 		switch {
-		case m.ID != nil && m.Method != "":
+		case m.isRequest():
 			// Server→client request. A minimal client still has to
 			// answer these or gopls blocks waiting (it really does —
 			// workspace/configuration gates type-checking).
@@ -484,11 +543,14 @@ func (c *Client) respondToServer(m *message) {
 				// -32601 (method not found) is the honest default for a
 				// request this client declines to handle; the message
 				// says why.
-				_ = c.send(&message{JSONRPC: "2.0", ID: m.ID,
-					Error: &respError{Code: -32601, Message: err.Error()}})
+				resp := answerTo(m)
+				resp.Error = &respError{Code: -32601, Message: err.Error()}
+				_ = c.send(resp)
 			default:
 				raw, _ := json.Marshal(res)
-				_ = c.send(&message{JSONRPC: "2.0", ID: m.ID, Result: raw})
+				resp := answerTo(m)
+				resp.Result = raw
+				_ = c.send(resp)
 			}
 		}()
 		return
@@ -523,7 +585,9 @@ func (c *Client) autoRespond(m *message) {
 		result = empties
 	}
 	raw, _ := json.Marshal(result)
-	_ = c.send(&message{JSONRPC: "2.0", ID: m.ID, Result: raw})
+	resp := answerTo(m)
+	resp.Result = raw
+	_ = c.send(resp)
 }
 
 // maxMessageBytes caps one inbound message (N-126d). An uncapped

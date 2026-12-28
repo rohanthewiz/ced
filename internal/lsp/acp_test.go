@@ -173,6 +173,29 @@ func TestACPOnRequestAnswers(t *testing.T) {
 	}
 }
 
+// TestACPOnRequestTextID: a hook's answers, good or bad, go back under a
+// text id too. The line used to be skipped as noise, so an agent naming its
+// requests that way would have waited for ever.
+func TestACPOnRequestTextID(t *testing.T) {
+	onRequest := func(method string, params json.RawMessage) (any, error) {
+		if method == "bad" {
+			return nil, fmt.Errorf("no")
+		}
+		return "fine", nil
+	}
+	_, agt, done := pipeClientACP(t, nil, onRequest, nil)
+	defer done()
+
+	agt.write(t, `{"jsonrpc":"2.0","id":"q-1","method":"good","params":{}}`)
+	if resp := agt.read(t); string(resp.peerID) != `"q-1"` || string(resp.Result) != `"fine"` {
+		t.Errorf("answer = %s %s", resp.peerID, resp.Result)
+	}
+	agt.write(t, `{"jsonrpc":"2.0","id":"q-2","method":"bad","params":{}}`)
+	if resp := agt.read(t); string(resp.peerID) != `"q-2"` || resp.Error == nil {
+		t.Errorf("refusal = %s %+v", resp.peerID, resp.Error)
+	}
+}
+
 // TestACPOnRequestError pins the failure side: a hook error becomes a
 // JSON-RPC error response (not a dropped request the agent would block
 // on forever).

@@ -210,6 +210,64 @@ func TestServerRequestAutoReply(t *testing.T) {
 	}
 }
 
+// TestServerRequestTextID: a server may name its requests with text
+// (TypeScript 7 sends "ts1"). The request is answered under that very id, and
+// the connection goes on; it used to end there (N-101).
+func TestServerRequestTextID(t *testing.T) {
+	exited := make(chan error, 1)
+	c, srv, done := pipeClient(t, nil, func(err error) { exited <- err })
+	defer done()
+
+	srv.write(t, `{"jsonrpc":"2.0","id":"ts1","method":"client/registerCapability","params":{}}`)
+	resp := srv.read(t)
+	if string(resp.peerID) != `"ts1"` || resp.ID != nil || string(resp.Result) != "null" {
+		t.Fatalf("reply = id %v / %s, result %s; want id \"ts1\", null", resp.ID, resp.peerID, resp.Result)
+	}
+
+	// ced's own numbered calls still find their answers afterwards.
+	got := make(chan error, 1)
+	go func() { got <- c.Call("x", nil, nil) }()
+	m := srv.read(t)
+	srv.write(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"result":null}`, *m.ID))
+	select {
+	case err := <-got:
+		if err != nil {
+			t.Errorf("Call after a text id = %v", err)
+		}
+	case err := <-exited:
+		t.Fatalf("the connection ended: %v", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("Call never returned")
+	}
+}
+
+// TestMessage_IDRoundTrip: an id leaves as it came in, whatever JSON it is,
+// and "no id" stays none.
+func TestMessage_IDRoundTrip(t *testing.T) {
+	for _, tc := range []struct {
+		in, out string
+		request bool
+	}{
+		{`{"jsonrpc":"2.0","id":7,"method":"m"}`, `{"jsonrpc":"2.0","id":7,"method":"m"}`, true},
+		{`{"jsonrpc":"2.0","id":0,"method":"m"}`, `{"jsonrpc":"2.0","id":0,"method":"m"}`, true},
+		{`{"jsonrpc":"2.0","id":"a \u00e9","method":"m"}`, `{"jsonrpc":"2.0","id":"a \u00e9","method":"m"}`, true},
+		{`{"jsonrpc":"2.0","id":1.5,"method":"m"}`, `{"jsonrpc":"2.0","id":1.5,"method":"m"}`, true},
+		{`{"jsonrpc":"2.0","id":null,"error":{"code":1,"message":"x"}}`, `{"jsonrpc":"2.0","error":{"code":1,"message":"x"}}`, false},
+		{`{"jsonrpc":"2.0","method":"m"}`, `{"jsonrpc":"2.0","method":"m"}`, false},
+	} {
+		var m message
+		if err := json.Unmarshal([]byte(tc.in), &m); err != nil {
+			t.Fatalf("%s: %v", tc.in, err)
+		}
+		if got := m.isRequest(); got != tc.request {
+			t.Errorf("%s: isRequest = %v", tc.in, got)
+		}
+		if out, err := json.Marshal(&m); err != nil || string(out) != tc.out {
+			t.Errorf("%s came back as %s (%v)", tc.in, out, err)
+		}
+	}
+}
+
 // TestPipeCloseFailsPendingCalls pins the shutdown contract: when the
 // server side dies, in-flight Calls fail promptly (not after the 5s
 // timeout) and onExit fires exactly once.
@@ -1124,6 +1182,7 @@ func FuzzReadMessage(f *testing.F) {
 	f.Add([]byte("Content-Type: x\r\nContent-Length: 2\r\n\r\n{}"))
 	f.Add([]byte("Content-Length: -1\r\n\r\n"))
 	f.Add([]byte("\r\n\r\n"))
+	f.Add([]byte("Content-Length: 39\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":\"a\",\"method\":\"m\"}"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		r := bufio.NewReader(bytes.NewReader(data))
 		for i := 0; i < 4; i++ {

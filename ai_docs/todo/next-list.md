@@ -62,14 +62,6 @@ plus the LSP work done in the seeding session itself
   poor trade. macOS's `bsdtar` reads several; shelling out to it would lose
   the staging and `os.Root` guarantees unless its output is staged as well.
 
-- **N-175** · raised `2026-1228-1316-n170-n174-bulk-delete-wide-characters` · value medium
-  **Git's diffs and logs spell a non-ASCII path in octal.** The git panel and
-  the git log show `"a/\350\263\207…"` for `資料/日本語.txt` (seen in the real
-  binary). It is git's `core.quotePath`, on by default. Passing
-  `-c core.quotePath=false` to the commands whose text is shown would do it;
-  check that whatever reads a path back out of a diff header
-  (`diffTargetLine`, `gitLogDetailTarget`) copes with both spellings.
-
 - **N-176** · raised `2026-1228-1316-n170-n174-bulk-delete-wide-characters` · value low
   **Combining marks and joined emoji still take a cell per rune.** A mark
   typed as its own code point, or 👨‍👩‍👧, is drawn as its parts with blanks
@@ -647,6 +639,16 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
+  **N-175** Git's diffs and logs show a non-ASCII path as it is. Every git
+  READ now runs with `-c core.quotePath=false` (`child.Git`), so the panels,
+  the ✦ commit draft and the cherry-pick overlap get real names; writes don't,
+  as git hands the setting on to the user's hooks. With it a bug that spaces
+  had too: git ends such a name with a tab in the diff's `+++` line, and a
+  double-click in the git log then opened an empty tab under a wrong name.
+  `diffNewPath` reads all of git's spellings. Tested with a real git on
+  `資料/日本語.txt`, `my file.txt` and `q"uote.txt`.
 
 - closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
   **N-143** (blame of a file with long history). Checked in the real binary

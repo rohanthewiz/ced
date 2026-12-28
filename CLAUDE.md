@@ -257,7 +257,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   session (no prompt can reach ced's tty), a context whose cancel
   SIGTERMs the whole GROUP, `WaitDelay`. git goes through `child.Git` /
   `gitReadOutput` / `gitReadRun` (`GIT_TERMINAL_PROMPT=0`, no `GPG_TTY`,
-  `GIT_OPTIONAL_LOCKS=0` on reads) — never `exec.Command("git", …)`
+  `GIT_OPTIONAL_LOCKS=0` and `-c core.quotePath=false` on reads: paths as
+  they are, N-175; a `+++` line's path via `diffNewPath`) — never `exec.Command("git", …)`
   (`TestGitChildrenUseTheConstructor`). Reads: 2m deadline, ended by
   Close. Writes (git writes, formatters 45s, plugins 30s, custom actions
   1h): NOT ended by Close — a kill mid-write leaves index.lock / a

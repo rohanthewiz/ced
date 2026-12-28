@@ -136,7 +136,16 @@ func GitEnv(base []string, read bool) []string {
 // Git builds a detached git child bound to ctx: GitEnv over env, then
 // Detach. The caller owns ctx (and so the deadline) and runs the command
 // the usual way (Output, CombinedOutput, Run, or Start + Wait).
+//
+// Reads spell paths as they are. By default git writes a path outside ASCII
+// in octal and quotes (`"b/\350\263\207.txt"`, core.quotePath), and what a read
+// prints ends up on screen, in a prompt, or matched against real paths
+// (N-175). Not for writes: git hands `-c` settings on to the hooks it runs,
+// and a user's hook should see the repository's own settings.
 func Git(ctx context.Context, env []string, read bool, args ...string) *exec.Cmd {
+	if read {
+		args = append([]string{"-c", "core.quotePath=false"}, args...)
+	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Env = GitEnv(env, read)
 	Detach(cmd)

@@ -27,6 +27,7 @@ package app
 import (
 	"bytes"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -869,11 +870,8 @@ func gitLogDetailTarget(lines []string, idx int) (rel string, line int, ok bool)
 		case strings.HasPrefix(ln, "diff --git"):
 			cur = ""
 			newLine = 0
-		case strings.HasPrefix(ln, "+++ b/"):
-			cur = ln[len("+++ b/"):]
-			newLine = 0
 		case strings.HasPrefix(ln, "+++ "):
-			cur = "" // "+++ /dev/null": the file was deleted, nothing to open
+			cur = diffNewPath(ln) // "" for a deleted file: nothing to open
 			newLine = 0
 		case strings.HasPrefix(ln, "@@"):
 			if _, _, c, _, hok := parseHunkHeader(ln); hok {
@@ -897,6 +895,28 @@ func gitLogDetailTarget(lines []string, idx int) (rel string, line int, ok bool)
 		}
 	}
 	return "", 0, false
+}
+
+// diffNewPath reads the path out of a diff's "+++ b/…" line; "" when there is
+// none ("+++ /dev/null"). Git decorates two kinds of name: one with a space
+// gets a TAB after it, and one with a quote, a backslash or a control
+// character is written as a C string (octal bytes included, which Go's
+// Unquote reads the same way). Taken as they stand, neither names a file.
+func diffNewPath(ln string) string {
+	p := strings.TrimPrefix(ln, "+++ ")
+	if strings.HasPrefix(p, `"`) {
+		u, err := strconv.Unquote(p)
+		if err != nil {
+			return ""
+		}
+		p = u
+	} else {
+		p = strings.TrimSuffix(p, "\t")
+	}
+	if rel, ok := strings.CutPrefix(p, "b/"); ok {
+		return rel
+	}
+	return ""
 }
 
 // gitLogScroll wheels whichever half of the panel the cursor is over:

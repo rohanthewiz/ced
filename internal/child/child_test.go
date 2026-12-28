@@ -97,8 +97,13 @@ func TestDetach_DeadlineEndsTheWholeGroup(t *testing.T) {
 // constructor: argv, environment and the detach wiring all present.
 func TestGit_BuildsADetachedGitCommand(t *testing.T) {
 	cmd := Git(context.Background(), []string{"PATH=/bin"}, true, "-C", "/x", "status")
-	if want := []string{"git", "-C", "/x", "status"}; !slices.Equal(cmd.Args, want) {
-		t.Errorf("args = %v, want %v", cmd.Args, want)
+	if want := []string{"git", "-c", "core.quotePath=false", "-C", "/x", "status"}; !slices.Equal(cmd.Args, want) {
+		t.Errorf("read: args = %v, want %v", cmd.Args, want)
+	}
+	// A write runs hooks, which would inherit the setting.
+	write := Git(context.Background(), []string{"PATH=/bin"}, false, "-C", "/x", "commit")
+	if want := []string{"git", "-C", "/x", "commit"}; !slices.Equal(write.Args, want) {
+		t.Errorf("write: args = %v, want %v", write.Args, want)
 	}
 	if !slices.Contains(cmd.Env, "GIT_OPTIONAL_LOCKS=0") || !slices.Contains(cmd.Env, "GIT_TERMINAL_PROMPT=0") {
 		t.Errorf("env = %v", cmd.Env)

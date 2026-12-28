@@ -330,6 +330,62 @@ func TestGitLogDetailTarget(t *testing.T) {
 	}
 }
 
+// TestDiffNewPath: every way git spells the new side's name comes back as the
+// name itself, the octal one of an unconfigured git included.
+func TestDiffNewPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"+++ b/a/x.go":                         "a/x.go",
+		"+++ b/my file.txt\t":                  "my file.txt",
+		"+++ b/資料/日本語.txt":                     "資料/日本語.txt",
+		`+++ "b/q\"uote.txt"`:                  `q"uote.txt`,
+		`+++ "b/\350\263\207\346\226\231.txt"`: "資料.txt",
+		"+++ /dev/null":                        "",
+		`+++ "b/broken`:                        "",
+	} {
+		if got := diffNewPath(in); got != want {
+			t.Errorf("diffNewPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestGitLog_UnusualFileNames: with a real git, a commit's text shows the
+// names of its files as they are, and a double-click on a changed line opens
+// that file (N-175). Three names git treats specially: outside ASCII, with a
+// space, with a quote.
+func TestGitLog_UnusualFileNames(t *testing.T) {
+	names := []string{"資料/日本語.txt", "my file.txt", `q"uote.txt`}
+	repo := initRepo(t)
+	if err := os.MkdirAll(filepath.Join(repo, "資料"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		writeFileT(t, filepath.Join(repo, n), "one\n")
+	}
+	gitRun(t, repo, "add", "-A")
+	gitRun(t, repo, "commit", "-q", "-m", "names")
+
+	a := newTestApp(t, repo)
+	a.gitLog.toplevel = a.rootDir
+	a.gitLog.detailLines = loadGitLogDetail(a.rootDir, "HEAD", false)
+	text := strings.Join(a.gitLog.detailLines, "\n")
+	if !strings.Contains(text, "+++ b/資料/日本語.txt") || !strings.Contains(text, " 資料/日本語.txt") {
+		t.Errorf("the name is not shown as it is:\n%s", text)
+	}
+	opened := map[string]bool{}
+	for i, ln := range a.gitLog.detailLines {
+		if ln == "+one" {
+			a.gitLogJumpToDetailRow(i)
+			rel, _ := filepath.Rel(a.rootDir, a.activeTabPtr().Path)
+			opened[filepath.ToSlash(rel)] = a.activeTabPtr().Buffer.Lines[0] == "one"
+		}
+	}
+	for _, n := range names {
+		if !opened[n] {
+			t.Errorf("%s was not opened; got %v", n, opened)
+		}
+	}
+}
+
 // TestGitLogPress_ButtonsAndDrags drives the header hit-testing: the
 // rule outside the buttons starts the height drag, the divider column
 // starts the width drag, Actions opens the verb picker, and ✕

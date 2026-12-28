@@ -50,13 +50,6 @@ plus the LSP work done in the seeding session itself
   an unsaved buffer should keep today's date. Offered to the owner, not
   answered yet.
 
-- **N-170** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value medium
-  **Deleting a ticked folder and a file inside it reports a failure that
-  isn't one.** `doDeletePaths` deletes the folder, then can't find the file:
-  "Deleted 1 items; failed: one.go" (confirmed with a probe test). Nothing is
-  lost. Run the set through `outermostPaths` (moveto.go) first, as Move and
-  Trash do.
-
 - **N-171** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
   **A move can't be undone or dragged.** Finder has ⌘Z for a move, and
   dragging a row onto a folder. Undo would be one slot holding the last
@@ -734,6 +727,12 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-28, `2026-1228-1245-n170-n174-bulk-delete-wide-characters` —
+  **N-170** Deleting a ticked folder and a file inside it is one delete and
+  says so ("Deleted pkg"). `doDeletePaths` runs the set through
+  `outermostPaths`, as Move and Trash do. Test:
+  `TestDoDeletePaths_FolderAndAFileInsideIt`, which fails without the fix.
 
 - closed 2026-12-28, `2026-1228-1234-n167-mermaid-diagrams` —
   **N-167** The preview draws mermaid (owner's call: "add the diagrams").

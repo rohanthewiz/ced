@@ -349,7 +349,13 @@ func (a *App) doDeletePath(path string) {
 // the rest: the paths are independent, and refusing to delete the
 // remaining nine because the first was read-only would be a worse
 // answer than doing what could be done and saying what could not.
+//
+// Independent once outermostPaths has been through them, that is: a ticked
+// folder takes a ticked file inside it along, and looking for that file
+// afterwards reported a failure for a delete that had worked (N-170). The
+// count is of what was deleted by name, so that pair reads "Deleted pkg".
 func (a *App) doDeletePaths(paths []string) {
+	paths = outermostPaths(paths)
 	var failed []string
 	done := 0
 	for _, p := range paths {

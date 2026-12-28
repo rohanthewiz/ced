@@ -1082,6 +1082,42 @@ func TestDoDeletePaths_ReportsFailuresByName(t *testing.T) {
 	}
 }
 
+// TestDoDeletePaths_FolderAndAFileInsideIt pins that ticking a folder and a
+// file in it is one delete (N-170): the file goes with its folder, and not
+// finding it afterwards is no failure to report. Both orders, because only
+// tree order put the folder first.
+func TestDoDeletePaths_FolderAndAFileInsideIt(t *testing.T) {
+	for _, fileFirst := range []bool{false, true} {
+		dir := t.TempDir()
+		sub := filepath.Join(dir, "pkg")
+		inside := filepath.Join(sub, "one.go")
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(inside, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		a := newTestApp(t, dir)
+		a.openFile(inside)
+
+		set := []string{sub, inside}
+		if fileFirst {
+			set = []string{inside, sub}
+		}
+		a.doDeletePaths(set)
+
+		if _, err := os.Lstat(sub); err == nil {
+			t.Errorf("fileFirst=%v: the folder survived", fileFirst)
+		}
+		if len(a.tabs) != 0 {
+			t.Errorf("fileFirst=%v: %d tabs still open", fileFirst, len(a.tabs))
+		}
+		if a.statusMsg != "Deleted pkg" {
+			t.Errorf("fileFirst=%v: flash = %q, want %q", fileFirst, a.statusMsg, "Deleted pkg")
+		}
+	}
+}
+
 // TestDoDeletePaths_SingleTargetNamesTheFile pins that a one-item set
 // still reads like the single-file delete it is, rather than "Deleted 1
 // items".

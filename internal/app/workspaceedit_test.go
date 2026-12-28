@@ -534,6 +534,70 @@ func TestApplyWorkspaceEdit_RollsBackOnAFailedWrite(t *testing.T) {
 	}
 }
 
+// TestApplyWorkspaceEdit_TakesBackWhatWasWritten: one file under two names
+// is found out only when the second name's turn comes, with the first already
+// on disk. The edit is refused and the file is as it was.
+func TestApplyWorkspaceEdit_TakesBackWhatWasWritten(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	const body = "var foo int\n"
+	real := wsTestFile(t, a, "a.go", body)
+	link := filepath.Join(a.rootDir, "zlink.go")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	we := &lsp.WorkspaceEdit{Documents: []lsp.DocumentEdit{
+		wsEdit(real, 0, 4, 7, "bar").Documents[0],
+		wsEdit(link, 0, 4, 7, "bar").Documents[0],
+	}}
+	plan, err := a.planWorkspaceEdit(we, "Rename foo → bar", wsRequest{})
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if _, err = a.applyWorkspaceEdit(plan); err == nil || !strings.Contains(err.Error(), "zlink.go changed on disk") {
+		t.Fatalf("apply = %v, want zlink.go refused", err)
+	}
+	if data, _ := os.ReadFile(real); string(data) != body {
+		t.Errorf("a.go = %q, want it back as it was", data)
+	}
+	if a.wsUndoAvailable() {
+		t.Error("a refused edit left an undo behind")
+	}
+}
+
+// TestUndoWorkspaceGroup_OneRefusedFileDoesNotHoldBackTheRest: a file made
+// read-only since the edit can't be put back; the others are, and the message
+// names it.
+func TestUndoWorkspaceGroup_OneRefusedFileDoesNotHoldBackTheRest(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	const body = "var foo int\n"
+	we := &lsp.WorkspaceEdit{}
+	var paths []string
+	for _, n := range []string{"a.go", "b.go", "c.go"} {
+		p := wsTestFile(t, a, n, body)
+		paths = append(paths, p)
+		we.Documents = append(we.Documents, wsEdit(p, 0, 4, 7, "bar").Documents[0])
+	}
+	plan, err := a.planWorkspaceEdit(we, "Rename foo → bar", wsRequest{})
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if ok, why := a.commitWorkspaceEdit(plan); !ok {
+		t.Fatalf("commit: %s", why)
+	}
+	if err := os.Chmod(paths[1], 0o444); err != nil {
+		t.Fatal(err)
+	}
+	a.undoWorkspaceGroup()
+	for i, want := range []string{body, "var bar int\n", body} {
+		if data, _ := os.ReadFile(paths[i]); string(data) != want {
+			t.Errorf("%s = %q, want %q", filepath.Base(paths[i]), data, want)
+		}
+	}
+	if !strings.Contains(a.statusMsg, "NOT written: b.go") {
+		t.Errorf("message = %q, want it to name b.go", a.statusMsg)
+	}
+}
+
 // TestWsForgetTab_DropsTheGroupWhenAParticipantCloses pins that closing a
 // participant drops the journal. A closed tab takes its undo stack with it,
 // so the group could no longer be unwound as one gesture — and a group that

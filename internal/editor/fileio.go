@@ -286,7 +286,45 @@ func WriteFileAtomic(path string, data []byte) error {
 // OUR bytes, and Tab.Save can record it as the version on disk without a
 // second os.Stat that another writer could slip in front of. A rename
 // keeps mtime, size and inode, so the temp file's stat is the target's.
+//
+// It is the two halves of a save in a row: stageFile prepares, publish
+// replaces. SaveAll (savebatch.go) runs the halves apart, over many files.
 func writeFileAtomic(path string, data []byte) (os.FileInfo, error) {
+	s, err := stageFile(path, data, fullSync)
+	if err != nil {
+		return nil, err
+	}
+	info, err := s.publish()
+	if err != nil {
+		return nil, err
+	}
+	if s.tmp != "" {
+		syncDir(filepath.Dir(s.path))
+	}
+	return info, nil
+}
+
+// fullSync flushes a file for good. On macOS that is F_FULLFSYNC, which also
+// empties the drive's own cache and takes some 4ms however small the file. A
+// package var so a test can count the calls (savebatch_test.go). Nothing
+// outside tests may reassign it.
+var fullSync = (*os.File).Sync
+
+// stagedFile is a save that is ready but not yet to be seen: the target is
+// untouched until publish.
+type stagedFile struct {
+	path string // the target, symlinks resolved
+	// tmp is the finished file beside the target, waiting for its name; ""
+	// when the target has to be written in place, which publish then does.
+	tmp  string
+	data []byte
+	perm os.FileMode
+	info os.FileInfo // tmp's stat
+}
+
+// stageFile does everything of a save that can be done before the target
+// changes. flush is how the temp file's bytes are sent to the disk.
+func stageFile(path string, data []byte, flush func(*os.File) error) (*stagedFile, error) {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
@@ -297,16 +335,16 @@ func writeFileAtomic(path string, data []byte) (os.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	perm := os.FileMode(0o644)
+	s := &stagedFile{path: path, data: data, perm: 0o644}
 	if meta.exists {
-		perm = meta.mode
-		if perm&0o200 == 0 {
-			return nil, &ReadOnlyError{Path: path, Mode: perm}
+		s.perm = meta.mode
+		if s.perm&0o200 == 0 {
+			return nil, &ReadOnlyError{Path: path, Mode: s.perm}
 		}
 		if meta.nlink > 1 {
 			// A rename would leave the file's OTHER names on the old
 			// content; the inode is the file here.
-			return writeInPlace(path, data, perm)
+			return s, nil
 		}
 	}
 
@@ -314,7 +352,7 @@ func writeFileAtomic(path string, data []byte) (os.FileInfo, error) {
 	tmp, err := createTemp(dir, "."+base+".ced-*")
 	if err != nil {
 		if tempRefusedByPermission(err) {
-			return writeInPlace(path, data, perm)
+			return s, nil
 		}
 		return nil, err
 	}
@@ -327,7 +365,7 @@ func writeFileAtomic(path string, data []byte) (os.FileInfo, error) {
 			// xattrs; overwriting the original in place keeps them.
 			tmp.Close()
 			os.Remove(tmpName)
-			return writeInPlace(path, data, perm)
+			return s, nil
 		}
 	}
 	if _, err := tmp.Write(data); err != nil {
@@ -337,7 +375,7 @@ func writeFileAtomic(path string, data []byte) (os.FileInfo, error) {
 	}
 	// Flushed before the rename so a power loss can't publish a name that
 	// points at unwritten blocks.
-	if err := tmp.Sync(); err != nil {
+	if err := flush(tmp); err != nil {
 		tmp.Close()
 		os.Remove(tmpName)
 		return nil, err
@@ -352,19 +390,35 @@ func writeFileAtomic(path string, data []byte) (os.FileInfo, error) {
 		os.Remove(tmpName)
 		return nil, err
 	}
-	if err := os.Chmod(tmpName, perm); err != nil {
+	if err := os.Chmod(tmpName, s.perm); err != nil {
 		// The full mode (setgid included) can't be put on the new inode
 		// — e.g. setgid for a group the user isn't in. The original
 		// already has it: overwrite that in place instead.
 		os.Remove(tmpName)
-		return writeInPlace(path, data, perm)
+		return s, nil
 	}
-	if err := os.Rename(tmpName, path); err != nil {
-		os.Remove(tmpName)
+	s.tmp, s.info = tmpName, info
+	return s, nil
+}
+
+// publish makes a staged save the file, and reports the stat of what it
+// wrote. The caller syncs the directory.
+func (s *stagedFile) publish() (os.FileInfo, error) {
+	if s.tmp == "" {
+		return writeInPlace(s.path, s.data, s.perm)
+	}
+	if err := os.Rename(s.tmp, s.path); err != nil {
+		os.Remove(s.tmp)
 		return nil, err
 	}
-	syncDir(dir)
-	return info, nil
+	return s.info, nil
+}
+
+// discard drops a staged save that will not be published.
+func (s *stagedFile) discard() {
+	if s.tmp != "" {
+		os.Remove(s.tmp)
+	}
 }
 
 // createTemp is os.CreateTemp behind a package var so a test can make the

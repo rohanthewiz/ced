@@ -54,6 +54,7 @@ internal/editor/
   buffer.go tab.go            Position/Buffer ([]string); Tab: path, cursor, anchor, scroll, dirty
   undo.go                     Snapshot stack: coalescing, byte budget
   fileio.go                   Open guards, line-ending/BOM round-trip, atomic save
+  savebatch.go                SaveAll: many tabs written as one batch, one drive flush
   diskstamp.go                Disk version: (mtime,size,inode) stamp + content sum
   encoding.go                 Non-UTF-8 files held as Windows-1252; control-rune stand-ins
   highlight.go syntax.go      Chroma → CLASS grid (1 byte/rune) + palette; re-lex settle policy + grid patch
@@ -1111,7 +1112,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   `Tab.Save`; open files are edited in their buffer and NOT saved.
   Receipt = Find-all project mode (`reportWorkspaceEdit`).
 - Validate everything (`planWorkspaceEdit`, on the main loop), then
-  apply: buffers first, then disk in path order, rollback on failure.
+  apply: buffers first, then disk in path order, rollback on failure. Closed
+  files are written by ONE `editor.SaveAll` (savebatch.go, N-177: stage all →
+  one full flush → rename all), never a `Tab.Save` loop: a full flush is 4ms
+  on a Mac, and 1,600 files froze the window for 20s.
 - Undo journal: one slot above per-tab stacks, validated by `EditRev`
   AND `UndoDepth` (+ mtime for detached). Plain undo claims the group,
   or degrades loudly and clears the slot; `closeTab` drops it.

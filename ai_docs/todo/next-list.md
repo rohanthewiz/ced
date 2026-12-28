@@ -70,15 +70,6 @@ plus the LSP work done in the seeding session itself
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
 
-- **N-177** · raised `2026-1228-1345-n101-tmux-checks-typescript-7` · value medium
-  **A large recipe or project replace freezes the window while it writes.**
-  Measured on a copy of duckdb: 1,637 files, 20.7s to apply and as long to
-  undo, about 12.6ms a file, all on the main loop with nothing on screen to
-  say so (50 files would take 0.6s). The time is likely each file's two disk
-  flushes (`WriteFileAtomic`), which run one after another. Try writing the
-  closed files with a few workers, keeping validate-first and the rollback;
-  if that is still seconds, show progress.
-
 - **N-178** · raised `2026-1228-1345-n101-tmux-checks-typescript-7` · value low
   **`⟳` on a pinned project list loses the pin.** Find in project, a recipe
   and Find in book answer with a new list, which always opens unpinned
@@ -639,6 +630,16 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
+  **N-177** A recipe or replace over many files no longer freezes the window.
+  1,637 files of a duckdb copy: 1.6s to apply and to undo, 20.7s before. The
+  time went into making the drive empty its cache twice per file, which more
+  goroutines don't speed up (measured). `editor.SaveAll` writes all the new
+  texts beside their files, flushes once, then renames, so what each file is
+  promised on a power loss stays the same, and a full disk or a read-only
+  file now stops the edit before anything is replaced. An undo that can't
+  write a file says which; that message used to be overwritten at once.
 
 - closed 2026-12-28, `2026-1228-1345-n101-tmux-checks-typescript-7` —
   **N-175** Git's diffs and logs show a non-ASCII path as it is. Every git

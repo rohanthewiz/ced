@@ -42,8 +42,9 @@
 // and the file that failed is the one nobody notices. So planning does every
 // read, every guard and every conversion while writing nothing, and a single
 // refusal kills the whole edit naming the file and the reason. The disk
-// writes that follow are individually atomic but not collectively so, which
-// is what the rollback is for.
+// writes that follow go out as one batch (editor.SaveAll), which replaces
+// nothing until every file's new text is on the disk; what can still fail
+// after that is a rename, and for that there is the rollback.
 //
 // THE UNDO JOURNAL IS ONE SLOT. Undo is per-Tab everywhere else in this
 // codebase and there is no transaction concept to build on, so the group
@@ -525,28 +526,33 @@ func (a *App) applyWorkspaceEdit(p *wsEditPlan) (map[string][]editor.EditResult,
 	// would also commit whatever else the user had unsaved in that file, and
 	// would bypass format-on-save's prompts and the dirty-close contract.
 	// Auto-save picks them up two seconds later anyway.
+	var closed []*wsParticipant
+	var tabs []*editor.Tab
 	for i := range group.parts {
-		part := &group.parts[i]
-		if part.open {
-			continue
+		if part := &group.parts[i]; !part.open {
+			closed, tabs = append(closed, part), append(tabs, part.tab)
 		}
-		// The clobber guard, in its non-interactive flavour (reconcile.go).
-		// A detached participant was read moments ago during planning, so
-		// a different version means someone wrote the file inside that window —
-		// and this is the one write path that cannot stop to ask, because
-		// half of a cross-file rename is worse than none of it. Refusing
-		// unwinds the whole group through the rollback below, which is
-		// exactly the atomicity story this function is built around.
-		if _, changed := diskChangedUnderTab(part.tab); changed {
-			a.rollbackGroup(group)
-			return nil, fmt.Errorf("%s changed on disk — nothing was written",
-				filepath.Base(part.path))
+	}
+	// The clobber guard, in its non-interactive flavour (reconcile.go).
+	// A detached participant was read moments ago during planning, so
+	// a different version means someone wrote the file inside that window —
+	// and this is the one write path that cannot stop to ask, because
+	// half of a cross-file rename is worse than none of it. Refusing
+	// unwinds the whole group through the rollback below, which is
+	// exactly the atomicity story this function is built around.
+	written, err := editor.SaveAll(tabs, func(t *editor.Tab) error {
+		if _, changed := diskChangedUnderTab(t); changed {
+			return fmt.Errorf("%s changed on disk — nothing was written", filepath.Base(t.Path))
 		}
-		if err := part.tab.Save(); err != nil {
-			a.rollbackGroup(group)
-			return nil, fmt.Errorf("%s: %w", filepath.Base(part.path), err)
-		}
+		return nil
+	})
+	// Stamped before a rollback too: it writes back the files that have one.
+	for _, part := range closed[:written] {
 		part.mtime = part.tab.Mtime
+	}
+	if err != nil {
+		a.rollbackGroup(group)
+		return nil, err
 	}
 
 	a.wsGroup = group
@@ -763,17 +769,13 @@ func (a *App) undoWorkspaceGroup() bool {
 	g := a.wsGroup
 	// Bottom-up over the participants for symmetry with the apply; each
 	// tab's own Undo restores the snapshot filed before its edits.
+	var closed []*editor.Tab
 	for i := len(g.parts) - 1; i >= 0; i-- {
-		p := g.parts[i]
-		if !p.tab.Undo() {
-			continue
-		}
-		if !p.open {
-			if err := p.tab.Save(); err != nil {
-				a.flash(fmt.Sprintf("Undo %s: %s: %v", g.label, filepath.Base(p.path), err))
-			}
+		if p := g.parts[i]; p.tab.Undo() && !p.open {
+			closed = append(closed, p.tab)
 		}
 	}
+	failed := saveClosedFiles(closed)
 	// Re-stamp what undo just produced, so a redo can verify the same way.
 	for i := range g.parts {
 		g.parts[i].undoDepth = g.parts[i].tab.UndoDepth()
@@ -784,7 +786,7 @@ func (a *App) undoWorkspaceGroup() bool {
 	}
 	g.undone = true
 	a.refreshTreeNow()
-	a.flash(fmt.Sprintf("Undid %s (%s)", g.label, plural(len(g.parts), "file", "files")))
+	a.flash(fmt.Sprintf("Undid %s (%s)%s", g.label, plural(len(g.parts), "file", "files"), failed))
 	return true
 }
 
@@ -798,17 +800,13 @@ func (a *App) redoWorkspaceGroup() bool {
 		return false
 	}
 	g := a.wsGroup
+	var closed []*editor.Tab
 	for i := range g.parts {
-		p := g.parts[i]
-		if !p.tab.Redo() {
-			continue
-		}
-		if !p.open {
-			if err := p.tab.Save(); err != nil {
-				a.flash(fmt.Sprintf("Redo %s: %s: %v", g.label, filepath.Base(p.path), err))
-			}
+		if p := g.parts[i]; p.tab.Redo() && !p.open {
+			closed = append(closed, p.tab)
 		}
 	}
+	failed := saveClosedFiles(closed)
 	for i := range g.parts {
 		g.parts[i].undoDepth = g.parts[i].tab.UndoDepth()
 		g.parts[i].editRev = g.parts[i].tab.EditRev
@@ -818,8 +816,33 @@ func (a *App) redoWorkspaceGroup() bool {
 	}
 	g.undone = false
 	a.refreshTreeNow()
-	a.flash(fmt.Sprintf("Redid %s (%s)", g.label, plural(len(g.parts), "file", "files")))
+	a.flash(fmt.Sprintf("Redid %s (%s)%s", g.label, plural(len(g.parts), "file", "files"), failed))
 	return true
+}
+
+// saveClosedFiles writes the closed files of a group whose undo or redo has
+// already happened in memory. Together when that works. If a file won't take
+// it, the rest are still written, one by one: the way back should bring back
+// as much as it can, unlike the apply, which is all or nothing. The answer is
+// the end of the caller's message, "" when all went well. It names the first
+// file that failed and counts the others.
+func saveClosedFiles(tabs []*editor.Tab) string {
+	written, err := editor.SaveAll(tabs, nil)
+	if err == nil {
+		return ""
+	}
+	note, failed := "", 0
+	for _, t := range tabs[written:] {
+		if err := t.Save(); err != nil {
+			if failed++; failed == 1 {
+				note = fmt.Sprintf(" — NOT written: %s (%v)", filepath.Base(t.Path), err)
+			}
+		}
+	}
+	if failed > 1 {
+		note += fmt.Sprintf(" and %d more", failed-1)
+	}
+	return note
 }
 
 // wsDegradeToTabUndo is what plain undo does when the active tab is a

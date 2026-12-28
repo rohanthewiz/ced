@@ -490,18 +490,12 @@ func (t *Tab) DisplayName() string {
 // file we just wrote was changed by someone else. Image tabs return an
 // error since the editor only knows how to read those, not re-encode them.
 func (t *Tab) Save() error {
-	if t.IsImage() {
-		return fmt.Errorf("image tabs are read-only")
-	}
-	if t.Path == "" {
-		return fmt.Errorf("no path set for tab")
-	}
 	// Atomic (temp + rename) rather than a truncating in-place write, and
 	// re-encoded into the byte form the file arrived in. See fileio.go.
 	// An encode refusal (a rune Windows-1252 can't hold, encoding.go)
 	// returns BEFORE anything touches the disk; the *UnencodableError is
 	// passed up as-is so the app can offer the conversion.
-	data, err := t.encode()
+	data, err := t.saveBytes()
 	if err != nil {
 		return err
 	}
@@ -509,6 +503,24 @@ func (t *Tab) Save() error {
 	if err != nil {
 		return err
 	}
+	t.noteSaved(info, data)
+	return nil
+}
+
+// saveBytes is what a save of t writes, or why it can't be saved.
+func (t *Tab) saveBytes() ([]byte, error) {
+	if t.IsImage() {
+		return nil, fmt.Errorf("image tabs are read-only")
+	}
+	if t.Path == "" {
+		return nil, fmt.Errorf("no path set for tab")
+	}
+	return t.encode()
+}
+
+// noteSaved records that data is now t's file; info is the stat of the file
+// as it was written.
+func (t *Tab) noteSaved(info os.FileInfo, data []byte) {
 	t.Dirty = false
 	t.DiskGone = false
 	// The disk now holds exactly this buffer — the baseline Undo / Redo /
@@ -523,7 +535,6 @@ func (t *Tab) Save() error {
 	// clearly a separate intent, so don't let it merge into whatever was
 	// in flight before the save.
 	t.breakUndoGroup()
-	return nil
 }
 
 // readDiskState performs the guarded read every reload path shares:

@@ -331,6 +331,10 @@ check "N-084 change view: alt+n through tmux" has '2 of 2' "$VIEW{esc}n;900@SNAP
 check "N-084 change view: alt+s through tmux" has 'row 3  .*row THREE' "$VIEW{esc}s;900@SNAP;$QUIT"
 PICK="$DIFF;{esc}k;500@Cherry-pick from;600@{enter};900@side;600@{enter};1500@"
 check "N-084 cherry-pick: alt+d, alt+v through tmux" has 'row 9  .*row nine' "$PICK{esc}d;1200@{esc}v;900@SNAP;$QUIT"
+check "N-084 cherry-pick: alt+n through tmux steps to a change" has '▸+row nine' "$PICK{esc}d;1200@{esc}n;900@SNAP;$QUIT"
+# Review all is the walk; ] and [ step in it.
+check "N-084 git walk: ] and [ step through the changes" has 'Change 1 of 2' \
+  "$GITP$(click 20 20);900@];500@];500@[;900@SNAP;$QUIT"
 
 # N-086 · a drag over a diff copies what it covers, and nothing else. In the
 # compare and git panels that is the old side: a press on the new one edits it.
@@ -341,6 +345,10 @@ check "N-086 compare, side by side: only the side pressed" clip '^row 1/row 2/ro
   "$CMP$(click 83 20);900@$(drag 5 24 20 26);1200@SNAP;$QUIT"
 check "N-086 git panel, side by side: only the side pressed" clip '^row 1/row 2/row 3$' \
   "$GITP$(click 87 20);900@$(drag 38 26 44 28);1200@SNAP;$QUIT"
+check "N-086 git log: a drag onto a cut row's … takes the rest of the line" clip '^commit .*(HEAD -> main)$' \
+  "$LOG$(drag 43 21 99 21);1200@SNAP;$QUIT"
+check "N-086 cherry-pick preview: a drag copies" clip '^row 8/-row 9$' "$PICK{esc}d;1200@$(drag 6 23 11 24);1200@SNAP;$QUIT"
+check "N-086 git panel: a hunk's [+] still answers a click" has 'Stage hunk in diff.txt — done' "$GITP$(click 94 25);2000@SNAP;$QUIT"
 # The colour is the default theme's "selection".
 SNAPCMD='tmux -L ced capture-pane -p -e'
 check "N-086 the highlight is there while the button is down" has '48;2;51;70;124m[^m]*AuthorDate' \

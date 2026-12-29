@@ -160,20 +160,12 @@ and `raised`.
   item and never dispatched it). Both are expected to deliver it; close
   on confirmation.
 
-- **N-038** · raised `2026-0930-2002-tab-menu-file-verbs` · value low
-  Tab menu "Move to split →" / "Copy to split →" have only run against
-  the test's fake control socket (`withCtlSpy`). The real binary drew the
-  rows inside cats, but no hand check has clicked one and watched the
-  pane appear and the tab close. Also open: whether a `↓` pair is
-  wanted. It was left out to keep the menu at 15 rows (≡ Cats still has
-  "Open in split ↓").
-
 - **N-040** · raised `2026-0930-2025-tab-groups` · value low
-  Tab groups have never been checked by hand in a real terminal. The
-  run-ced emulator draws no underlines, so the member underline (plain,
-  `tabbar.go`) has only been seen in tests. Look at it in tmux, cats and
-  macOS Terminal.app, and check that the chip reads well on a light
-  theme (`tabGroupChipFG` picks BG or Text by contrast).
+  Tab groups in macOS Terminal.app: does the plain line under a group's tabs
+  show (it gets no coloured one there), and does the chip read? 2026-12-29
+  (`2026-1229-1725-n186-n079-n179-double-esc-tmux-checks`): in cats both read by
+  screenshot, the line in the group's colour, on two dark and two light
+  themes.
 
 - **N-047** · raised `2026-1003-2042-cherry-pick-and-conflicts-ui` · value low
   The conflict UI has only been driven through `run-ced`'s emulator. Hand
@@ -194,17 +186,6 @@ and `raised`.
   auto) inside real tmux splits a pane in the folder (no tmux on the dev
   machine); a custom command (`open -a Ghostty {{DIR}}`) opens there.
   The cats branch and ced's panel branch DID run in the real binary.
-
-- **N-065** · raised `2026-1014-1518-host-theme-tree-colors` · value low
-  The host theme's tree corrections (`catsHostTreeColors`: a panel lighter
-  than bg is dropped for the derived darker sidebar, folders = fg) have
-  only run in tests. run-ced has no cats host, so the synthesized theme
-  never appears there. Hand check inside cats on cats-green and one theme
-  that keeps its panel (Tokyo Night): does the darker tree/tab strip sit
-  well against cats' own sidebar, and do the folder/file tiers read.
-  Since `2026-1028-1801-tab-bar-red-tint` the tab strip is no longer the
-  tree's surface: it wears `tabbar-bg` (sidebar-bg + 8% err), derived
-  from the host's panel and err too. Check that red cast as well.
 
 - **N-066** · raised `2026-1015-1640-tree-recent-folders-star` · value low
   The tree's recent-folders star has only been seen through run-ced's
@@ -252,31 +233,13 @@ and `raised`.
   on ≡ opens the menu — PASS. Still by hand: the dusty red by eye, cats,
   click + Enter quitting.
 
-- **N-071** · raised `2026-1016-2111-recent-folders-local-and-workspace-routing` · value medium
-  Recent folders' Tier-1 routing (catsworkspace.go) has only run against
-  the control-socket spy. Hand check in a real cats, rebuilt with the
-  `workspace.list` `cwd` field (cats 2026-10-16): clicking a project in
-  the tree's ⭑ (1) with a ced open on it in another workspace brings
-  that workspace, tab and pane into view; (2) with only shells in its
-  workspace opens a new ced tab THERE and follows it; (3) with its
-  workspace asleep, or none, opens the tab in the current workspace.
-  Also with an OLDER cats (no `cwd`): the pane-evidence fallback still
-  finds the workspace. And the `./` local half at the bottom reveals,
-  never re-roots.
-
 - **N-073** · raised `2026-1017-2044-button-hover-labels` · value medium
-  Button hover labels have run in unit tests and in the run-ced PTY
-  driver (✕ label drawn over a bare PTY), never through a multiplexer.
-  Hand check in plain tmux (`mouse on`), cats, and macOS Terminal + tmux:
-  resting on ✕ / ≡ / a tab's × / status ⧉ / a panel ⟳ shows the label
-  after ~½s, moving across a multi-cell button (`Actions ▾`) doesn't
-  flicker, a click or key dismisses it without being eaten, and the
-  unpinned Find-all list's ⟳ ◇ ◨ labels draw ABOVE the list. Where no
-  motion is reported, nothing appears and nothing breaks.
-  2026-11-17 (`2026-1117-2326-n139-n151-tmux-harness-clipboard`, N-139 harness, plain tmux 3.5a `mouse on`): a
-  motion report resting on ≡ shows "Action menu" after the dwell — PASS.
-  Still by hand: the other buttons, flicker across `Actions ▾`, the
-  Find-all list's labels, cats and macOS Terminal + tmux.
+  Button hover labels in macOS Terminal + tmux: resting on a button shows its
+  label after ~½s, or, where no motion is reported, nothing appears and
+  nothing breaks. 2026-12-29 (`2026-1229-1725-n186-n079-n179-double-esc-tmux-checks`):
+  in cats the labels of ✕, ≡, a tab's ×, ⧉, a diff's ▼ and the Find-all list's
+  ◇ show, crossing `Actions ▾` doesn't flicker, and a key closes the label and
+  still counts. In tmux ≡ and ▼.
 
 - **N-078** · raised `2026-1020-1857-push-receipt-pr-link` · value medium
   The push receipt rework (ced 0.6.5) has run only in unit tests on a
@@ -295,64 +258,6 @@ and `raised`.
   2026-11-17: N-151 fixed that — an untouched tmux now passes too
   (`tmux load-buffer -w`); `checks.sh` 9/9.
 
-- **N-079** · raised `2026-1021-2049-editor-context-rows-change-view` · value low
-  The change view (hunkview.go) ran in the real binary through run-ced
-  (≡ Git "Show change at caret…" drew the diff + original; `{esc}r` as
-  alt+r reverted the buffer, the bar went, disk untouched). Hand check in
-  tmux and cats: a real click INSIDE the change-bar popup opens it (the
-  popup's "click: revert…" hint reads), alt+r arrives through tmux's Esc
-  folding, the editor right-click rows added the same session (Show
-  change…, Blame this line…, Git status…, New branch…, Toggle line
-  comment, Summarize selection…, Send selection to GoNotes…) appear
-  where expected, and a removal revert after a save lands in place.
-
-- **N-082** · raised `2026-1021-2124-regex-find` · value low
-  Regex find ran only under the simulation screen. Hand check in tmux
-  and cats: the bar's `.*` button draws right of `|W|` and toggles on a
-  click, alt+r in the bar arrives through tmux's Esc folding (and does
-  not fire the `Esc r` leader), a half-typed `(foo` shows "regex:
-  missing closing )" in red, `$1` replace (bar Replace / All and the
-  list's "Replace in N") expands, and the `[regex: off]` chip on the
-  find prompts flips with a click and alt+r.
-  2026-11-17 (`2026-1117-2326-n139-n151-tmux-harness-clipboard`, N-139 harness, tmux 3.5a): "Esc r" sent as one
-  write reaches the find bar as Alt+r through tmux's Esc folding and
-  toggles regex (not Redo): `(fmt` then shows "regex: missing closing )"
-  — PASS. 2026-12-25 (`2026-1225-2349-plugin-recipes-confirm-wrap`, run-ced's PTY, no tmux): `$1` replace
-  expands from the bar's All and from the list's "Replace in N" — PASS.
-  Still by hand: the `.*` click and the prompt chip's click.
-
-- **N-084** · raised `2026-1022-1932-diff-views-split-ws-steppers` · value low
-  The diff views (diffview.go) ran in the real binary through run-ced
-  only via the command palette (git panel side by side, ws hiding a
-  re-indent, "Change 1 of 2", the compare panel's `[↺]`). Hand check in
-  tmux and cats: CLICKS on the header toolbar (▲ ▼ split ws) in the
-  compare panel, git panel and git log, their hover labels, the toolbar
-  shedding on a narrow header, a compare `[↺]` click reverting the
-  buffer, the git walk's `]`/`[`, the cherry-pick preview's
-  alt+n/p/v and the change view's alt+p/n/s through tmux's Esc folding,
-  and the change view's ◂ Prev / Next ▸ / Side by side buttons.
-
-- **N-086** · raised `2026-1023-1213-gitlog-detail-select-copy` · value medium
-  Git log detail drag-select (diffselect.go) ran in the real binary only
-  through run-ced's PTY (scripted SGR press/motion/release → "4 lines
-  copied", highlight painted). Hand check in tmux and cats: the drag
-  highlights live, the release lands on the SYSTEM clipboard via OSC 52
-  through tmux passthrough (paste it outside ced), split mode stays on
-  the pressed side, dragging onto a clipped row's … takes the line's
-  tail, and Esc / a click elsewhere drops the highlight. Since
-  `2026-1104-1610-n067-sql-formatter-real-run` (N-087) the compare panel,
-  the git panel's diff and the cherry-pick preview select the same way
-  (run-ced PTY: a scripted drag across the git panel diff flashed "3
-  lines copied"): check those three too, and that the git panel's hunk
-  chips and the compare `[↺]` still answer a real click.
-  2026-11-17 (`2026-1117-2326-n139-n151-tmux-harness-clipboard`, N-139 harness, tmux 3.5a): a copy's OSC 52 (Copy
-  reference, `/work/main.go:1`) reaches the terminal OUTSIDE tmux with the
-  recommended config (allow-passthrough on) — PASS — and NOTHING reaches
-  it under an untouched tmux, whose default drops the passthrough DCS
-  ced sends: FAIL, raised as N-151. Drag-select itself not scripted.
-  2026-11-17: N-151 fixed that — an untouched tmux now passes too
-  (`tmux load-buffer -w`); `checks.sh` 9/9.
-
 - **N-088** · raised `2026-1025-2017-cmd-up-down-l-g-chords` · value medium
   ⌘↑ / ⌘↓ (top / end of file, ⌘⇧ selecting; the markdown preview's top /
   bottom), ⌘L (Go to line, moved from ⌘G) and ⌘G (git panel toggle) ran
@@ -365,46 +270,6 @@ and `raised`.
   Chrome may resolve it natively the way it does ⌘E (`ed4962c`). If it
   does, note it in metakeys.go / 20-keys.js like ⌘E; Esc j stays the way
   in.
-
-- **N-090** · raised `2026-1025-2232-find-all-esc-revert-and-seam` · value medium
-  Find-all: Esc after a row CLICK keeps the row, `↺ revert loc` (title,
-  key `r`) returns to the origin tab and view, and the right dock's new
-  ┃ seam resizes the column. Verified by simulation tests and run-ced's
-  PTY (a scripted SGR press/motion/release on the seam widened the list
-  by 20 and it stayed open). Hand check in tmux and in cats with a real
-  mouse: click a row then Esc stays there and the hint reads "esc stay";
-  arrows then Esc still restores; ↺ from Find in project after a click
-  goes back to the starting tab; the seam's grip is visible against the
-  theme, the drag tracks from where it was seized, and a pinned panel's
-  seam drags too.
-  2026-11-17 (`2026-1117-2326-n139-n151-tmux-harness-clipboard`, N-139 harness, tmux 3.5a): press / drag / release
-  through tmux's mouse forwarding moves a seam (the tree's, 30 → ≥40) —
-  PASS for drag forwarding; the Find-all seam and the click-then-Esc
-  behaviour are still by hand.
-
-- **N-094** · raised `2026-1026-1159-find-all-live-prompt` · value medium
-  Live Find-all prompt (findalllive.go): seen in run-ced's PTY (the hit
-  centered above the bottom-anchored box, "1 of 1 · enter lists them").
-  Hand check in tmux and cats: typing feels immediate on a large file
-  (it re-scans per keystroke like the find bar), a paste into the prompt
-  lands sensibly, Alt+c/w/r re-ask, Esc puts the view and the find bar's
-  old tint back, and the box sits right on a short window. Since
-  `2026-1026-1447-find-all-no-caret-seed-clear-button` the prompt opens
-  BLANK on an unselected caret word (find bar's text only) and the find
-  prompts carry a `×` / Alt+x clear (seen in run-ced's PTY: × drawn left
-  of ▾, Alt+x empties it). Also check: a real click on the ×, and Alt+x
-  arriving through tmux's Esc folding without firing the `Esc x`
-  plugins leader. Since `2026-1026-1545-find-click-to-line-esc-back`: a click on a line of code
-  outside the unpinned list or the live prompt closes it and lands the
-  caret there (seen in run-ced's PTY: list → Ln 39, prompt → Ln 14 with
-  the view kept), and the find bar's Esc goes back to where it opened
-  (an editor click while it is up makes Esc stay). Hand check in tmux
-  and cats: the click lands on the line under the pointer in both docks,
-  and the bar's Esc / click-then-Esc feel right in daily use.
-  2026-11-17 (`2026-1117-2326-n139-n151-tmux-harness-clipboard`, N-139 harness, tmux 3.5a): Alt+x through tmux's
-  Esc folding empties the Find-all prompt's field and does not arm the
-  Esc-x plugin leader — PASS. Still by hand: a real click on the ×,
-  feel on a large file, cats.
 
 - **N-096** · raised `2026-1027-1312-ai-draft-queued-claim` · value medium
   **First-use ✦ drafts with a real agent.** Fixed in `2026-1027-1312-ai-draft-queued-claim`: the commit
@@ -473,85 +338,12 @@ and `raised`.
   fill is in `drawMenuSearchBox`; if the splits are too loud or too
   faint, the knob is `menuSplitContrast`.
 
-- **N-137** · raised `2026-1110-1630-reliability-performance-usability-audit` · value low
-  **CI's macOS job never gets a runner.** Pushes to `main` start CI since
-  2026-12-29 (the owner enabled workflows for the fork), and Linux passes,
-  last in run 52633700066. The macos-latest job has never run in five tries:
-  after 15 minutes GitHub gives up ("not acquired by Runner of type hosted").
-  It isn't the image: a throwaway branch asked for macos-15 and
-  macos-15-intel and got the same, and macos-14 is no longer offered. Nothing
-  in the repo causes it, and the dev Mac runs the same suite. Until it works,
-  every push ends in a red mark after 15 minutes. **For the user:** take
-  macOS out of the matrix in `test.yml` (recommended: the mark then means
-  something), or keep waiting for GitHub?
-
-- **N-141** · raised `2026-1110-1909-n127-git-status-off-loop` · value low
-  **Focus pacing in a real cats.** The tick slows to 30s after CSI O and
-  refreshes on CSI I (tickpace.go). 2026-12-28: checked in real tmux by the
-  harness (`tmux/checks.sh`, `focus.sh`): with the next pane focused a new
-  file shows after 11–32s, on coming back at once, and without
-  `focus-events` within the 10s tick. Left: the same in cats, which forwards
-  focus per pane, with ced beside a working agent.
-
-- **N-145** · raised `2026-1116-1247-struct-tag-spellcheck` · value low
-  **Struct-tag spelling marks in a real terminal.** run-ced's emulator
-  records colour but not the underline attribute, so only the gold ink
-  was seen. Check in tmux and cats: the underline draws under a
-  misspelled tag word; it reads on gruvbox-dark and super-warm, where
-  DiagWarning sits close to the string colour (#fabd2f vs #b8bb26,
-  #ffcf6b vs #b6c25e, ~1.2–1.3:1 — the underline carries it); and the
-  right-click row arrives through tmux (Button2) — the ≡ Code row is the
-  twin if not.
-  2026-11-30 (`2026-1130-1246-n145-tmux-underline-spelling`, N-139 harness, tmux 3.5a): run-ced's emulator now records
-  underline (SGR 4 / `4:n` / 24, 58 / 59, `:` sub-parameters) and lists
-  it with `-underlines`. A misspelled tag word reaches tmux's OUTER
-  terminal underlined in DiagWarning ink, with the recommended AND an
-  untouched tmux.conf; a right-click (Button2) on it arrives and the
-  editor menu leads with `Fix spelling of "Nmae"…` — PASS, `checks.sh`
-  17/17. This tmux has no RGB feature, so it sends 256 colours: gold vs
-  string goes from 1.22 → 1.27:1 (gruvbox-dark) and 1.32 → 1.66:1
-  (super-warm). The underline still carries the mark either way. cats,
-  from its source (`catway/web/js/18-render.js`): SGR 4 paints a 1px line
-  under each glyph in the glyph's own ink. Still by hand: cats, and the
-  gold-in-green by eye in both themes.
-
-- **N-154** · raised `2026-1207-1742-diff-editing` · value low
-  **Editing in a diff pane, by hand in tmux and cats.** Seen only through
-  run-ced's PTY (compare: click a `+` line, type, `[↺]`, ` edit ` lit;
-  git panel: whole file vs HEAD, leave → flushed, hunks back near the
-  caret). Check in a real tmux and in cats: the terminal caret shows in
-  the pane (not left in the editor) and blinks there; a drag selects in
-  the pane; Shift+wheel / a sideways swipe scrolls it; `Esc s` saves and
-  `Esc u` undoes while editing; ⌘ chords reach the tab. Also by eye: the
-  `[↺]` lane and the `✎` header on a light theme.
-
 - **N-159** · raised `2026-1222-1503-markdown-preview-links` · value low
   Hand check of preview links in a real terminal: an `https://` link
   really opening the browser (only the argv is tested), the copy fallback
   over SSH to a Linux box with no desktop, and whether losing
   double-click-to-edit ON a link annoys. File links, Go back and the hover
   label were seen in the real binary.
-
-- **N-160** · raised `2026-1223-1436-markdown-link-keys` · value low
-  Hand check of the preview's link keys in cats: `Tab`, `Shift-Tab` and
-  `Enter` reach ced and pick / follow, and `Esc o` comes back with the link
-  still picked. 2026-12-28: all four pass in real tmux (`tmux/checks.sh`),
-  and the reversed link reads well on both light themes.
-
-- **N-165** · raised `2026-1225-2349-plugin-recipes-confirm-wrap` · value low
-  Hand check of plugin recipes in cats: `Esc x <key>`, `y`, a real click on
-  `[ Apply to N ]` and on a row's `✕`, the list docked right and pinned, `⟳`.
-  2026-12-28: all of these pass in real tmux (`tmux/checks.sh`). Over a copy
-  of duckdb (3,512 files, 7,432 matching lines) the scan takes 0.3s and the
-  question 0.1s; applying took 21s, now 1.6s (N-177). `⟳` keeps the pin
-  since N-178.
-
-- **N-168** · raised `2026-1226-0107-book-mode-find-nav-boxes` · value low
-  Hand check of book mode in cats: `← →`, Space and PgUp at a page's ends,
-  clicks on the contents panel, the footer, a box's title and a Find in book
-  row, `Esc f` then `Esc`, ↺ and a pinned list, the place kept after a
-  restart. 2026-12-28: all of these pass in real tmux (`tmux/checks.sh`),
-  and the box colours read well on both light themes.
 
 - **N-173** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
   Hand check of Move, Extract and Trash. Seen in the real binary on macOS:
@@ -575,6 +367,10 @@ and `raised`.
   - over ssh, with and without tmux: typing in a full window feels no worse;
   - text another program writes over the screen (`(sleep 5; echo junk) & ced`)
     goes when the pane gets focus back. It used to go at the next key.
+  2026-12-29 (`2026-1229-1725-n186-n079-n179-double-esc-tmux-checks`): in real tmux the
+  screen, colours included, is as it was after the ≡ menu, after a resize, and
+  after stray text and a change of focus; stray text goes in cats too. Left:
+  the ordinary use, a theme switch, and ssh.
 
 - **N-180** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
   **The wave, the dots and the bar cursor by eye.** Built in
@@ -582,13 +378,14 @@ and `raised`.
   the code gets a wavy underline and a misspelled struct tag a dotted one, each
   in its own colour, where `undercolor.go` vouches for the terminal
   (`markDelta`); the cursor is a blinking bar (`cursorstyle.go`, `"cursor"`).
-  The word keeps its coloured ink too, since cats and a tmux without `usstyle`
-  parse the wave and don't draw it. In real tmux the harness reads all three
+  The word keeps its coloured ink too, since a tmux without `usstyle` parses
+  the wave and doesn't draw it. In real tmux the harness reads all three
   from what tmux sends out (`checks.sh`), and a plain line under an untouched
   tmux. Left: look at them in Ghostty or iTerm2. Do the dots read as a mark, or
   should a misspelling be a wave in another colour? With a wave there, would you
-  rather the word kept its syntax colour, as most editors do? In cats, look
-  once cats N-107 is in.
+  rather the word kept its syntax colour, as most editors do? In cats
+  (2026-12-29, by screenshot) the wave, the dots and the bar all show and read,
+  on dark and light themes; a wave under a single comma is one small hook.
 
 ## Roadmap
 
@@ -676,6 +473,79 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-168** Book mode in cats: keys, contents, a box, `Esc f` then `Esc`, Find in book
+  and a pinned list. The footer, ↺ and the kept place passed in tmux.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-165** Plugin recipes in cats: the key, a row's `✕`, pin, `⟳`, dock, Apply and the
+  files written.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-160** The preview's link keys in cats: all four, as in tmux.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-154** Editing in a diff pane in tmux and cats: the caret stands in the pane, a
+  drag selects, a sideways swipe scrolls, `Esc s`, `Esc u`, ⌘S and ⌘Z work, and
+  the `[↺]` lane and the `✎` header read on solarized-light.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-145** Struct-tag spelling by eye in cats: the dotted line reads on gruvbox-dark
+  and super-warm, and on both light themes. tmux was done on 2026-11-30.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-141** Focus pacing in a real cats: with the pane beside focused a new file shows
+  after 23s and 28s, on coming back in 0.1s.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-094** The live prompt in tmux and cats: the `×`, a paste, alt+c, and a click on
+  code. On a file of 60,000 lines (3.4 MB) eight letters typed 30 ms apart were
+  all counted a quarter of a second after the last.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-090** Find-all in tmux and cats: a clicked row stays after Esc, ↺ goes back to
+  the first tab, and the right dock's seam drags, pinned or not. A row reached
+  by arrows stays too; the item still had the older rule.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-086** Drag-select in tmux and cats: the highlight follows the button and Esc
+  drops it, the text reaches the clipboard outside, only the side pressed is
+  copied, a cut row gives its whole tail, and the hunk chips still answer. In
+  the compare and git panels it is the OLD side: a press on the new one edits.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-084** The diff views in tmux and cats: the toolbar's buttons and labels, `[↺]`,
+  the walk's `]` and `[`, and the alt chords of the change view and the
+  cherry-pick preview. How the toolbar sheds is checked by unit tests only.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-082** Regex find in tmux and cats: the bar's `.*`, the prompt's chip, alt+r.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-079** The change view and its doors, in tmux and cats: a click in the popup,
+  alt+r, the menu's Git picker, and a removal reverted after a save.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-071** Recent folders in a real cats: a project with ced open on it comes into
+  view with no new tab, one with only shells gets a ced tab there and is
+  followed, and one whose workspace sleeps opens a tab here. The way round an
+  older cats without `cwd` is checked by unit tests only.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-065** The host theme inside cats, by screenshot: under cats-green and Tokyo
+  Night the tree is darker than the text, folders and files read, and the tab
+  strip's red cast shows without shouting.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-038** Tab menu "Move to split →" and "Copy to split →", clicked in a real cats:
+  the new pane shows the file, and only Move closes the tab. No `↓` pair: the
+  menu is long, and ≡ Cats has it.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-137** CI runs on every push to `main` since the owner enabled workflows, and both
+  jobs pass: Linux in 1m49s, and macOS, which had never been given a runner in
+  five tries, in 4m49s (run 52636034940). It can still sit in GitHub's queue.
 
 - closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
   **N-187** (raised and closed here) Words were written in the ink of frames,

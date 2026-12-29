@@ -213,8 +213,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   push: CI (test.yml) runs on every push to `main` since 2026-12-29 and is
   the only Linux run there is, so look at it after anything a Linux could
   answer differently (`gh run list`; another branch:
-  `gh workflow run test.yml --ref …`). Its macOS job never gets a runner
-  (N-137). It uses the NEWEST Go, not go.mod's; to match it here,
+  `gh workflow run test.yml --ref …`). Its macOS job can wait long for a
+  runner, and the next push cancels a run that is still going. It uses the NEWEST Go, not go.mod's; to match it here,
   `GOTOOLCHAIN=go1.x.y go test ./...`. Tests must not count on macOS (`sh`
   is dash there, MIME types come from the system), and nothing may match a
   standard library error by one release's wording (jsonexplain.go).

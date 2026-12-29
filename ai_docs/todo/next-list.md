@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-179**
+**Next ID: N-184**
 
 ## Open
 
@@ -69,6 +69,41 @@ plus the LSP work done in the seeding session itself
   answers 0 for text). Also, Chinese and Japanese prose in the preview wraps
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
+
+- **N-180** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
+  **Diagnostics as coloured curly underlines.** `StyleDelta.Underline` is a
+  bool, so an error, a warning and a misspelling all get the same straight
+  line. tcell can already send the curly style and SGR 58; `undercolor.go`
+  decides where that is safe, and lists cats, which parses the colour but
+  drops it. Also a bar cursor for text entry (`SetCursorStyle`, never called
+  today). In cats it needs cats N-107 first; other terminals can have it now.
+  Step 2 of the UI plan.
+
+- **N-181** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
+  **Focus mode: one verb that leaves only the text.** Hide every tool window,
+  the tab bar and the status bar, and put exactly that layout back on the way
+  out. Nothing like it exists: each dock is closed by hand. In cats the same
+  verb also asks the host for the whole window (cats N-108); in any other
+  terminal ced's own half stands alone. Must not be written into the saved
+  layout (`session.Entry.Layout`), or a quit from focus mode loses the
+  panels. Step 3 of the UI plan.
+
+- **N-182** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
+  **Two editor views in one ced.** "Open in split" starts a second ced in a
+  cats pane, so the two have separate undo and don't see each other's unsaved
+  text, and outside cats there is no split at all. Wanted: two views on the
+  tab list, including two places in one buffer. The size is in the premise
+  that there is ONE editor: `editorRect`, `activeTabPtr`, mouse routing and
+  `draw` all assume it, and scroll, caret and selection live on `editor.Tab`
+  beside the text, so they have to move to a view first. Plan it before
+  building. Step 4 of the UI plan.
+
+- **N-183** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
+  **Images: open an image file, and show them in the markdown preview.** By
+  the kitty graphics protocol, which kitty, Ghostty and WezTerm have, so it is
+  not a cats-only feature; the fallback is the file's name, type and size.
+  Unicode placeholders tie an image to cells, which is what lets tcell go on
+  owning the screen. In cats it needs cats N-109. Step 5 of the UI plan.
 
 ## Validate
 
@@ -537,6 +572,19 @@ and `raised`.
   against a temp folder; the OS may refuse a terminal without Full Disk
   Access), **Move here** and the taken-name question by mouse, and a large
   folder moved to a slow USB stick or network share.
+
+- **N-179** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
+  A frame sends only the cells that changed (`framescreen.go`): drawing goes to
+  a back buffer, because tcell sent every non-blank cell again after each
+  `Clear`. On a 200×60 screen a frame that changes nothing went from 10.5 KB to
+  28 bytes, and a frame takes no longer to make. Tested against drawing
+  directly, with wide characters and resizes, on simulated terminals. Look at
+  it in real ones:
+  - an hour's ordinary use in cats, and in macOS Terminal or iTerm2: nothing
+    left behind after closing a popup or menu, switching themes, or resizing;
+  - over ssh, with and without tmux: typing in a full window feels no worse;
+  - text another program writes over the screen (`(sleep 5; echo junk) & ced`)
+    goes when the pane gets focus back. It used to go at the next key.
 
 ## Roadmap
 

@@ -2057,6 +2057,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - User themes shadow built-ins in place; "Customize theme…" writes a
   fully expanded `-custom` file and opens it — no color-picker modal.
   Picker keeps the current theme. ≡ View rows.
+- `Theme.Subtle` never inks WORDS (N-187): a control that is off takes `offInk`,
+  quiet text `liftToContrast(th.Muted, bg)`.
 - When adding a color, check it against the background AND its
   neighbours — "ambient, keep it quiet" ships invisible colors.
   `conflict-incoming` is CHOSEN, not aliased (`conflictIncomingHue`): the

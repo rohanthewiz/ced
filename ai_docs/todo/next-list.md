@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-187**
+**Next ID: N-188**
 
 ## Open
 
@@ -676,6 +676,15 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-187** (raised and closed here) Words were written in the ink of frames,
+  about 1.3:1 off the background: a commit's author and dates in the git log,
+  the chat's copy buttons and attachment `×`, the Problems chips that are off,
+  *Review all ▶*, and Cherry-pick's button with nothing ticked. Who and when
+  are lifted to a text's contrast now, the controls to a control's
+  (`offInk`, theme.go). Seen in a screenshot of ced in cats. Checked by
+  `TestQuietInks_ReadOnEveryBuiltin`, which fails on the old code.
 
 - closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
   **N-186** (raised and closed here) A double Esc written at once did nothing,

@@ -459,3 +459,26 @@ func TestActiveThemeSpec_SurvivesADeletedThemeFile(t *testing.T) {
 		t.Errorf("Name = %q, want a fallback to the default", spec.Name)
 	}
 }
+
+// TestQuietInks_ReadOnEveryBuiltin pins the words that are meant to stand back
+// (N-187): a commit's author and dates at a text's contrast, a control that is
+// off at a control's. Both used to wear the ink of frames, about 1.3:1.
+func TestQuietInks_ReadOnEveryBuiltin(t *testing.T) {
+	for _, sp := range theme.Builtins() {
+		th, err := sp.Resolve()
+		if err != nil {
+			t.Fatalf("%s: %v", sp.Name, err)
+		}
+		for _, line := range []string{"Author:     h <h@h>", "CommitDate: Tue Dec 29"} {
+			fg, bg, _ := gitLogDetailStyle(line, th).Decompose()
+			if c := contrastRatio(fg, bg); c < theme.MinTextContrast {
+				t.Errorf("%s: %q reads at %.2f:1", sp.Name, line, c)
+			}
+		}
+		for _, bg := range []tcell.Color{th.BG, th.SidebarBG, th.LineHL} {
+			if c := contrastRatio(offInk(th, bg), bg); c < offContrast {
+				t.Errorf("%s: a control that is off reads at %.2f:1", sp.Name, c)
+			}
+		}
+	}
+}

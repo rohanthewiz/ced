@@ -1141,8 +1141,9 @@ func (a *App) gitLogDetailPaint() diffPaint {
 }
 
 // gitLogDetailStyle colors one `git show` line: the commit header line
-// accented (it carries the hash and decorations), the metadata keys
-// subtle, and everything else through the shared unified-diff palette —
+// accented (it carries the hash and decorations), who and when quieter
+// than the message but readable (Subtle, the ink of frames, stood 1.3:1
+// off the background: N-187), and everything else through the shared unified-diff palette —
 // message and stat lines land on its default text case.
 func gitLogDetailStyle(line string, th theme.Theme) tcell.Style {
 	base := tcell.StyleDefault.Background(th.BG)
@@ -1152,7 +1153,7 @@ func gitLogDetailStyle(line string, th theme.Theme) tcell.Style {
 	case strings.HasPrefix(line, "Author:"), strings.HasPrefix(line, "AuthorDate:"),
 		strings.HasPrefix(line, "Commit:"), strings.HasPrefix(line, "CommitDate:"),
 		strings.HasPrefix(line, "Merge:"), strings.HasPrefix(line, "Date:"):
-		return base.Foreground(th.Subtle)
+		return base.Foreground(liftToContrast(th.Muted, th.BG))
 	default:
 		return gitPanelDiffStyle(line, th)
 	}

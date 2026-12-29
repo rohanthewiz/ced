@@ -672,7 +672,7 @@ func (a *App) drawChatAttachments() {
 	px, _, pw, _ := a.chatPanelRect()
 	th := a.theme
 	st := tcell.StyleDefault.Background(th.SidebarBG).Foreground(th.Muted)
-	btnSt := tcell.StyleDefault.Background(th.SidebarBG).Foreground(th.Subtle)
+	btnSt := tcell.StyleDefault.Background(th.SidebarBG).Foreground(offInk(th, th.SidebarBG))
 	top := a.chatAttachTop()
 	for i, row := range rows {
 		ry := top + i

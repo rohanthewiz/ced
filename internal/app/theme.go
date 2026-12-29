@@ -270,3 +270,15 @@ func (a *App) themeAfterSave(path string) {
 	// takes over that name), and the difference isn't worth detecting.
 	a.applyThemeName(a.themeName, false)
 }
+
+// offContrast is what a quiet control keeps against its surface: WCAG's floor
+// for the parts of a control.
+const offContrast = 3
+
+// offInk is the ink of a control that is off, idle or can't be used yet. It is
+// dimmer than text and still has to be read, since its words say what it would
+// do. Theme.Subtle is not for words: it is the ink of frames and rules, close
+// to the background on purpose (N-187).
+func offInk(th theme.Theme, bg tcell.Color) tcell.Color {
+	return theme.LiftToContrast(th.Muted, bg, offContrast)
+}

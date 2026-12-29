@@ -1144,7 +1144,7 @@ func (a *App) drawGitPanel() {
 	// the log's ⌕ use. Zero width means the panel is too narrow for it
 	// (gitPanelReviewRect), and the drawer drops out with the hit-test.
 	if review := a.gitPanelReviewRect(); review.w > 0 {
-		st := tcell.StyleDefault.Background(th.SidebarBG).Foreground(th.Subtle)
+		st := tcell.StyleDefault.Background(th.SidebarBG).Foreground(offInk(th, th.SidebarBG))
 		if a.gitPanel.walk {
 			st = tcell.StyleDefault.Background(th.Accent).Foreground(th.BG).Bold(true)
 		}

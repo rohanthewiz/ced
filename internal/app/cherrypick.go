@@ -906,7 +906,7 @@ func (m *cherryPickModal) draw(a *App) {
 	drawButton(a.screen, cancel.x, cancel.y, "[ Cancel ]", c.bg, th.Text, false)
 	fg := th.Accent
 	if len(m.ticked) == 0 {
-		fg = th.Subtle
+		fg = offInk(th, c.bg)
 	}
 	drawButton(a.screen, submit.x, submit.y, m.submitLabel(), c.bg, fg, len(m.ticked) > 0)
 }

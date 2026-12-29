@@ -2022,7 +2022,7 @@ func (a *App) drawChatRow(row chatRow, x, ry, w int, idx int) {
 		btn := chatActionRect(row, x, ry, w)
 		if btn.w > 0 {
 			drawAt(a.screen, btn.x, btn.y, chatRowLabel(row),
-				tcell.StyleDefault.Background(th.BG).Foreground(th.Subtle))
+				tcell.StyleDefault.Background(th.BG).Foreground(offInk(th, th.BG)))
 		}
 		return
 	}

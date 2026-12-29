@@ -990,7 +990,7 @@ func (a *App) problemsEmptyText() string {
 func (a *App) problemsChipStyle(c problemsChip) tcell.Style {
 	th := a.theme
 	if !c.on {
-		return tcell.StyleDefault.Background(th.SidebarBG).Foreground(th.Subtle)
+		return tcell.StyleDefault.Background(th.SidebarBG).Foreground(offInk(th, th.SidebarBG))
 	}
 	fg := th.Accent
 	if c.kind != problemsChipScope {

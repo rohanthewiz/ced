@@ -6,9 +6,9 @@
 // =============================================================================
 
 // booksearch.go is "Find in book": every place a query matches in the open
-// book, in reading order, listed in the panel Find in project uses.
+// book, in reading order, listed in the panel Find all in project uses.
 //
-// Find in project can't stand in for it. It reads the source, so it finds
+// Find all in project can't stand in for it. It reads the source, so it finds
 // words in link addresses and comments and misses a phrase with a code span
 // in it; it orders by file name rather than by chapter; it opens files as
 // source, in tabs; and it stops at the project, which a book often isn't in.
@@ -67,7 +67,7 @@ type bookSearchEvent struct {
 // When satisfies the tcell.Event interface.
 func (e *bookSearchEvent) When() time.Time { return e.when }
 
-// menuFindInBook is the ≡ row: ask what to look for, seeded the way Find in
+// menuFindInBook is the ≡ row: ask what to look for, seeded the way Find all in
 // project is, with the text selected on the page first in line.
 func (a *App) menuFindInBook() {
 	a.closeMenu()

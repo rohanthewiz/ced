@@ -9,7 +9,7 @@
 // most recent first, one list per KIND of question.
 //
 // WHY PER KIND. A find query, a replacement and a symbol name answer
-// different questions. The find bar, Find all and Find in project all ask
+// different questions. The find bar, Find all and Find all in project all ask
 // "where does this TEXT occur", so they share one list — a string searched
 // in one file is the string wanted across the project a minute later. A
 // replacement is not something you search for, and a symbol query is a
@@ -37,7 +37,7 @@ import (
 // The search kinds. Each is a separate most-recent-first list.
 const (
 	// SearchFind is literal text searched for: the find bar, Find all in
-	// file, Find in project.
+	// file, Find all in project.
 	SearchFind = "find"
 	// SearchReplace is replacement text: the find bar's replace row and
 	// the Find-all list's "Replace in N results" box.

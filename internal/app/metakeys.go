@@ -161,9 +161,10 @@ func metaAccels() []metaAccel {
 		// (openFindAll). The find bar keeps Esc-f and its ≡ row —
 		// and the list is one ↓ away from the bar anyway, so the two stay
 		// a gesture apart in both directions. ⌘⇧F widens the same search
-		// to the project.
+		// to the project: the VS Code / GoLand keycap for it, and Esc-P's
+		// twin.
 		{key: 'f', action: (*App).menuFindAll, label: "Find all in file"},
-		{key: 'f', shift: true, action: (*App).menuFindInProject, label: "Find in project"},
+		{key: 'f', shift: true, action: (*App).menuFindInProject, label: "Find all in project"},
 		// ⌘W is bound for completeness and is expected to be DEAD in
 		// most hosts: kitty, Ghostty and every browser claim it for
 		// "close the window/tab" before an application sees it. It is

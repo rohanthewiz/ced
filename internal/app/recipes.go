@@ -23,7 +23,7 @@
 //
 // The engine (steps, their order, what is refused) is search/rewrite.go.
 // This file owns only what a person sees, and it owns little of that: the
-// list is Find in project's, and the plan, the confirmation, the rollback,
+// list is Find all in project's, and the plan, the confirmation, the rollback,
 // the receipt and the one-gesture undo are "Replace in N"'s. A saved
 // replace that behaved differently from a typed one would be two features
 // to learn for one idea.

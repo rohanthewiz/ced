@@ -428,7 +428,7 @@ func TestOpenTreeContext_Root(t *testing.T) {
 	a.openTreeContext(a.tree.Root, 5, 5)
 	// "" is a split row between two runs (N-108); the root has no
 	// change-the-entry run, so its split is trimmed with it.
-	wantLabels := []string{"New File", "New Folder", "Find in project…", "Find file in project…", "", "Copy to…", "Zip", "", "Copy name", "Copy rel path", "Copy abs path", "",
+	wantLabels := []string{"New File", "New Folder", "Find all in project…", "Find file in project…", "", "Copy to…", "Zip", "", "Copy name", "Copy rel path", "Copy abs path", "",
 		"Add to favorites…", "", "Open in $EDITOR", fileManagerLabel(), "Open in terminal", "Shell command…", "Refresh"}
 	if len(contextOf(a).items) != len(wantLabels) {
 		t.Fatalf("root context should have %d items, got %d", len(wantLabels), len(contextOf(a).items))

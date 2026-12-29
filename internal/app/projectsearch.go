@@ -5,7 +5,7 @@
 // Copyright: 2026 Rohan Allison. All rights reserved.
 // =============================================================================
 
-// projectsearch.go is "Find in project": every occurrence of a query
+// projectsearch.go is "Find all in project": every occurrence of a query
 // across the whole tree, listed in the SAME panel Find-all uses.
 //
 // Reusing that panel rather than building a list surface is the entire
@@ -42,7 +42,7 @@
 //	tree folder ▸ "Find all in folder…" ─┐
 //	≡ Find "Find all in folder (sub/)" ──┼─▶ promptFindInFolder(dir)
 //	                                     │        │
-//	≡ Find "Find in project" / Esc-P ────┼────────┼─▶ startFolderSearch(q, opts, dir)
+//	≡ Find "Find all in project", Esc-P ─┼────────┼─▶ startFolderSearch(q, opts, dir)
 //	⟳ on a finished list ────────────────┘        │      dir "" = whole project
 //	                                              ▼
 //	                       scopeSearchPaths(index, dir) ─▶ search.Project ─▶ event
@@ -101,14 +101,14 @@ func (a *App) menuFindInProject() {
 	// Captured before openPrompt for the reason openFindAll documents:
 	// opening a modal clears the find bar that may be seeding this.
 	seed := a.projectSearchSeed()
-	a.openFindPrompt("Find in project", "searches every file", seed, func(app *App, v string) {
+	a.openFindPrompt("Find all in project", "searches every file", seed, func(app *App, v string) {
 		// The toggles are read when the search RUNS, not when the prompt
 		// opened — the same moment the query itself is final.
 		app.startProjectSearch(v, app.findOptions())
 	})
 }
 
-// projectSearchSeed is what pre-fills the Find in project prompt, in
+// projectSearchSeed is what pre-fills the Find all in project prompt, in
 // priority order: a single-line selection (the user named the text),
 // then the find bar's query (findAllPromptSeed), then the word under
 // the cursor (caretWordSeed). The caret word is fine here but not in
@@ -149,7 +149,7 @@ func (a *App) startProjectSearch(query string, opts editor.FindOptions) {
 // dir (absolute). dir "" — or the project root itself, which is what a
 // right-click on the tree's root row hands over — is the whole project,
 // so the two verbs are one pipeline and the root case reads exactly like
-// Find in project rather than as a folder that happens to be everything.
+// Find all in project rather than as a folder that happens to be everything.
 func (a *App) startFolderSearch(query string, opts editor.FindOptions, dir string) {
 	if query == "" || a.screen == nil {
 		return
@@ -273,7 +273,7 @@ func (a *App) handleProjectSearch(e *projectSearchEvent) {
 
 // searchScopeDir normalizes a folder scope: "" and the project root
 // both mean "the whole project" and come back as "", so a scoped search
-// of the root is indistinguishable from Find in project — same title,
+// of the root is indistinguishable from Find all in project — same title,
 // same flashes, same ⟳. The tree's root may be spelled differently from
 // rootDir (symlinked checkout), so both are compared.
 func (a *App) searchScopeDir(dir string) string {
@@ -287,13 +287,13 @@ func (a *App) searchScopeDir(dir string) string {
 }
 
 // projectSearchVerb is how flashes and the list title name a search:
-// "Find in project" for the whole tree, "Find in internal/app/" for a
+// "Find all in project" for the whole tree, "Find in internal/app/" for a
 // folder — the folder spelled project-relative, the way the ≡ folder
 // rows spell it (relativeFolderLabel), so the reader sees exactly which
 // subtree the answer covers.
 func (a *App) projectSearchVerb(dir string) string {
 	if dir == "" {
-		return "Find in project"
+		return "Find all in project"
 	}
 	return "Find in " + a.relativeFolderLabel(dir)
 }
@@ -326,9 +326,9 @@ func (a *App) scopeSearchPaths(paths []string, dir string) []string {
 }
 
 // promptFindInFolder asks what to look for under dir, then runs the
-// scoped search. The prompt is Find in project's (menuFindInProject):
+// scoped search. The prompt is Find all in project's (menuFindInProject):
 // same seed ranking, same search-history kind — a query typed here is
-// one the next Find in project should offer, and vice versa — and the
+// one the next Find all in project should offer, and vice versa — and the
 // toggles are read when the search runs, not when the prompt opened.
 //
 // The root goes through here too (the tree root's row): searchScopeDir
@@ -339,7 +339,7 @@ func (a *App) promptFindInFolder(dir string) {
 	dir = a.searchScopeDir(dir)
 	title, hint := "Find all in folder", "searches "+a.relativeFolderLabel(dir)
 	if dir == "" {
-		title, hint = "Find in project", "searches every file"
+		title, hint = "Find all in project", "searches every file"
 	}
 	a.openFindPrompt(title, hint, seed, func(app *App, v string) {
 		app.startFolderSearch(v, app.findOptions(), dir)
@@ -347,7 +347,7 @@ func (a *App) promptFindInFolder(dir string) {
 }
 
 // ctxFindInFolder is the tree's folder row "Find all in folder…" (and
-// the root's "Find in project…"): a text search scoped to the clicked
+// the root's "Find all in project…"): a text search scoped to the clicked
 // directory. Folders only — openTreeContext never offers it on a file.
 func ctxFindInFolder(a *App, n *filetree.Node) {
 	if !n.IsDir {
@@ -360,7 +360,7 @@ func ctxFindInFolder(a *App, n *filetree.Node) {
 // the whole project and says so, every other folder gets the folder verb.
 func (a *App) findInFolderContextLabel(n *filetree.Node) string {
 	if a.tree != nil && n == a.tree.Root {
-		return "Find in project…"
+		return "Find all in project…"
 	}
 	return "Find all in folder…"
 }
@@ -371,12 +371,12 @@ func (a *App) findInFolderContextLabel(n *filetree.Node) string {
 // rows (New file, Copy folder…) already target.
 //
 // With no subfolder active the row stays clickable and explains itself
-// rather than quietly becoming a second Find in project: the user asked
+// rather than quietly becoming a second Find all in project: the user asked
 // for a narrower search and should learn how to name the folder.
 func (a *App) menuFindInFolder() {
 	a.closeMenu()
 	if !a.hasActiveSubfolder() {
-		a.flash("Find all in folder: click a folder in the tree first — Find in project searches everything")
+		a.flash("Find all in folder: click a folder in the tree first — Find all in project searches everything")
 		return
 	}
 	a.promptFindInFolder(a.activeFolder)
@@ -581,7 +581,7 @@ func (a *App) clearProjectFindTints() {
 // them", which is the one wrong answer a search tool can give.
 //
 // The heading is what a project-mode producer that is NOT a text search
-// substitutes for "Find in project" — references, today
+// substitutes for "Find all in project" — references, today
 // (lspreferences.go). The truncation clause stays shared rather than
 // duplicated per producer, because the honesty it buys is the part
 // neither of them may skip.
@@ -599,7 +599,7 @@ func (m *findAllModal) titleText() string {
 	if !m.project {
 		return fmt.Sprintf("Find all %s%s", quoteTyped(m.query), note)
 	}
-	verb := "Find in project"
+	verb := "Find all in project"
 	if m.scopeName != "" {
 		// A folder-scoped search names its folder, so a list that
 		// covers one subtree never reads as the whole project's answer.

@@ -212,7 +212,7 @@ func TestFindAllLive_HitUnderThePromptIsCentered(t *testing.T) {
 	}
 }
 
-// TestFindAllLive_ProjectPromptStaysInert: Find in project walks every
+// TestFindAllLive_ProjectPromptStaysInert: Find all in project walks every
 // file, so its prompt is not live.
 func TestFindAllLive_ProjectPromptStaysInert(t *testing.T) {
 	a, _ := seedFindAllApp(t)

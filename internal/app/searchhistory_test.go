@@ -445,7 +445,7 @@ func TestFindVerbs_OfferTheirHistory(t *testing.T) {
 	a.closeModal()
 	a.menuFindInProject()
 	if m, ok := a.modal.(*promptModal); !ok || m.histKind != history.SearchFind {
-		t.Fatalf("Find in project prompt: %#v", a.modal)
+		t.Fatalf("Find all in project prompt: %#v", a.modal)
 	}
 }
 

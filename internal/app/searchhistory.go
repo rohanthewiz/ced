@@ -6,7 +6,7 @@
 // =============================================================================
 
 // searchhistory.go is the history dropdown every find input carries: the
-// find bar's Find and Repl rows, the Find all in file, Find in project
+// find bar's Find and Repl rows, the Find all in file, Find all in project
 // and Go to symbol in project prompts, and the Find-all list's replace
 // box. It lists what was searched here before, most recent first, and
 // picking a row puts it in the field. FILTER boxes (the Find-all list's,

@@ -666,7 +666,7 @@ func builtinMenuGroups() []menuGroup {
 			// in-file list uses (projectsearch.go). Sits under its
 			// filename twin because they answer the same question at two
 			// scopes, and the shifted leader says so.
-			{label: "Find in project", shortcut: "esc P", action: (*App).menuFindInProject, enabled: (*App).hasProjectSearch},
+			{label: "Find all in project", shortcut: "esc P", action: (*App).menuFindInProject, enabled: (*App).hasProjectSearch},
 			// The same search narrowed to the active folder — the ≡ twin
 			// of the tree folder row "Find all in folder…". Labelled with
 			// the folder it will search; with none active it explains
@@ -1668,7 +1668,7 @@ type App struct {
 	// book is the folder being read as a book, if any (book.go).
 	book bookState
 
-	// projectSearchSeq generation-stamps "Find in project" runs so a
+	// projectSearchSeq generation-stamps "Find all in project" runs so a
 	// result launched before the user changed their mind can't open a
 	// list over whatever they're doing now. See projectsearch.go.
 	projectSearchSeq int

@@ -235,6 +235,28 @@ func TestMetaAccelFindsAllInFile(t *testing.T) {
 	}
 }
 
+// TestMetaAccelFindsAllInProject pins ⌘⇧F to the project-wide search, in
+// both spellings of a shifted chord. ⌘F sits on the same key and is also a
+// find, so a shift flag that got lost would still open A prompt, only over
+// the wrong scope: the title is what tells the two apart.
+func TestMetaAccelFindsAllInProject(t *testing.T) {
+	armMetaHost(t)
+	for name, ev := range map[string]*tcell.EventKey{
+		"kitty, f + shift": metaKeyEv('f', true),
+		"shifted rune F":   tcell.NewEventKey(tcell.KeyRune, 'F', tcell.ModMeta),
+	} {
+		a, _ := seedFindAllApp(t)
+		a.handleKey(ev)
+		p, ok := a.modal.(*promptModal)
+		if !ok {
+			t.Fatalf("%s: opened %T, want the project search prompt", name, a.modal)
+		}
+		if p.title != "Find all in project" {
+			t.Fatalf("%s: prompt title = %q, want %q", name, p.title, "Find all in project")
+		}
+	}
+}
+
 // The shift half of the table, in BOTH spellings a host may send it in:
 // kitty reports the unshifted codepoint with the shift bit (⌘⇧P =
 // 'p'+Shift+Meta), while an emitter reporting the produced character

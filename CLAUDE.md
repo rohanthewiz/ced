@@ -894,7 +894,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   Esc-e replace.
 
 ### Search history (history/searches.go, app/searchhistory.go)
-- Lists per KIND (`find` shared by find bar / Find all / Find in
+- Lists per KIND (`find` shared by find bar / Find all / Find all in
   project; `replace`; `symbol`; plus `copyto` — Copy to…'s folders — and
   `entrycmd` — Shell command…'s templates, the two kinds that are not
   searches), MRU, exact dedupe, `MaxSearches` 25,
@@ -956,7 +956,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - Filter box seeded with the query; the seed is INERT until edited.
 - Opening: only a single-line selection searches silently; otherwise
   prompt pre-filled (`findAllPromptSeed`: the find bar's query ONLY —
-  never the caret word, since the live prompt searches its seed; Find in
+  never the caret word, since the live prompt searches its seed; Find all in
   project's inert prompt still adds it, `caretWordSeed`), seed read
   BEFORE `openPrompt`.
 - The in-file prompt is LIVE (findalllive.go): `promptModal.onEdit` /
@@ -1374,7 +1374,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   CASE-SENSITIVE by default (unlike the bar). `NewRewriter` refuses at
   LOAD what would silently delete: a missing `replace` (pointer field), a
   `$1_x`-style reference to no group. Shares `projectSearchSeq` with Find
-  in project (same list, last ask wins). Dirty tabs are scanned from
+  all in project (same list, last ask wins). Dirty tabs are scanned from
   their buffers. No shell, so no trust question; user-scoped like every
   plugin.
 - **GoNotes** (internal/gonotes, app/gonotes.go, Esc-a-n): body is the

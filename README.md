@@ -696,7 +696,7 @@ within half a second tap one of the letters below.
 | `Esc f`     | Find in file         |
 | `Esc F`     | Find all in file (list every match) |
 | `Esc e`     | Replace in file      |
-| `Esc P`     | Find in project      |
+| `Esc P`     | Find all in project  |
 | `Esc j`     | Go to line           |
 | `Esc p`     | Find file in project |
 | `Esc B`     | Recent files         |
@@ -788,7 +788,7 @@ lists, and most terminals keep `⌘W` for closing their own window.
 | `⌘⇧P` | Command palette | `Esc k` |
 | `⌘O` | Open file | ≡ **File ▸ Open file…** — a typed path, anywhere on disk |
 | `⌘F` | Find all in file | `Esc F` |
-| `⌘⇧F` | Find in project | `Esc P` |
+| `⌘⇧F` | Find all in project | `Esc P` |
 | `⌘W` | Close tab | `Esc w` |
 | `⌘D` | Duplicate line | ≡ **Edit ▸ Duplicate line** (`Ctrl-D`) |
 | `⌘/` | Toggle comment | `Esc /` |
@@ -851,7 +851,7 @@ which is also a safe answer to a quick `Esc`, `Enter`.
 | Recent folders / locations | `alt+r` | `⧉` on the **MRU** heading — copy those folders |
 | Recent folders / locations | `alt+f` | `⧉` on the **MFU** heading — copy those folders |
 
-"Find prompts" are the prompts of **Find all in file**, **Find in
+"Find prompts" are the prompts of **Find all in file**, **Find all in
 project** and **Find all in folder**. Three `Alt` keys aren't button
 twins and so aren't listed: `alt+↑` / `alt+↓` scroll the cherry-pick and
 Reformat JSON previews, `alt+Enter` in the find bar closes it and stays
@@ -1015,7 +1015,7 @@ See [Reading a folder as a book](#reading-a-folder-as-a-book).
 | `Whole word: off` / `Whole word: on` | | Whole-word matching. |
 | `Regex: off` / `Regex: on` | | Treat queries as RE2 regular expressions. |
 | `Find file in project` | `esc p` | Fuzzy file finder. See [Find file in project](#find-file-in-project). |
-| `Find in project` | `esc P` | Search every file's text. |
+| `Find all in project` | `esc P` | Search every file's text. |
 | `Find all in folder` / `Find all in folder (<folder>)` | | The same search, inside the active folder. |
 | `Find files in folder` / `Find files in folder (<folder>)` | | The file finder, inside the active folder. |
 
@@ -1194,7 +1194,7 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 | --- | --- | --- |
 | `New File` | folders, the project | Create a file in this folder (asks for the name). |
 | `New Folder` | folders, the project | Create a folder in this folder. |
-| `Find all in folder…` / `Find in project…` | folders, the project | Search the text of every file under this folder (the project, on its root row). |
+| `Find all in folder…` / `Find all in project…` | folders, the project | Search the text of every file under this folder (the project, on its root row). |
 | `Find files in folder…` / `Find file in project…` | folders, the project | The file finder, limited to this folder. |
 | `Rename` | not the project | Rename the file or folder. |
 | `Move to Trash` | not the project | Move it to the Trash. Unsaved edits are saved into it first. |
@@ -1292,7 +1292,7 @@ except for the rows whose answer is a view of the file or an edit to it
 | `Add bookmark` / `Remove bookmark` | a saved file | Bookmark the clicked line, or remove its bookmark. |
 | `Label bookmark…` | a bookmarked line | Give the bookmark a name. |
 | `Copy reference (path:line)` | a saved file | Put `<absolute path>:<line>` for the clicked line on the system clipboard. |
-| `Search project for "<word>"` | a word under the caret | Find in project for that word (or a one-line selection). |
+| `Search project for "<word>"` | a word under the caret | Find all in project for that word (or a one-line selection). |
 | `Git…` | in a repository | A picker: *Show change…* (on a changed line — the change bar's diff, with **Revert**), *Blame this file* / *Hide blame* (a saved file — the blame column, as `Esc A`), *Git status…*, *New branch…*. |
 
 The right-click puts the caret where you clicked first, so every
@@ -1658,7 +1658,7 @@ Replacing works on the source only, so switch to it first.
 In a [book](#reading-a-folder-as-a-book), **≡ → View ▸ Book → Find in
 book…** searches all the pages and lists what it finds in reading order,
 each hit beside the title of its chapter. Click one to turn to that page.
-It is the list [Find in project](#find-in-file) uses: `/` narrows it, `p`
+It is the list [Find all in project](#find-in-file) uses: `/` narrows it, `p`
 keeps it open while you read, `r` goes back to the page you started from.
 
 ### Links in the markdown preview
@@ -1863,7 +1863,7 @@ bar directly under the editor, above the status bar:
   in this project; `Enter` or a click puts one in the box, `Delete` or
   its `×` forgets it. The replace row's `Repl▾` does the same for recent
   replacements (so does the list's replace box, under its `⇄▾`), and the
-  **Find all in file**, **Find in project** and **Go to symbol in
+  **Find all in file**, **Find all in project** and **Go to symbol in
   project** prompts offer theirs under a `▾`. The
   lists live in the project's `.ced/history.bytdb` — written only for a
   git repository (or a folder that already has a `.ced/`); anywhere
@@ -1914,7 +1914,7 @@ previews the one the list would open on, and the prompt counts them
 (`3 of 12`). `Enter` opens the list; `Esc` puts everything back; a click
 on a line of code closes the prompt and puts the cursor on that line.
 
-**Across the project.** `Esc P` (or `≡` → **Find in project**, or `⌘⇧F`)
+**Across the project.** `Esc P` (or `≡` → **Find all in project**, or `⌘⇧F`)
 searches the contents of every file the project finder indexes — so
 `.gitignore` applies — and lists the hits in the same panel, one row per
 match with its path. Walking the rows with the arrow keys doesn't open
@@ -1930,7 +1930,7 @@ folder…** runs the same search over just that folder's files; the list's
 title names the folder (`Find in internal/app/ "needle"`) and `⟳` re-runs
 it over the same folder. `≡` → **Find all in folder (sub/)** is the same
 search on the folder you last clicked in the tree. On the project root
-the row reads **Find in project…**.
+the row reads **Find all in project…**.
 
 The list and project search match the way the bar's `Aa`, `|W|` and `.*`
 are set when they run — the title says "(match case)" / "(whole word)" /
@@ -2552,7 +2552,7 @@ So a formatter for any language is three lines:
 
 A **recipe** is a find-and-replace saved under a name, so you can run it
 again across the whole project without retyping it. Think of a rename or
-a cleanup you do repeatedly: instead of opening Find in project, turning
+a cleanup you do repeatedly: instead of opening Find all in project, turning
 on regex and typing both sides each time, you write it down once and
 press a key.
 
@@ -2596,7 +2596,7 @@ How it compares with the other ways to replace text:
 | | works on | review before it applies | saved |
 |---|---|---|---|
 | Find bar (`Esc e`) | the open file | no, but one undo | no |
-| Find in project, then replace | the whole project | yes | no |
+| Find all in project, then replace | the whole project | yes | no |
 | Shell command (`"output": "replace"`) | the open file or selection | no, but one undo | yes |
 | **Recipe** | the whole project | yes | yes |
 
@@ -2608,7 +2608,7 @@ is written.
 **Running one.** Use the menu, the palette, or `Esc x g`. ced scans
 the files the project finder indexes — unsaved edits included — and
 lists every line it **would** change, old text → new, in the same list
-[Find in project](#find-in-file) uses. Nothing is written yet:
+[Find all in project](#find-in-file) uses. Nothing is written yet:
 
 - `Enter` or a click opens a line; `Delete` or its `✕` leaves that line
   out; `/` filters by path or text, and only the listed lines apply.
@@ -3508,7 +3508,7 @@ and `rc.grsh` (sourced by the terminal panel).
 │   ├── app/                  # Event loop, layout, menus, modals, panels, every user-facing verb
 │   ├── editor/               # Buffer, tab, undo, file IO + safe saves, syntax, find/replace, soft wrap
 │   ├── diff/                 # Patience line differ + word-level diff for side-by-side views
-│   ├── search/               # Find in project over the file index; plugin recipe scan
+│   ├── search/               # Find all in project over the file index; plugin recipe scan
 │   ├── finder/               # Project file index + fuzzy matcher
 │   ├── filetree/             # Lazy directory tree with identity-preserving refresh + type-to-find
 │   ├── format/               # Formatters, trust store, JSON/SQL/CSV checks, in-process JSON + SQL formatters

@@ -23,7 +23,7 @@ import (
 )
 
 // TestFindInProject_AlwaysAsksAndSeedsFromTheSelection pins the seeding
-// rule: Find in project ALWAYS opens the prompt (a whole-tree walk is
+// rule: Find all in project ALWAYS opens the prompt (a whole-tree walk is
 // worth one Enter to confirm), and the box is pre-filled with the
 // selection when there is one, else the word under the cursor.
 func TestFindInProject_AlwaysAsksAndSeedsFromTheSelection(t *testing.T) {
@@ -662,7 +662,7 @@ func TestProjectList_AnswerToAnotherQuestion(t *testing.T) {
 }
 
 // TestFindInFolder_RootIsAProjectSearch: the tree root's row hands over
-// the root, which must read as Find in project — no scope on the event,
+// the root, which must read as Find all in project — no scope on the event,
 // so the title and ⟳ behave exactly like the ≡ row's search.
 func TestFindInFolder_RootIsAProjectSearch(t *testing.T) {
 	a, root := folderSearchApp(t)
@@ -674,7 +674,7 @@ func TestFindInFolder_RootIsAProjectSearch(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected the find-all panel, got %T", a.modal)
 	}
-	if got := m.titleText(); !strings.HasPrefix(got, "Find in project ") {
+	if got := m.titleText(); !strings.HasPrefix(got, "Find all in project ") {
 		t.Errorf("title = %q, want the project title", got)
 	}
 }
@@ -727,7 +727,7 @@ func TestTreeContext_FindAllInFolderOnFoldersOnly(t *testing.T) {
 	a.closeModal()
 
 	a.openTreeContext(a.tree.Root, 5, 5)
-	if find(contextOf(a).items, "Find in project…") == nil {
+	if find(contextOf(a).items, "Find all in project…") == nil {
 		t.Error("the root row should offer the project search")
 	}
 	a.closeModal()
@@ -989,7 +989,7 @@ func TestProjectReplace_PatternIsQuotedAsTyped(t *testing.T) {
 	a, root := projectSearchApp(t)
 	runProjectSearchOpts(t, a, root, `(need)\w+`, []string{"alpha.go"}, editor.FindOptions{Regex: true})
 	m := a.modal.(*findAllModal)
-	if got := m.titleText(); !strings.HasPrefix(got, `Find in project "(need)\w+"`) {
+	if got := m.titleText(); !strings.HasPrefix(got, `Find all in project "(need)\w+"`) {
 		t.Errorf("title = %s", got)
 	}
 	m.replace = newTextField(`$1\le`)

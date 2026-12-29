@@ -301,7 +301,7 @@ type findAllModal struct {
 	// text search — "References to" (lspreferences.go). It is the ONLY
 	// thing such a producer is allowed to change: a second cross-file
 	// list that behaved differently row-for-row would be a second feature
-	// wearing this one's face. Empty means "Find in project".
+	// wearing this one's face. Empty means "Find all in project".
 	heading string
 	// recipe is the plugin recipe this list is a preview of (recipes.go),
 	// nil for every other producer. It is the one exception to heading's
@@ -462,7 +462,7 @@ func (a *App) findAllSelectionQuery() string {
 // in the find bar (the user typed it), else nothing.
 //
 // The word under the caret is deliberately NOT a seed here, though Find
-// in project still offers it (projectSearchSeed). This prompt is LIVE
+// all in project still offers it (projectSearchSeed). This prompt is LIVE
 // (findalllive.go): its pre-fill is searched the moment it opens, which
 // tints the file and moves the caret to a preview. A word the caret
 // merely happens to sit in was never pointed at, so a search on it is
@@ -479,7 +479,7 @@ func (a *App) findAllPromptSeed() string {
 
 // caretWordSeed is the word the caret sits in (or just after), quoted
 // under regex. Empty when the caret is in whitespace or there is no
-// buffer. It is a GUESS, so only an inert prompt (Find in project) may
+// buffer. It is a GUESS, so only an inert prompt (Find all in project) may
 // use it as a pre-fill; see findAllPromptSeed for why the live one
 // doesn't.
 func (a *App) caretWordSeed() string {

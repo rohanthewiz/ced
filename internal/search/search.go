@@ -6,7 +6,7 @@
 // =============================================================================
 
 // Package search scans a list of files for a query and returns every
-// occurrence, in document order. It is the engine behind "Find in
+// occurrence, in document order. It is the engine behind "Find all in
 // project"; the UI that shows the results is app/projectsearch.go.
 //
 // Pure Go rather than shelling out to ripgrep or grep. Both would be

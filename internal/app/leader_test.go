@@ -514,7 +514,7 @@ func TestHandleKey_LeaderTimesOut(t *testing.T) {
 // from doubleEscMs: a shifted leader lands later than a lowercase one
 // because the hand has to find Shift first (measured in the cats mac app
 // at ~1.1s for Esc→P). Under the old 500ms window that 'P' typed itself
-// into the buffer instead of opening Find in project.
+// into the buffer instead of opening Find all in project.
 func TestHandleKey_ShiftedLeaderAfterSlowReach(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "t.txt")
@@ -532,7 +532,7 @@ func TestHandleKey_ShiftedLeaderAfterSlowReach(t *testing.T) {
 		t.Fatalf("slow Esc→P should fire the leader, but typed %q", got)
 	}
 	if _, ok := a.modal.(*promptModal); !ok {
-		t.Fatalf("slow Esc→P should open the Find in project prompt, got %T", a.modal)
+		t.Fatalf("slow Esc→P should open the Find all in project prompt, got %T", a.modal)
 	}
 }
 

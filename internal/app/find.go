@@ -325,7 +325,7 @@ func (a *App) applyFindOptions() {
 
 // findOptions is the App's toggles as the matcher's struct — the ONE
 // place Aa / |W| turn into editor.FindOptions. The find bar, the Find-all
-// list and Find in project all read it, so a search narrowed in the bar
+// list and Find all in project all read it, so a search narrowed in the bar
 // stays narrowed when it becomes a list; before they shared it, the
 // lists quietly matched a case-insensitive substring whatever the
 // toggles said.
@@ -407,7 +407,7 @@ const (
 )
 
 // openFindPrompt is openSearchPrompt for a TEXT search (Find all in
-// file, Find in project / folder): find history, plus the find bar's
+// file, Find all in project / folder): find history, plus the find bar's
 // three options as chips on the button row, keyed by the bar's own
 // chords so the hands don't have to learn a second set:
 //

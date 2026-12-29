@@ -25,6 +25,8 @@ syntax-highlighted editor, status bar. One static Go binary, no CGO.
 - **tmux folds Esc sequences into Alt events**: a fast double-Esc arrives
   as `KeyEsc+ModAlt`, "Esc s" as `Alt+s`. handleKey treats Alt+Esc as the
   menu toggle and Alt+<bound rune> as that leader. Keep those branches.
+  tcell itself swallows ESC ESC in one write, so esctty.go sits between it and
+  the terminal and passes the pair on as `CSI 27;3u` (N-186).
 - **Every file action also lives in the main ≡ menu** — macOS Terminal +
   tmux often swallow right-click, so right-click is never the only path.
 - **Right-click is `tcell.ButtonSecondary` (Button2), NOT `Button3`**
@@ -112,6 +114,7 @@ internal/app/
   crashsafety.go              Panic / SIGHUP / SIGTERM / tty-loss exits: rescue, Fini, re-panic
   recovered.go                ≡ File "Recovered edits…": this project's rescues (crash.List), open / compare
   inputburst.go               One frame per wheel/motion burst
+  esctty.go                   A double Esc written at once, respelled for tcell's parser
   framescreen.go              Back buffer between draw and tcell: a frame sends only the cells that changed
   tickpace.go                 Refresh tick paced by focus (10s / 30s, focus-in refresh)
   modal.go leader.go whichkey.go  Modal slot; leader table + namespaces; which-key band
@@ -206,11 +209,12 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   stamps, mermaid diagrams); a fuzz find is fixed with a unit test
   and its `testdata/fuzz` entry committed. A perf fix adds a loose
   budget test beside its benchmark. `newTestApp` takes `testing.TB`.
-- `make test` (race detector) / `make coverage`. Run tests locally: CI
-  (test.yml) does NOT run on push on this fork until the owner enables that
-  in the Actions tab. By hand it works, `gh workflow run test.yml`, and is
-  the only Linux run there is: do it after anything a Linux could answer
-  differently. It uses the NEWEST Go, not go.mod's; to match it here,
+- `make test` (race detector) / `make coverage`. Run tests locally before a
+  push: CI (test.yml) runs on every push to `main` since 2026-12-29 and is
+  the only Linux run there is, so look at it after anything a Linux could
+  answer differently (`gh run list`; another branch:
+  `gh workflow run test.yml --ref …`). Its macOS job never gets a runner
+  (N-137). It uses the NEWEST Go, not go.mod's; to match it here,
   `GOTOOLCHAIN=go1.x.y go test ./...`. Tests must not count on macOS (`sh`
   is dash there, MIME types come from the system), and nothing may match a
   standard library error by one release's wording (jsonexplain.go).

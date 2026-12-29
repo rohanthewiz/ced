@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-186**
+**Next ID: N-187**
 
 ## Open
 
@@ -473,17 +473,17 @@ and `raised`.
   fill is in `drawMenuSearchBox`; if the splits are too loud or too
   faint, the knob is `menuSplitContrast`.
 
-- **N-137** · raised `2026-1110-1630-reliability-performance-usability-audit` · value medium
-  **CI runs when started by hand; a push still doesn't start it.** The first
-  Linux run ever (2026-12-26) failed four tests, all fixed in 46395de; Linux
-  has passed since, last on 2026-12-28 (run 52366640197, after N-174). Left:
-  (1) the macos-latest job has never run: twice now GitHub gave up after 15
-  minutes ("The job was not acquired by Runner of type hosted", with a note
-  about macOS arm64 capacity). Nothing in the repo causes that; the same
-  suite passes on the dev Mac with Go 1.26 and 1.27.
-  (2) A user action: open the Actions tab on GitHub and enable workflows
-  for the fork, so that pushes run it. Then reword README's Development
-  section and CLAUDE.md's Tests section, which say to start it by hand.
+- **N-137** · raised `2026-1110-1630-reliability-performance-usability-audit` · value low
+  **CI's macOS job never gets a runner.** Pushes to `main` start CI since
+  2026-12-29 (the owner enabled workflows for the fork), and Linux passes,
+  last in run 52633700066. The macos-latest job has never run in five tries:
+  after 15 minutes GitHub gives up ("not acquired by Runner of type hosted").
+  It isn't the image: a throwaway branch asked for macos-15 and
+  macos-15-intel and got the same, and macos-14 is no longer offered. Nothing
+  in the repo causes it, and the dev Mac runs the same suite. Until it works,
+  every push ends in a red mark after 15 minutes. **For the user:** take
+  macOS out of the matrix in `test.yml` (recommended: the mark then means
+  something), or keep waiting for GitHub?
 
 - **N-141** · raised `2026-1110-1909-n127-git-status-off-loop` · value low
   **Focus pacing in a real cats.** The tick slows to 30s after CSI O and
@@ -676,6 +676,16 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
+  **N-186** (raised and closed here) A double Esc written at once did nothing,
+  and made the next key a leader: Esc, Esc, `q` could quit. tmux writes a
+  quick double tap that way while it waits out its `escape-time`, and tcell's
+  parser (2.13.9 and 2.13.10) starts no timer for it. `esctty.go` sits
+  between the terminal and tcell and passes the pair on as Alt+Esc. The old
+  test sent ced the finished event, so it could not see this. Found by the
+  N-179 tmux check. Checked by `esctty_test.go` through tcell's own parser,
+  in the real binary, and by two checks in `checks.sh`.
 
 - closed 2026-12-29, `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode` —
   **N-181** Focus mode: ≡ View → *Focus mode* leaves only the text. Every

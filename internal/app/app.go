@@ -2226,7 +2226,7 @@ func New(rootDir string) (*App, error) {
 	if abs, err := filepath.Abs(rootDir); err == nil {
 		rootDir = abs
 	}
-	term, err := tcell.NewScreen()
+	term, err := newTerminal()
 	if err != nil {
 		return nil, err
 	}
@@ -3573,7 +3573,7 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 		// Alt+Esc IS a double-Esc. tmux holds a lone ESC for its
 		// escape-time (500ms by default) waiting to disambiguate, so a
 		// fast double-tap reaches us as one buffered "\x1b\x1b" write —
-		// which tcell's parser folds into a single KeyEsc event carrying
+		// which esctty.go hands to tcell as a single KeyEsc event carrying
 		// ModAlt. Without this branch the menu is unreachable by
 		// keyboard inside tmux, the editor's primary habitat.
 		if ev.Modifiers()&tcell.ModAlt != 0 {

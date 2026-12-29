@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # =============================================================================
 # File: .claude/skills/run-ced/tmux/checks.sh
 # Author: Rohan Allison <rohanthewiz@gmail.com>
@@ -16,8 +16,9 @@
 # stay hand checks. The validate items each check speaks to are named in
 # its label; record results there.
 #
-# The checks run SLOTS at a time (default 5), each on its own copy of the
-# project: they would share a .ced/ otherwise. Their results come in the
+# The checks run SLOTS at a time (default 8; they mostly wait), the next one
+# starting as soon as one is done, each on its own copy of the project: they
+# would share a .ced/ otherwise. Their results come in the
 # order they are written here, at the end. A FAIL on a busy machine may only
 # mean that a script's waits were too short; run it again before believing it.
 # ONLY=REGEX runs the checks whose label matches: ONLY='N-16[05]' checks.sh …
@@ -47,7 +48,13 @@ rm -rf "$proj" && mkdir -p "$proj"
   mkdir book && printf '# The Book\n\nA cover.\n\n- [Alpha](a.md)\n- [Beta](b.md)\n' >book/README.md &&
   printf '# Alpha\n\nalpha starts\n\n??? "Answer"\n    hidden words\n' >book/a.md &&
   printf '# Beta\n\nbeta starts\n\nneedle in beta\n' >book/b.md &&
-  git add -A && git -c user.email=h@h -c user.name=h commit -qm init)
+  # Twenty lines with a changed and a deleted one, and a branch with a commit
+  # to pick (N-079, N-084 and the Find-all checks).
+  i=1; while [ $i -le 20 ]; do echo "row $i"; i=$((i + 1)); done >diff.txt &&
+  git add -A && git -c user.email=h@h -c user.name=h commit -qm init &&
+  git checkout -q -b side && sed -e 's/^row 9$/row nine/' -e 's/^row 19$/row nineteen/' diff.txt >d && mv d diff.txt &&
+  git -c user.email=h@h -c user.name=h commit -qam 'side change' && git checkout -q - &&
+  sed -e 's/^row 3$/row THREE/' -e '/^row 15$/d' diff.txt >d && mv d diff.txt)
 
 # What every run finds in ~/.config/ced: the recipe, on the key Esc x g.
 seed="$scratch/seed"
@@ -77,13 +84,15 @@ QUIT='400@{esc};300@{esc};300@{esc}q;800@'
 #   GREP-MODE: has | lacks (tmux's pane text) · raw (bytes tmux wrote out)
 #              · ul (underlined runs in what tmux wrote out, -underlines)
 #              · file:NAME (a file of the project, when ced has gone)
+#              · clip (the last copy sent to the outer terminal, its lines
+#                joined with "/")
 #   SNAPCMD, when set, replaces the pane capture at SNAP; PRE is a script to
 #   run first, in a ced of its own on the same project.
 check() {
   echo "$1" | grep -qE -- "${ONLY:-.}" || return 0
   n=$((n + 1))
+  while [ "$(jobs -r | wc -l)" -ge "${SLOTS:-8}" ]; do sleep 0.2; done
   one "$(printf %03d "$n")" "$@" &
-  [ $((n % ${SLOTS:-5})) -eq 0 ] && wait
   return 0
 }
 
@@ -106,6 +115,9 @@ one() {
   lacks) [ -s "$out/screen.txt" ] && ! grep -q -- "$pat" "$out/screen.txt" ;;
   raw) LC_ALL=C grep -q -a -- "$pat" "$out/raw.bin" ;;
   ul) grep -q -- "$pat" "$out/underlines.txt" ;;
+  clip) python3 -I -c 'import base64, re, sys
+last = re.findall(rb"\x1b\]52;[^;]*;([A-Za-z0-9+/=]+)", open(sys.argv[1], "rb").read())[-1:]
+print("/".join(base64.b64decode(b).decode() for b in last).replace("\n", "/"))' "$out/raw.bin" | grep -q -- "$pat" ;;
   file:*) grep -q -- "$pat" "$out/proj/${mode#file:}" ;;
   # divider: row 2's first │/┃ (1-based column) is at least PATTERN.
   divider) python3 -I -c 'import sys
@@ -123,6 +135,13 @@ sys.exit(0 if cols and cols[0] >= int(sys.argv[2]) else 1)' "$out/screen.txt" "$
 # click X Y: a press and a release there, as SGR reports.
 click() { printf '{esc}[<0{semi}%s{semi}%sM;60@{esc}[<0{semi}%s{semi}%sm' "$1" "$2" "$1" "$2"; }
 
+# drag X1 Y1 X2 Y2: a press, a move in two steps, a release. hold is the
+# same with the button still down.
+hold() {
+  printf '{esc}[<0{semi}%s{semi}%sM;80@{esc}[<32{semi}%s{semi}%sM;80@{esc}[<32{semi}%s{semi}%sM' "$1" "$2" "$1" "$4" "$3" "$4"
+}
+drag() { hold "$@"; printf ';80@{esc}[<0{semi}%s{semi}%sm' "$3" "$4"; }
+
 # N-082 · Esc folded into Alt: "Esc r" sent as one write arrives through
 # tmux as Alt+r, which the find bar takes as its regex toggle (not the
 # Esc-r Redo leader) — so "(fmt" becomes an invalid regex and says so.
@@ -135,6 +154,11 @@ check "N-094 prompt alt+x through tmux clears the field" lacks 'fmtzz' \
   "$OPEN;{esc}F;600@fmtzz;400@{esc}x;900@SNAP;$QUIT"
 check "N-094 prompt alt+x does not arm the plugin leader" lacks 'Plugin' \
   "$OPEN;{esc}F;600@fmtzz;400@{esc}x;900@SNAP;$QUIT"
+
+# N-186 · a double Esc written at once: what tmux makes of a quick double tap
+# while it waits out its escape-time.
+check "N-186 Esc Esc in one write opens the menu" has 'Type to search commands' "$OPEN;{esc}{esc};900@SNAP;$QUIT"
+check "N-186 the key after it is not a leader" has 'Menu \|Command palette' "$OPEN;{esc}{esc};900@q;900@SNAP;$QUIT"
 
 # N-095 · Alt+Enter in the find bar closes it and STAYS on the hit. Inside
 # tmux the chord reaches ced as ESC CR (tcell's Alt+Ctrl+m), which the bar
@@ -266,6 +290,114 @@ PRE="$BOOK;$(click 6 4);900@SNAP;$QUIT"
 check "N-168 a book reopens where it was left" has '3 of 3' \
   "3500@;300@{esc}k;900@Read a folder;600@{enter};900@{enter};1500@SNAP;$QUIT"
 PRE=
+
+# diff.txt: line 3 is changed and "row 15" is gone after line 14. A Z typed at
+# the end of a check says where the caret is.
+DIFF='2500@;300@{esc}p;500@diff.txt;700@{enter};1200@'
+LINE='tmux -L ced capture-pane -p | tr "\n" " "' # the whole screen as one line
+
+# N-079 · the change bar's popup, the change view behind it, and Revert.
+check "N-079 a click inside the change popup opens the change view" has 'Revert change' \
+  "$DIFF;$(click 37 4);900@$(click 45 6);900@SNAP;$QUIT"
+check "N-079 alt+r through tmux reverts the change" has ' 3  row 3 *$' \
+  "$DIFF;$(click 37 4);900@$(click 45 6);900@{esc}r;900@SNAP;$QUIT"
+check "N-079 a removal reverted after a save lands in place" has ' 15  row 15 *$' \
+  "$DIFF;Z;300@{esc}s;1500@$(click 37 15);900@$(click 45 17);900@{esc}r;900@SNAP;$QUIT"
+SNAPCMD="$LINE"
+check "N-079 right-click, Git…: the line's and the file's verbs" has 'Show change….*Blame this' \
+  "$DIFF;{esc}[<2{semi}42{semi}4M;60@{esc}[<2{semi}42{semi}4m;900@$(click 48 28);900@SNAP;$QUIT"
+SNAPCMD=
+
+# N-082 · the mouse half: the bar's .* and the prompt's chip.
+check "N-082 a click on the bar's .* turns regex on" has 'missing closing' \
+  "$OPEN;{esc}f;400@(fmt;300@$(click 97 29);900@SNAP;$QUIT"
+check "N-082 a click on the prompt's chip turns regex on" has 'regex: on' \
+  "$DIFF;{esc}F;600@$(click 80 27);900@SNAP;$QUIT"
+
+# N-084 · the diff views' toolbar by mouse, their keys through tmux.
+GITP="$DIFF;{esc}g;1500@"
+check "N-084 git panel: a click on split" has '3 row 3  .*3 row THREE' "$GITP$(click 87 20);900@SNAP;$QUIT"
+check "N-084 git panel: a click on the down arrow" has 'Change 1 of 2' "$GITP$(click 82 20);900@SNAP;$QUIT"
+check "N-084 git panel: resting on the down arrow names it" has 'Next change' \
+  "$GITP{esc}[<35{semi}82{semi}20M;1200@SNAP;$QUIT"
+check "N-084 git log: a click on split" has 'Diffs side by side' "$DIFF;{esc}L;1500@$(click 74 20);900@SNAP;$QUIT"
+CMP="$DIFF;{down}{down};300@zz;400@{esc}k;500@saved copy;600@{enter};900@"
+check "N-084 compare: a click on split" has '3 row THREE  .*3 zzrow THREE' "$CMP$(click 83 20);900@SNAP;$QUIT"
+check "N-084 compare: a click on the revert chip" has 'Reverted — no differences left' "$CMP$(click 98 23);900@SNAP;$QUIT"
+VIEW="$DIFF;$(click 37 4);900@$(click 45 6);900@"
+check "N-084 change view: a click on Next" has '2 of 2' "$VIEW$(click 42 21);900@SNAP;$QUIT"
+check "N-084 change view: a click on Side by side" has 'row 3  .*row THREE' "$VIEW$(click 55 21);900@SNAP;$QUIT"
+check "N-084 change view: alt+n through tmux" has '2 of 2' "$VIEW{esc}n;900@SNAP;$QUIT"
+check "N-084 change view: alt+s through tmux" has 'row 3  .*row THREE' "$VIEW{esc}s;900@SNAP;$QUIT"
+PICK="$DIFF;{esc}k;500@Cherry-pick from;600@{enter};900@side;600@{enter};1500@"
+check "N-084 cherry-pick: alt+d, alt+v through tmux" has 'row 9  .*row nine' "$PICK{esc}d;1200@{esc}v;900@SNAP;$QUIT"
+
+# N-086 · a drag over a diff copies what it covers, and nothing else. In the
+# compare and git panels that is the old side: a press on the new one edits it.
+LOG="$DIFF;{esc}L;1500@"
+check "N-086 git log: a drag reaches the outer clipboard" clip '^hor: .*/Aut.*/Comm.*/Commit' \
+  "$LOG$(drag 46 22 60 25);1200@SNAP;$QUIT"
+check "N-086 compare, side by side: only the side pressed" clip '^row 1/row 2/row THREE$' \
+  "$CMP$(click 83 20);900@$(drag 5 24 20 26);1200@SNAP;$QUIT"
+check "N-086 git panel, side by side: only the side pressed" clip '^row 1/row 2/row 3$' \
+  "$GITP$(click 87 20);900@$(drag 38 26 44 28);1200@SNAP;$QUIT"
+# The colour is the default theme's "selection".
+SNAPCMD='tmux -L ced capture-pane -p -e'
+check "N-086 the highlight is there while the button is down" has '48;2;51;70;124m[^m]*AuthorDate' \
+  "$LOG$(hold 46 22 60 25);400@SNAP;$QUIT"
+check "N-086 Esc drops the highlight" lacks '48;2;51;70;124m[^m]*AuthorDate' \
+  "$LOG$(drag 46 22 60 25);600@{esc};900@SNAP;$QUIT"
+SNAPCMD=
+
+# N-090 · leaving the Find-all list, and the right dock's seam.
+FALL="$DIFF;{esc}F;600@row;600@{enter};900@"
+check "N-090 a clicked row: the hint says esc stays" has 'esc stay' "$FALL$(click 45 12);600@SNAP;$QUIT"
+check "N-090 a clicked row, Esc: the caret stays there" has 'Zrow 7' "$FALL$(click 45 12);600@{esc};600@Z;500@SNAP;$QUIT"
+check "N-090 a row walked to by arrows, Esc: the caret stays there" has 'Zrow 4' "$FALL{down}{down}{down};500@{esc};600@Z;500@SNAP;$QUIT"
+SNAPCMD="$LINE"
+check "N-090 revert loc from Find in project returns to the first tab" has 'main.go ×.*row THREE' \
+  "$DIFF;{esc}P;600@{esc}x;300@fmt.Println;600@{enter};2000@$(click 45 6);900@$(click 75 3);900@SNAP;$QUIT"
+SNAPCMD=
+# Without the tree the list's seam is row 2's only divider, and there is room to
+# move it. The second one clicks in the text afterwards, which would close a
+# list that is not pinned.
+WIDE="$DIFF;{esc}t;500@{esc}F;600@row;600@{enter};900@d;900@"
+check "N-090 the right dock's seam drags" divider 50 "$WIDE$(drag 39 15 52 15);900@SNAP;$QUIT"
+check "N-090 a pinned list's seam drags" divider 50 \
+  "$WIDE$(click 91 3);900@$(drag 39 15 52 15);900@$(click 20 20);900@SNAP;$QUIT"
+
+# N-094 · the live prompt and the bar, by mouse and by paste.
+check "N-094 a click on the prompt's cross empties it" has '1 of 1 ' \
+  "$OPEN;{esc}F;600@fmtzz;400@$(click 85 25);600@Println;600@SNAP;$QUIT"
+check "N-094 a paste into the prompt searches it" has '1 of 1 ' \
+  "$DIFF;{esc}F;600@{esc}[200~row 9{esc}[201~;900@SNAP;$QUIT"
+check "N-094 alt+c through tmux" has 'case: on' "$DIFF;{esc}F;600@row;400@{esc}c;900@SNAP;$QUIT"
+check "N-094 a click on code closes the list and lands there" has 'row 9Z' "$FALL$(click 60 25);600@Z;500@SNAP;$QUIT"
+check "N-094 a click on code closes the prompt and lands there" has 'row 9Z' \
+  "$DIFF;{esc}F;600@row;600@$(click 60 10);600@Z;500@SNAP;$QUIT"
+check "N-094 find bar: Esc goes back" has 'Zrow 1 *$' "$DIFF;{esc}f;500@row 9;600@{esc};600@Z;500@SNAP;$QUIT"
+check "N-094 find bar: a click in the text, Esc: stays" has 'row 9Z' \
+  "$DIFF;{esc}f;500@row;600@$(click 60 10);500@{esc};600@Z;500@SNAP;$QUIT"
+
+# N-154 · editing in the compare pane. Its + line is on row 27, and on row 25
+# once the pane shows the whole file.
+EDIT="$CMP$(click 6 27);900@"
+SNAPCMD='tmux -L ced display-message -p "caret #{cursor_x} #{cursor_y} #{cursor_flag}"'
+check "N-154 the terminal's caret is in the pane" has 'caret 5 24 1' "$EDIT;SNAP;$QUIT"
+SNAPCMD=
+check "N-154 a drag in the pane selects what is typed over" has '+Qrow THREE' "$EDIT$(drag 4 25 6 25);600@Q;900@SNAP;$QUIT"
+check "N-154 Esc s saves from the pane" file:diff.txt 'zzQrow THREE' "${EDIT}Q;500@{esc}s;1200@SNAP;$QUIT"
+check "N-154 Esc u undoes in the pane" has '+zzrow THREE' "${EDIT}Q;900@{esc}u;900@SNAP;$QUIT"
+LONG='0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789TAIL'
+check "N-154 a sideways swipe scrolls the pane" has '^ .*TAIL' \
+  "$EDIT$LONG;400@{home};600@{esc}[<67{semi}40{semi}25M{esc}[<67{semi}40{semi}25M{esc}[<67{semi}40{semi}25M{esc}[<67{semi}40{semi}25M{esc}[<67{semi}40{semi}25M;900@SNAP;$QUIT"
+
+# N-179 · only changed cells are sent: nothing may be left behind.
+for what in menu resize junk; do
+  SNAPCMD="sh /harness/redraw.sh $what"
+  check "N-179 $what: the screen is as it was" has '^clean' "$DIFF;5000@SNAP;300@"
+done
+SNAPCMD=
 
 # N-141 · the refresh tick follows focus. focus.sh makes a file beside ced
 # and says how many seconds its tree took to show it.

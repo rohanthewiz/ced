@@ -2438,3 +2438,39 @@ func TestFindAll_ReplaceNoBringsTheListBack(t *testing.T) {
 		t.Errorf("Esc after No: modal %T, tint %q, cursor %v", a.modal, tab.FindQuery, tab.Cursor)
 	}
 }
+
+// TestPinnedList_StaysWithItsFile pins what a pinned in-file list belongs
+// to: its file, not a place in the tab strip. Closing a tab to its left used
+// to aim every row, and Replace, at the next file along. With its own file
+// closed the list has nothing left to point at, so it goes.
+func TestPinnedList_StaysWithItsFile(t *testing.T) {
+	root := t.TempDir()
+	a := newTestApp(t, root)
+	for _, name := range []string{"left.txt", "mine.txt", "right.txt"} {
+		p := filepath.Join(root, name)
+		if err := writeFile(p, "needle "+name+"\nneedle\n"); err != nil {
+			t.Fatal(err)
+		}
+		a.openFile(p)
+	}
+	a.switchToTab(1)
+	mine := a.activeTabPtr()
+	a.showFindAll("needle")
+	m, ok := a.modal.(*findAllModal)
+	if !ok {
+		t.Fatalf("modal = %T, want the find-all list", a.modal)
+	}
+	m.togglePin(a)
+
+	a.closeTab(0)
+	if got := m.tab(a); got != mine {
+		t.Fatalf("after closing a tab to the left the list is about %v, want mine.txt", got)
+	}
+	a.closeTab(a.tabIndexOf(mine))
+	if a.findAllPin != nil {
+		t.Error("the list outlived the file it lists")
+	}
+	if got := a.activeTabPtr(); got == nil || got.FindQuery != "" {
+		t.Errorf("the neighbour picked up the list's tint: %+v", got)
+	}
+}

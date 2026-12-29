@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-184**
+**Next ID: N-185**
 
 ## Open
 
@@ -668,6 +668,13 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode` —
+  **N-184** A pinned in-file Find-all list stays with its file. It kept its
+  tab's place in the strip, so closing a tab to the left (or a tab group
+  re-ordering them) aimed every row, and Replace, at another file. It holds
+  the tab now, and closes when that tab does. Found while building N-181;
+  `TestPinnedList_StaysWithItsFile` failed on the old code.
 
 - closed 2026-12-29, `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode` —
   **N-169** A copy keeps the original's date and extended attributes (Finder

@@ -999,6 +999,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - An unpinned list lends the confirm its slot and comes back when nothing
   was changed — No, or a commit that refused (`findAllModal.reopen`, tint
   borrowed again).
+- An in-file list holds its TAB (`findAllModal.file`), never an index: a
+  pinned one outlives tabs closing and re-ordering. `closeTab` drops the
+  pinned list of the file it closes (N-184).
 - A PINNED project list closes once its own Replace / Apply lands (the
   receipt stands in, and a re-run would meet a restarting index); a pinned
   in-file list re-runs in place. ⟳ on a project list REFILLS that list

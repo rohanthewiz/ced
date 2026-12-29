@@ -287,7 +287,6 @@ func (a *App) handleLSPReferences(e *lspReferencesEvent) {
 func (a *App) openLocationsPanel(heading, query string, locs []refLoc, truncated bool) {
 	m := &findAllModal{
 		query:     query,
-		tabIdx:    -1, // no single tab behind this list
 		project:   true,
 		heading:   heading,
 		truncated: truncated,

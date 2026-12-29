@@ -169,9 +169,13 @@ const (
 // the highlight sits, and — the part that makes Esc mean something —
 // the exact view state the popup was opened from.
 type findAllModal struct {
-	query  string
-	tabIdx int
-	rows   []findAllRow
+	query string
+	// file is the tab an in-file list is about, nil for the lists that
+	// span files. By POINTER, never by its place in the strip: a pinned
+	// list outlives tabs closing beside it and groups re-ordering them, and
+	// an index would then aim every row, and Replace, at some other file.
+	file *editor.Tab
+	rows []findAllRow
 
 	// view is the display order: indices into rows that survive the
 	// filter and the dismissals, rebuilt by rebuildView. selected and
@@ -219,9 +223,9 @@ type findAllModal struct {
 	// mode included: a project list's clicks open OTHER files, so going
 	// back means returning to originTab as well as to its view.
 	//
-	// originTab is held by POINTER, not by tabIdx: a pinned list outlives
-	// tab switches, closes and tab-group reordering, and revertLocation
-	// re-finds the tab with tabIndexOf (nil once it is closed).
+	// originTab is held by pointer for file's reason: a pinned list
+	// outlives tab switches, closes and tab-group reordering, and
+	// revertLocation re-finds the tab with tabIndexOf (nil once closed).
 	originTab     *editor.Tab
 	origin        editor.Position
 	originAnchor  editor.Position
@@ -529,9 +533,9 @@ func (a *App) showFindAll(query string) {
 	}
 
 	m := &findAllModal{
-		query:  query,
-		tabIdx: a.activeTab,
-		rows:   findAllRowsFor(tab.Buffer, matches),
+		query: query,
+		file:  tab,
+		rows:  findAllRowsFor(tab.Buffer, matches),
 		// The filter box opens holding the search expression, caret at the
 		// end, so "/" and another keystroke keeps narrowing the same
 		// question instead of restating it. Inert until edited — see seed.
@@ -761,15 +765,15 @@ func compactLine(s string) (string, int) {
 // Preview / accept / abort
 // -----------------------------------------------------------------------------
 
-// tab returns the tab the popup was opened against, or nil if it's gone.
-// Indexed rather than held by pointer so a closed tab can't be resurrected
-// by this modal — nothing closes tabs while a modal owns the input, but
-// the nil check keeps that from being load-bearing.
+// tab returns the tab the list was opened against, or nil if it's gone.
+// Looked up in the strip each time, so a closed tab can't be resurrected by
+// a list still holding its pointer (closeTab drops a pinned one, but this
+// keeps that from being load-bearing).
 func (m *findAllModal) tab(a *App) *editor.Tab {
-	if m.tabIdx < 0 || m.tabIdx >= len(a.tabs) {
+	if m.file == nil || a.tabIndexOf(m.file) < 0 {
 		return nil
 	}
-	return a.tabs[m.tabIdx]
+	return m.file
 }
 
 // preview moves the editor onto the highlighted row WITHOUT committing to

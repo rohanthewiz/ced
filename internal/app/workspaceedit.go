@@ -634,7 +634,6 @@ func (a *App) reportWorkspaceEdit(p *wsEditPlan, results map[string][]editor.Edi
 	}
 	m := &findAllModal{
 		query:   p.label,
-		tabIdx:  -1, // no single tab behind this list
 		project: true,
 		heading: "Changed by",
 		rows:    a.projectSearchRows(hits),

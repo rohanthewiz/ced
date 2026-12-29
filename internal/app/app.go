@@ -5524,6 +5524,12 @@ func (a *App) closeTab(idx int) {
 	// Its bookmarks go back to the parked map, by path, to be handed to
 	// the file again when it reopens (bookmarks.go).
 	a.parkBookmarks(a.tabs[idx])
+	// A pinned Find-all list of this file goes with it: its rows would have
+	// nothing left to point at. Before the tab leaves the strip, while the
+	// tint it borrowed can still be handed back.
+	if p := a.findAllPin; p != nil && p.file == a.tabs[idx] {
+		a.dropFindAllPin()
+	}
 	// And a completion popup anchored into the buffer that is about to
 	// disappear. completionSync would close it on the next event anyway,
 	// but the list would draw once against a tab that no longer exists

@@ -168,7 +168,6 @@ func (a *App) handleBookSearch(e *bookSearchEvent) {
 	}
 	m := &findAllModal{
 		query:     e.query,
-		tabIdx:    -1, // no single tab behind this list
 		project:   true,
 		book:      true,
 		truncated: e.truncated,

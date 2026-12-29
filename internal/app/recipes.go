@@ -153,7 +153,6 @@ func (a *App) handleRecipeScan(e *recipeScanEvent) {
 	run := e.run
 	m := &findAllModal{
 		query:     label,
-		tabIdx:    -1, // no single tab behind this list
 		project:   true,
 		heading:   "Rewrite",
 		truncated: e.truncated,

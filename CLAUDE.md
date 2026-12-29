@@ -112,6 +112,7 @@ internal/app/
   crashsafety.go              Panic / SIGHUP / SIGTERM / tty-loss exits: rescue, Fini, re-panic
   recovered.go                ≡ File "Recovered edits…": this project's rescues (crash.List), open / compare
   inputburst.go               One frame per wheel/motion burst
+  framescreen.go              Back buffer between draw and tcell: a frame sends only the cells that changed
   tickpace.go                 Refresh tick paced by focus (10s / 30s, focus-in refresh)
   modal.go leader.go whichkey.go  Modal slot; leader table + namespaces; which-key band
   altchords.go                In-surface Alt chord tables (prompts, find bar, dialogs)
@@ -467,6 +468,13 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - **One frame per input burst (inputburst.go)**: wheel/motion bursts
   defer frames only while more input is queued, capped at ~30fps. Don't
   restore the unconditional per-event draw.
+- **A frame sends only what changed (framescreen.go, N-179)**: `a.screen` is
+  a back buffer over tcell, because tcell alone re-sends every non-blank
+  cell after a `Clear`. Draw through `a.screen` only, never tcell's own
+  screen; a new way of drawing needs its method overridden there
+  (`TestFrameScreen_EveryDrawingMethod`). Cells that must go out although
+  they are unchanged: `repaintAll` (focus-in, a new default style), never
+  `Sync`, which blanks the terminal first.
 - **Decoration layer**: anything painted over code is a
   `DecorationSource` (Spans + GutterMarks), never a new branch in
   Render's paint loop. Precedence: syntax < external < word-hl <

@@ -2215,10 +2215,13 @@ func New(rootDir string) (*App, error) {
 	if abs, err := filepath.Abs(rootDir); err == nil {
 		rootDir = abs
 	}
-	scr, err := tcell.NewScreen()
+	term, err := tcell.NewScreen()
 	if err != nil {
 		return nil, err
 	}
+	// Drawing goes through a back buffer, so that a frame sends the cells
+	// that changed and not the whole screen. See framescreen.go.
+	scr := newFrameScreen(term)
 	if err := scr.Init(); err != nil {
 		return nil, err
 	}
@@ -2619,6 +2622,7 @@ func (a *App) handleEvent(ev tcell.Event) {
 		// pace while the pane is unfocused, an immediate refresh and
 		// the normal pace on return.
 		a.treeRefreshOnFocusChange(e.Focused)
+		a.repaintOnFocusIn(e.Focused)
 	case *autoScrollEvent:
 		a.handleAutoScroll()
 	case *autoSaveEvent:

@@ -11,6 +11,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -153,6 +154,26 @@ func TestCallServerError(t *testing.T) {
 	err := <-errCh
 	if err == nil || !strings.Contains(err.Error(), "nope") {
 		t.Errorf("Call error = %v, want server message surfaced", err)
+	}
+	if !IsMethodNotFound(err) {
+		t.Errorf("IsMethodNotFound(%v) = false for code -32601", err)
+	}
+}
+
+// TestIsMethodNotFound_OnlyThatRefusal pins what counts as final: a server
+// still loading, a dead connection and no error at all do not.
+func TestIsMethodNotFound_OnlyThatRefusal(t *testing.T) {
+	for _, err := range []error{
+		nil,
+		errors.New("lsp: connection closed"),
+		&ServerError{Method: "m", Code: -32801, Message: "content modified"},
+	} {
+		if IsMethodNotFound(err) {
+			t.Errorf("IsMethodNotFound(%v) = true", err)
+		}
+	}
+	if !IsMethodNotFound(fmt.Errorf("hints: %w", &ServerError{Code: -32601})) {
+		t.Error("a wrapped refusal should still count")
 	}
 }
 

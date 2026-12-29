@@ -337,7 +337,7 @@ type lspServer struct {
 	// from the ready event: it belongs to the COMMAND that started.
 	pull bool
 	// noInlay is set once the server answers an inlay-hint request with
-	// an error — it does not speak the method, so stop asking.
+	// "method not found": it does not speak the method, so stop asking.
 	noInlay bool
 	// gen counts restarts of this slot (lsprestart.go). Every spawn
 	// stamps its ready/exit events with the value it started under, and

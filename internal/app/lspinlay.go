@@ -36,9 +36,11 @@
 //   - ONE ASK PER (path, revision), recorded BEFORE the answer arrives and
 //     kept whatever the answer was. Without that an empty or failed answer
 //     would be re-requested on every event forever. A server that answers
-//     with an ERROR is not asked again at all — "method not found" does
-//     not get better — and a server finishing its load clears the record,
-//     because a cold server's empty answer was not its real one.
+//     "METHOD NOT FOUND" is not asked again at all, since that does not
+//     get better. Any other error costs only this revision's hints:
+//     rust-analyzer says "content modified" while it loads. A server
+//     finishing its load clears the record, because a cold server's empty
+//     or failed answer was not its real one.
 //   - THE ACTIVE TAB ONLY, the whole document. Whole-document because a
 //     window-scoped request would have to re-ask on every scroll, and
 //     scrolling must stay free; capped by line count so a generated
@@ -109,7 +111,7 @@ func (a *App) inlayAfterEvent() {
 		return
 	}
 	scr, path, rev := a.screen, t.Path, t.EditRev
-	rng := lsp.Range{End: lsp.Position{Line: t.Buffer.LineCount()}}
+	rng := wholeDocumentRange(t)
 	go func() {
 		defer crash.Recover()
 		hints, err := client.InlayHints(path, rng)
@@ -117,13 +119,24 @@ func (a *App) inlayAfterEvent() {
 	}()
 }
 
+// wholeDocumentRange covers t's buffer and ends at its last character, not
+// at the start of the line after it. That shorter spelling names a line the
+// document doesn't have: gopls accepts it, rust-analyzer refuses the whole
+// request ("Invalid offset"), and Rust files had no hints at all (N-188).
+func wholeDocumentRange(t *editor.Tab) lsp.Range {
+	last := t.Buffer.LineCount() - 1
+	return lsp.Range{End: lspPosFor(t, editor.Position{Line: last, Col: len(t.Buffer.LineRunes(last))})}
+}
+
 // handleLSPInlay turns an answer into end-of-line notes on the tab it
 // was asked about. A buffer that moved drops it — the next sync asks
 // again.
 func (a *App) handleLSPInlay(e *lspInlayEvent) {
 	if e.err != nil {
-		// Almost always "method not found". Stop asking this server.
-		if def := lspServerFor(e.path); def != nil {
+		// Only "method not found" stops the asking for good. After any other
+		// error the revision stays marked as asked, so nothing repeats until
+		// the text moves or the server reports the end of some work.
+		if def := lspServerFor(e.path); def != nil && lsp.IsMethodNotFound(e.err) {
 			a.lsp.server(def.id).noInlay = true
 		}
 		return

@@ -43,6 +43,7 @@ type fakeLSPConn struct {
 	inlay      []lsp.InlayHint
 	inlayErr   error
 	inlayCalls int
+	inlayRng   lsp.Range // the range of the last request
 	// pullDiags answers PullDiagnostics; pullCalls counts the asks.
 	pullDiags []lsp.Diagnostic
 	pullCalls int
@@ -166,11 +167,27 @@ func (f *fakeLSPConn) DocumentHighlights(path string, _ lsp.Position) ([]lsp.Doc
 	return f.hlUses, f.hlErr
 }
 
-func (f *fakeLSPConn) InlayHints(string, lsp.Range) ([]lsp.InlayHint, error) {
+func (f *fakeLSPConn) InlayHints(_ string, rng lsp.Range) ([]lsp.InlayHint, error) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.inlayCalls++
-	f.mu.Unlock()
+	f.inlayRng = rng
 	return f.inlay, f.inlayErr
+}
+
+// setInlayErr changes the answer to later hint requests; an earlier one may
+// still be reading it on its goroutine.
+func (f *fakeLSPConn) setInlayErr(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.inlayErr = err
+}
+
+// lastInlayRange is the range the last hint request asked for.
+func (f *fakeLSPConn) lastInlayRange() lsp.Range {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.inlayRng
 }
 
 // inlayAsked reports how many hint requests reached the fake.

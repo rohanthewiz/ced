@@ -124,6 +124,31 @@ type respError struct {
 	Message string `json:"message"`
 }
 
+// codeMethodNotFound is JSON-RPC's code for "I don't have this method".
+const codeMethodNotFound = -32601
+
+// ServerError is what a call returns when the server ANSWERED, with an
+// error, as opposed to a dead connection or a timeout. The code is kept
+// because the answers mean different things: "no such method" is final,
+// while "content modified" (-32801, a server still loading) is not.
+type ServerError struct {
+	Method  string
+	Code    int
+	Message string
+}
+
+// Error names the method, the server's own words and the code.
+func (e *ServerError) Error() string {
+	return fmt.Sprintf("lsp: %s: %s (code %d)", e.Method, e.Message, e.Code)
+}
+
+// IsMethodNotFound reports whether err is a server saying it doesn't speak
+// the method, the one refusal that asking again can never change.
+func IsMethodNotFound(err error) bool {
+	var se *ServerError
+	return errors.As(err, &se) && se.Code == codeMethodNotFound
+}
+
 // Client is a JSON-RPC connection to one language server process.
 type Client struct {
 	w  io.Writer
@@ -360,7 +385,7 @@ func (c *Client) CallWithTimeout(method string, params, result any, timeout time
 			return fmt.Errorf("lsp: connection closed")
 		}
 		if resp.Error != nil {
-			return fmt.Errorf("lsp: %s: %s (code %d)", method, resp.Error.Message, resp.Error.Code)
+			return &ServerError{Method: method, Code: resp.Error.Code, Message: resp.Error.Message}
 		}
 		if result != nil && len(resp.Result) > 0 {
 			return json.Unmarshal(resp.Result, result)
@@ -544,7 +569,7 @@ func (c *Client) respondToServer(m *message) {
 				// request this client declines to handle; the message
 				// says why.
 				resp := answerTo(m)
-				resp.Error = &respError{Code: -32601, Message: err.Error()}
+				resp.Error = &respError{Code: codeMethodNotFound, Message: err.Error()}
 				_ = c.send(resp)
 			default:
 				raw, _ := json.Marshal(res)

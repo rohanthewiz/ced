@@ -653,8 +653,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   mid-line (`TestLineNote_CostsNoGeometry`). Note restates its anchor
   (`inlayNote`); dropped not squeezed; one cell short of the pane; dies
   with the revision. No own timer: `inlayAfterEvent` asks once per
-  (path, rev), recorded BEFORE the answer. Error → `noInlay`; progress
-  end clears the record. gopls needs `initOptions`
+  (path, rev), recorded BEFORE the answer. Only "method not found" →
+  `noInlay` (`lsp.IsMethodNotFound`; a loading server's errors pass);
+  progress end clears the record. A range sent to a server ends INSIDE the
+  document (`wholeDocumentRange`, N-188): rust-analyzer refuses one that
+  doesn't. gopls needs `initOptions`
   (`TestInlay_EndToEndWithRealGopls`). ≡ View toggle `"inlayhints"`.
 - **Struct-tag spelling (internal/spell, spellcheck.go, spellfix.go)**:
   reads ONLY the names in Go struct tags (`.go` files): every key, the

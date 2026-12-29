@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-188**
+**Next ID: N-189**
 
 ## Open
 
@@ -111,45 +111,6 @@ and `raised`.
   (2026-09-30); what stays is a person's hand check. Value lowered from
   medium: the caret-line note (`diagnote.go`) now answers in a terminal
   with no motion at all, so the tooltip is no longer the only mouse door.
-
-- **N-013** · raised `2026-0921-0906-lsp-experience` · value medium
-  **Most non-Go language servers have never been run.** clangd WAS, on
-  2026-09-21 through the real binary (`run-ced`, a three-file C project):
-  diagnostics, go to definition (into the header), hover, completion and
-  inlay notes (`» n: 3 · by: 4`, on by default) all work. Still
-  registered from documentation only: typescript-language-server,
-  rust-analyzer, pyright/basedpyright/pylsp and zls — none RUNS on the
-  dev machine. (2026-10-08: `~/.cargo/bin/rust-analyzer` exists but is
-  rustup's proxy with the component missing — it exits "Unknown binary
-  'rust-analyzer' in official toolchain". `rustup component add
-  rust-analyzer` would make it the cheapest server to check next. Until
-  then ced's look-up finds it and the server dies on start, which should
-  degrade silently; worth confirming on the way.) 2026-10-11
-  (`2026-1011-2210-validate-n059-n056-n060-n061-n013-real-binary`): the proxy is GONE from the dev machine (no
-  `~/.cargo/bin/rust-analyzer`; `rust-analyzer` not on PATH), so the
-  dying-server case was run with a stand-in on PATH that prints rustup's
-  "Unknown binary" error and exits 1: opening a .rs file in the real
-  binary shows no modal, no flash, nothing in the status bar; ≡ Code
-  offers "Restart language server (rust-analyzer)" as the retry; `Esc d`
-  does nothing at all (menuGoToDefinition returns early on
-  `!hasLSPActions()` — the same as with no server, by the
-  silent-degradation rule). 2026-10-28 (`2026-1028-1614-n016-python-inlay-hints-premise`):
-  pyright 1.1.414, basedpyright 1.40.2, pylsp 1.15.0 and
-  typescript-language-server 5.3.0 (npm/uv installs in a scratch dir)
-  RAN, through a protocol probe and in the real binary. basedpyright in
-  ced: inlay notes (`» x: LiteralString · name="hi" · times=3`) and
-  diagnostics. pyright and pylsp have no inlay hints at all. TypeScript
-  over TS 5.9 in ced: diagnostics (`✗ Type 'string' is not assignable…`)
-  and inlay notes. The `initOptions.preferences` doubt is settled: they
-  ARE the route (5 hints with, 0 without; no didChangeConfiguration
-  needed). Over TypeScript 7 it is dead (N-101). The rustup stub is BACK
-  at `~/.cargo/bin/rust-analyzer`, still without the component, so
-  rust-analyzer and zls remain unrun. 2026-11-30
-  (`2026-1130-1319-n103-basedpyright-first-rootpath`): pyright and
-  basedpyright had been running ROOTLESS in ced all along. They read
-  only `rootPath` / `workspaceFolders`, ced sent only `rootUri`, so no
-  `pyrightconfig.json` was read and a root-package import was a false
-  "could not be resolved". Fixed under N-103.
 
 - **N-026** · raised `2026-0921-0932-next-list-run` · value low
   cats-side: `"KeyA"` is now in `CMD_TO_PANE` (cats `bd18905`,
@@ -473,6 +434,20 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1750-n013-n188-rust-zig-inlay-range` —
+  **N-188** Raised and closed: Rust files never had inlay hints. The request's
+  range ended on the line after the last one, which rust-analyzer refuses, and
+  any error made ced stop asking until a restart. The range now ends at the
+  last character, and only "method not found" is final. Checked by unit tests
+  that fail without it and in the real binary (`» s: Square · side: 4`).
+
+- closed 2026-12-29, `2026-1229-1750-n013-n188-rust-zig-inlay-range` —
+  **N-013** The last two language servers have run, in a Linux container
+  through the real binary: rust-analyzer 1.101 (diagnostics, go to definition
+  into another file, hover, completion, and hints after N-188) and zls 0.17.1
+  over Zig 0.17.1 (the same five). Before them: clangd, pyright, basedpyright,
+  pylsp, typescript-language-server and TypeScript 7's own server.
 
 - closed 2026-12-29, `2026-1229-1725-n186-n079-n179-double-esc-tmux-checks` —
   **N-168** Book mode in cats: keys, contents, a box, `Esc f` then `Esc`, Find in book

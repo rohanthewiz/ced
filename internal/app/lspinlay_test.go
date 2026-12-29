@@ -8,7 +8,6 @@
 package app
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/lsp"
 )
 
@@ -120,6 +120,9 @@ func TestInlay_AsksOncePerRevision(t *testing.T) {
 	if fake.inlayAsked() != 1 {
 		t.Errorf("requests = %d, want 1 per revision", fake.inlayAsked())
 	}
+	if got := fake.lastInlayRange(); got != wholeDocumentRange(tab) {
+		t.Errorf("asked for %+v, want the whole document and no more", got)
+	}
 	if tab.LiveLineNotes()[2] != "fn main" {
 		t.Errorf("notes = %v", tab.LiveLineNotes())
 	}
@@ -167,10 +170,59 @@ func TestHandleLSPInlay_Guards(t *testing.T) {
 		t.Error("a stale answer must not install")
 	}
 
-	a.handleLSPInlay(&lspInlayEvent{path: goPath, rev: tab.EditRev, err: errors.New("method not found")})
+	a.handleLSPInlay(&lspInlayEvent{path: goPath, rev: tab.EditRev, err: &lsp.ServerError{Code: -32601, Message: "method not found"}})
 	a.inlayAfterEvent()
 	if fake.inlayAsked() != 0 {
 		t.Error("a server that refused the method must not be asked again")
+	}
+}
+
+// TestInlay_ATemporaryErrorIsNotTheEnd pins N-188's second half: a server
+// that answers "content modified" while it loads is not asked again on every
+// event, but is once it reports that the work is done.
+func TestInlay_ATemporaryErrorIsNotTheEnd(t *testing.T) {
+	a, fake, goPath := newInlayTestApp(t)
+	tab := a.activeTabPtr()
+	loading := &lsp.ServerError{Code: -32801, Message: "content modified"}
+	fake.setInlayErr(loading)
+	a.inlayAfterEvent()
+	pumpAppEvents(t, a, func() bool { return fake.inlayAsked() == 1 })
+	a.handleLSPInlay(&lspInlayEvent{path: goPath, rev: tab.EditRev, err: loading})
+	a.inlayAfterEvent()
+	if n := fake.inlayAsked(); n != 1 {
+		t.Fatalf("requests = %d after a temporary error, want still 1", n)
+	}
+
+	fake.setInlayErr(nil)
+	a.handleLSPServerNote(progressNote("1", lsp.ProgressBegin, "Indexing", "", -1))
+	a.handleLSPServerNote(progressNote("1", lsp.ProgressEnd, "", "", -1))
+	a.inlayAfterEvent()
+	pumpAppEvents(t, a, func() bool { return fake.inlayAsked() == 2 })
+}
+
+// TestWholeDocumentRange_EndsInsideTheDocument pins N-188's first half:
+// rust-analyzer refuses a request whose range names a line past the last,
+// and counts the end in UTF-16 units like every other position.
+func TestWholeDocumentRange_EndsInsideTheDocument(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want lsp.Position
+	}{
+		{"a\nb\n", lsp.Position{Line: 2}},
+		{"a\nb = 😀", lsp.Position{Line: 1, Character: 6}},
+		{"", lsp.Position{}},
+	} {
+		path := filepath.Join(t.TempDir(), "x.rs")
+		if err := os.WriteFile(path, []byte(c.text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		tab, err := editor.NewTab(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := wholeDocumentRange(tab); got.Start != (lsp.Position{}) || got.End != c.want {
+			t.Errorf("%q: range = %+v, want an end of %+v", c.text, got, c.want)
+		}
 	}
 }
 

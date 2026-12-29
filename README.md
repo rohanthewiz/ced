@@ -3572,7 +3572,7 @@ and `rc.grsh` (sourced by the terminal panel).
 │   ├── readme/               # Reads this README's tables so tests can pin it to the code
 │   └── version/              # Single-line version constant
 ├── cats-plugin.toml          # How the cats plugin host builds and runs ced
-├── .github/workflows/        # Test workflow (test.yml; started by hand)
+├── .github/workflows/        # Test workflow (test.yml; every push to main)
 └── Makefile
 ```
 
@@ -3592,9 +3592,9 @@ make clean        # rm -rf bin + coverage artifacts
 
 Run the tests locally before you push. There is a GitHub Actions
 workflow ([`.github/workflows/test.yml`](.github/workflows/test.yml),
-`go test -race ./...` on Linux and macOS, with the newest Go), but it
-doesn't run on push here. Start it with `gh workflow run test.yml`, above
-all after touching something Linux does differently. New code needs a corresponding
+`go test -race ./...` on Linux and macOS, with the newest Go) that runs on
+every push to `main`; `gh workflow run test.yml` starts it for another
+branch. It is the only Linux run there is. New code needs a corresponding
 `_test.go` — see CLAUDE.md for the bar. Behaviour that belongs to tmux
 (Esc arriving as Alt, mouse forwarding, clipboard passthrough) is
 checked inside tmux in a Linux container by

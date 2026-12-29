@@ -21,7 +21,7 @@ on:
     branches: [main]
   # By hand (Actions tab → Test → Run workflow, or `gh workflow run test.yml`).
   # On a fork GitHub holds back the push and pull_request triggers until the
-  # owner enables them in the Actions tab; a manual run works without that.
+  # owner enables them in the Actions tab, as was done here on 2026-12-29.
   workflow_dispatch:
 
 # Cancel in-flight runs for the same ref when a new push lands. Saves CI

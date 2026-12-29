@@ -65,11 +65,14 @@ plus the LSP work done in the seeding session itself
   **Two editor views in one ced.** "Open in split" starts a second ced in a
   cats pane, so the two have separate undo and don't see each other's unsaved
   text, and outside cats there is no split at all. Wanted: two views on the
-  tab list, including two places in one buffer. The size is in the premise
-  that there is ONE editor: `editorRect`, `activeTabPtr`, mouse routing and
-  `draw` all assume it, and scroll, caret and selection live on `editor.Tab`
-  beside the text, so they have to move to a view first. Plan it before
-  building. Step 4 of the UI plan.
+  tab list, including two places in one buffer. **Planned** 2026-12-29 in
+  `ai_docs/editor-views-plan.md`: the text moves to a `Doc` embedded in
+  `Tab`, which then is a view, so the 250 uses of `activeTabPtr` go on
+  meaning "the focused one"; the other view's caret is re-derived from
+  content like a bookmark. Seven steps, the first with nothing to see.
+  **For the user,** before step 3: one tab strip over both panes, or one
+  each (plan: one)? Side by side only (plan: yes)? The name beside cats'
+  "Open in split →" (plan: "Split editor right")? Step 4 of the UI plan.
 
 - **N-183** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
   **Sharp images, by the kitty graphics protocol.** Half of what was raised

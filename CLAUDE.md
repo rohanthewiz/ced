@@ -772,7 +772,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   ends a paragraph. Ink = STATUS colours (`noteStyles`), never syntax ones.
   GitHub's `> [!NOTE]` is the same box (`mdAlert`): its five kinds, the tag
   alone on the quote's first line, a body; anything else stays a quote.
-  Images (`▣ alt`) are left out on purpose.
+  Images aren't drawn in the page on purpose: half-blocks are too coarse to
+  read at that size. `▣ alt` is a link to the image tab (N-183).
 - Mermaid (internal/mermaid, editor/markdownmermaid.go, N-167): flowchart /
   graph, stateDiagram and sequenceDiagram, a layout engine of ced's own.
   ALL OR NOTHING: a statement the parser doesn't know refuses the diagram,

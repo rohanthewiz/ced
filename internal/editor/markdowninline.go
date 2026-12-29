@@ -95,7 +95,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 		// An image is a link with a bang, and has to be tested first or
 		// the '[' branch would claim it and leave a stray '!' behind.
 		if r == '!' && i+1 < len(rs) && rs[i+1] == '[' {
-			if alt, _, next, ok := mdLinkAt(rs, i+1, refs); ok {
+			if alt, dest, next, ok := mdLinkAt(rs, i+1, refs); ok {
 				label := strings.TrimSpace(alt)
 				if label == "" {
 					label = "image"
@@ -104,8 +104,10 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 				// cannot show the image (that is the image TAB's job,
 				// and the file may not even be local), so saying so is
 				// more honest than printing the alt text alone as if it
-				// were prose.
-				emit([]mdSpan{{text: "▣ " + label, style: p.image}})
+				// were prose. It is a link to the image, which is how the
+				// reader gets to that tab (N-183). Around "[![alt](a)](b)"
+				// the outer link wins, withLink's rule.
+				emit(withLink([]mdSpan{{text: "▣ " + label, style: p.image}}, dest))
 				i = next
 				continue
 			}

@@ -36,6 +36,7 @@ func TestRenderMarkdown_LinksCarryTheirDestination(t *testing.T) {
 		"table":       {"| a | b |\n|---|:-:|\n| x | [cell](c.md) |", "cell→c.md"},
 		"styled":      {"[**bold** `code`](s.md)", "bold code→s.md"},
 		"in emphasis": {"**[b](b.md)**", "b→b.md"},
+		"image":       {"see ![the plan](img/plan.png)", "▣ the plan→img/plan.png"},
 		"image label": {"[![badge](b.svg)](https://ci.dev)", "▣ badge→https://ci.dev"},
 		"autolink":    {"<https://a.dev/x>", "https://a.dev/x→https://a.dev/x"},
 		"bare url":    {"go to https://a.dev/x.", "https://a.dev/x→https://a.dev/x"},

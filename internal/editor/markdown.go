@@ -212,7 +212,7 @@ func mdPaletteFor(th theme.Theme) mdPalette {
 		bar:     base.Foreground(th.Accent),
 		bullet:  base.Foreground(accent),
 		link:    base.Foreground(accent).Underline(true),
-		image:   base.Foreground(muted),
+		image:   base.Foreground(muted).Underline(true), // a link, in a quieter ink
 		meta:    base.Foreground(muted),
 		tblRule: base.Foreground(th.Subtle),
 		tblHead: base.Foreground(accent).Bold(true),

@@ -39,6 +39,7 @@ func TestRenderMarkdown_ReferenceLinks(t *testing.T) {
 		"table":           {"| a |\n|---|\n| [x][g] |", "x→docs/g.md"},
 		"emphasis":        {"**[x][g]**", "x→docs/g.md"},
 		"styled":          {"[**b** `c`][g]", "b c→docs/g.md"},
+		"image":           {"![alt][g]", "▣ alt→docs/g.md"},
 		"image in link":   {"[![badge][g]][g]", "▣ badge→docs/g.md"},
 		"possessive":      {"[g]'s and [g]: that", "g→docs/g.md|g→docs/g.md"},
 		"nested":          {"[see [g] here]", "g→docs/g.md"},

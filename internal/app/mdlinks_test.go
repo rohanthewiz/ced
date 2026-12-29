@@ -8,6 +8,9 @@
 package app
 
 import (
+	"bytes"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,6 +90,27 @@ func TestMDLink_ClickOpensMarkdownAsPreviewAndBackReturns(t *testing.T) {
 	a.navBack()
 	if tab := a.markdownTab(); tab == nil || tab.Path != doc {
 		t.Errorf("Go back landed on %q, want the preview of %q", a.activeTabPtr().Path, doc)
+	}
+}
+
+// TestMDLink_ImageOpensItsTab pins the way from "▣ alt" to the picture: a
+// click opens the image tab, and Go back returns to the page.
+func TestMDLink_ImageOpensItsTab(t *testing.T) {
+	a := previewDoc(t, "The plan: ![floor plan](img/plan.png)\n")
+	doc := a.activeTabPtr().Path
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	target := writeFileAt(t, a.rootDir, "img/plan.png", img.String())
+
+	clickMDLink(t, a, "img/plan.png")
+	if tab := a.activeTabPtr(); tab.Path != target || !tab.IsImage() {
+		t.Fatalf("active = %q, image %v, want the picture", tab.Path, tab.IsImage())
+	}
+	a.navBack()
+	if tab := a.markdownTab(); tab == nil || tab.Path != doc {
+		t.Errorf("Go back landed on %q, want the preview", a.activeTabPtr().Path)
 	}
 }
 

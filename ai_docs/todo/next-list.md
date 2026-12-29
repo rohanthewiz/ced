@@ -72,11 +72,17 @@ plus the LSP work done in the seeding session itself
   building. Step 4 of the UI plan.
 
 - **N-183** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
-  **Images: open an image file, and show them in the markdown preview.** By
-  the kitty graphics protocol, which kitty, Ghostty and WezTerm have, so it is
-  not a cats-only feature; the fallback is the file's name, type and size.
-  Unicode placeholders tie an image to cells, which is what lets tcell go on
-  owning the screen. In cats it needs cats N-109. Step 5 of the UI plan.
+  **Sharp images, by the kitty graphics protocol.** Half of what was raised
+  is there: an image file has always opened in a tab, drawn in half-blocks
+  (`editor/image.go`), and since 2026-12-29 `▣ alt` in a preview is a link to
+  that tab. Half-blocks give one pixel a column, so a photo can be told from
+  a chart and a screenshot can't be read, which is also why the preview
+  doesn't draw images in the page. The protocol would fix both; unicode
+  placeholders tie an image to cells, so tcell goes on owning the screen, and
+  half-blocks stay the fallback. kitty, Ghostty and WezTerm have it; cats
+  would need cats N-109, not built. **For the user:** is it worth building
+  before cats can show it, that is, do you run ced in one of those three?
+  Step 5 of the UI plan.
 
 - **N-185** · raised `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode` · value low
   **Focus mode asks cats for the whole window.** ced's own half is done

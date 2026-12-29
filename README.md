@@ -1702,6 +1702,7 @@ In a markdown preview (`Esc v`), click a link to follow it:
 | `#section` | Scrolls to the heading, named the way GitHub names them, or to an HTML anchor (`<a name="section">`, or any tag with that `id`) |
 | `[1]`, a footnote's mark | Goes to the note; the same mark in front of the note goes back up to the text |
 | `main.go`, `main.go#L42` | Opens the file, on that line |
+| `▣ floor plan`, an image | Opens the picture in a tab of its own (PNG, JPEG, GIF), drawn in coloured half-blocks; any other kind opens as a file |
 | `docs/` | Shows the folder in the file tree |
 | `https://…`, `mailto:…` | Opens your browser or mail app. With no desktop (Linux over SSH) the link is copied instead |
 

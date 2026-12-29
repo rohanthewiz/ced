@@ -140,8 +140,9 @@ The goals, in order:
   already taken gets ` copy` added, as Paste does. A folder that
   doesn't exist yet is created after you confirm. The prompt starts on
   the last place you copied to, and `↑` or the `▾` lists the recent
-  ones. A file with unsaved edits is copied as you see it, and the
-  file itself is not saved. The same verb is ≡ **File ▸ Copy file to…** /
+  ones. A copy keeps the original's date and Finder tags, as Finder's own
+  copy does. A file with unsaved edits is copied as you see it, dated
+  today, and the file itself is not saved. The same verb is ≡ **File ▸ Copy file to…** /
   **Copy folder (…) to…** (the whole project when no folder is active),
   and **Copy N items to…** for a tree selection.
 - **Move, extract, and trash** — the rest of what you would open Finder

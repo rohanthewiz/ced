@@ -1774,7 +1774,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   FOLDER, never "copy as": an existing file is refused; a missing folder
   is created only after a confirm, and refusals run BEFORE that confirm.
   Never overwrites. Both verbs copy an open dirty tab's BUFFER
-  (`dirtyBufferOverlay` → `Tab.EncodedBytes`), never saving it. Field
+  (`dirtyBufferOverlay` → `Tab.EncodedBytes`), never saving it. A copy
+  keeps date and xattrs (`transfer.KeepAttrs`, shared with Move: a
+  read-only copy is made writable while they are set); a buffer's copy is
+  dated today. Folders are finished last (`copiedDir`). Field
   seeded with the last destination (`history.CopyDestinations`, recorded
   when a copy runs, display form).
 

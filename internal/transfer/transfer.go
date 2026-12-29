@@ -88,7 +88,7 @@ func Copy(src, dst string) (*Copied, error) {
 		if e := c.entries[i]; e.info.IsDir() {
 			to := filepath.Join(dst, e.rel)
 			if d, err := os.Open(to); err == nil {
-				keepAttrs(e, d)
+				KeepAttrs(e.path, d)
 				d.Close()
 			}
 			_ = os.Chtimes(to, e.info.ModTime(), e.info.ModTime())
@@ -136,7 +136,7 @@ func copyEntry(e entry, to string) error {
 	}
 	_, err = io.Copy(out, in)
 	if err == nil {
-		keepAttrs(e, out)
+		KeepAttrs(e.path, out)
 	}
 	// Close is where a network share or a full disk reports a failed write,
 	// and the original is about to be deleted on the strength of it.
@@ -150,10 +150,23 @@ func copyEntry(e entry, to string) error {
 	return nil
 }
 
-// keepAttrs carries extended attributes over (Finder tags, Linux ACLs).
-// Best-effort: the usual destination is a FAT-formatted stick that can't
-// hold them, and refusing the move over a tag would be absurd.
-func keepAttrs(e entry, to *os.File) { _ = editor.CopyXattrs(e.path, to) }
+// KeepAttrs carries src's extended attributes (Finder tags, Linux ACLs) over
+// to its open copy. Best-effort: the usual destination of a move is a
+// FAT-formatted stick that can't hold them, and refusing over a tag would be
+// absurd. Exported for the plain copy (app/copypaste.go), which keeps the
+// same things.
+//
+// Both systems ask for WRITE permission on the file itself, open handle or
+// not, so a read-only copy is made writable for the moment this takes.
+// Without that it lost every attribute, and a move then deleted the original.
+func KeepAttrs(src string, to *os.File) {
+	if st, err := to.Stat(); err == nil && st.Mode()&0o200 == 0 {
+		if mode := st.Mode(); to.Chmod(mode|0o200) == nil {
+			defer func() { _ = to.Chmod(mode) }()
+		}
+	}
+	_ = editor.CopyXattrs(src, to)
+}
 
 // Unchanged reports whether path, a file under Src, is still the version
 // that was copied. A path Copy never saw is changed by definition.

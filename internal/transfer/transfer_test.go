@@ -89,13 +89,23 @@ func TestCopy_CarriesExtendedAttributes(t *testing.T) {
 	if err := unix.Setxattr(src, "user.ced.test", []byte("tag"), 0); err != nil {
 		t.Skipf("no user xattrs on this filesystem: %v", err)
 	}
-	dst := filepath.Join(t.TempDir(), "f")
-	if _, err := Copy(src, dst); err != nil {
-		t.Fatal(err)
-	}
-	buf := make([]byte, 16)
-	if n, err := unix.Getxattr(dst, "user.ced.test", buf); err != nil || string(buf[:n]) != "tag" {
-		t.Errorf("xattr = %q, %v", buf[:max(n, 0)], err)
+	// A read-only file is the one that used to lose them: neither system lets
+	// an attribute be set on a file without write permission.
+	for _, mode := range []os.FileMode{0o644, 0o444} {
+		if err := os.Chmod(src, mode); err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(t.TempDir(), "f")
+		if _, err := Copy(src, dst); err != nil {
+			t.Fatal(err)
+		}
+		buf := make([]byte, 16)
+		if n, err := unix.Getxattr(dst, "user.ced.test", buf); err != nil || string(buf[:n]) != "tag" {
+			t.Errorf("%v: xattr = %q, %v", mode, buf[:max(n, 0)], err)
+		}
+		if now, err := os.Stat(dst); err != nil || now.Mode() != mode {
+			t.Errorf("mode = %v (%v), want %v", now.Mode(), err, mode)
+		}
 	}
 }
 

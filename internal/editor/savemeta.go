@@ -113,12 +113,18 @@ func keepIdentity(tmp *os.File, target string, m targetMeta) error {
 	return copyXattrs(target, tmp)
 }
 
-// CopyXattrs is copyXattrs for the other writer that must carry a file's
-// identity to a new inode: a move to another disk (internal/transfer).
+// CopyXattrs is copyXattrs for the other writers that carry a file's
+// identity to a new inode: a copy, and a move to another disk
+// (transfer.KeepAttrs, which also deals with read-only files).
 func CopyXattrs(src string, dst *os.File) error { return copyXattrs(src, dst) }
 
 // copyXattrs copies every extended attribute of src onto the open file
 // dst. A filesystem without xattr support has nothing to copy.
+//
+// One attribute that can't be copied doesn't stop the rest: the system's own
+// (com.apple.*, security.*) may refuse an ordinary user, and are often listed
+// before the user's tags. The first error is returned, for the save, which
+// needs all of them; the copies take what they can get.
 func copyXattrs(src string, dst *os.File) error {
 	names, err := listXattrs(src)
 	if err != nil {
@@ -127,16 +133,19 @@ func copyXattrs(src string, dst *os.File) error {
 		}
 		return fmt.Errorf("list xattrs: %w", err)
 	}
+	var first error
 	for _, name := range names {
 		val, err := getXattr(src, name)
 		if err != nil {
-			return fmt.Errorf("read xattr %s: %w", name, err)
+			err = fmt.Errorf("read xattr %s: %w", name, err)
+		} else if err = unix.Fsetxattr(int(dst.Fd()), name, val, 0); err != nil {
+			err = fmt.Errorf("copy xattr %s: %w", name, err)
 		}
-		if err := unix.Fsetxattr(int(dst.Fd()), name, val, 0); err != nil {
-			return fmt.Errorf("copy xattr %s: %w", name, err)
+		if first == nil {
+			first = err
 		}
 	}
-	return nil
+	return first
 }
 
 // listXattrs returns the names of path's extended attributes.

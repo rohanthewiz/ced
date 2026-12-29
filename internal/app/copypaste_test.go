@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"golang.org/x/sys/unix"
 
 	"github.com/rohanthewiz/ced/internal/filetree"
 )
@@ -629,14 +630,14 @@ func TestStartPaste_SetReservesNamesInOrder(t *testing.T) {
 func TestWriteNewFile_NeverClobbers(t *testing.T) {
 	dir := t.TempDir()
 	dst := filepath.Join(dir, "run.sh")
-	if err := writeNewFile(dst, []byte("echo hi\n"), 0o755); err != nil {
+	if err := writeNewFile(filepath.Join(dir, "source.sh"), dst, []byte("echo hi\n"), 0o755); err != nil {
 		t.Fatalf("writeNewFile: %v", err)
 	}
 	info, err := os.Stat(dst)
 	if err != nil || info.Mode().Perm() != 0o755 {
 		t.Fatalf("mode = %v (err %v), want 0755", info.Mode().Perm(), err)
 	}
-	if err := writeNewFile(dst, []byte("clobbered"), 0o644); err == nil {
+	if err := writeNewFile(filepath.Join(dir, "source.sh"), dst, []byte("clobbered"), 0o644); err == nil {
 		t.Fatal("writing over an existing file should fail")
 	}
 	if got, _ := os.ReadFile(dst); string(got) != "echo hi\n" {
@@ -676,6 +677,69 @@ func TestCopyTreeWith_OverlayReplacesDiskBytes(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(dst, "plain.txt")); string(got) != "plain\n" {
 		t.Fatalf("plain file = %q, want the disk bytes", got)
+	}
+}
+
+// TestCopyTreeWith_KeepsDatesAndTags is N-169: a copy looks like its source
+// to anything that sorts by date or reads Finder tags, folders and read-only
+// entries included. The one file written from a buffer is today's.
+func TestCopyTreeWith_KeepsDatesAndTags(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "pkg")
+	paths := []string{".", "sub", "sub/plain.txt", "sub/edited.txt", "locked", "locked/ro.txt"}
+	for _, d := range []string{"sub", "locked"} {
+		if err := os.MkdirAll(filepath.Join(src, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{"sub/plain.txt", "sub/edited.txt", "locked/ro.txt"} {
+		if err := os.WriteFile(filepath.Join(src, f), []byte("on disk\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const attr = "user.ced.test"
+	old := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, p := range paths {
+		if err := unix.Setxattr(filepath.Join(src, p), attr, []byte(p), 0); err != nil {
+			t.Skipf("no user xattrs on this filesystem: %v", err)
+		}
+		if err := os.Chtimes(filepath.Join(src, p), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst := filepath.Join(t.TempDir(), "pkg")
+	for p, mode := range map[string]os.FileMode{"locked/ro.txt": 0o444, "locked": 0o555} {
+		if err := os.Chmod(filepath.Join(src, p), mode); err != nil {
+			t.Fatal(err)
+		}
+		for _, root := range []string{src, dst} { // or TempDir can't be removed
+			t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, p), 0o755) })
+		}
+	}
+
+	edited := filepath.Join(src, "sub", "edited.txt")
+	if _, err := copyTreeWith(src, dst, map[string][]byte{edited: []byte("typed\n")}); err != nil {
+		t.Fatalf("copyTreeWith: %v", err)
+	}
+	for _, p := range paths {
+		was, _ := os.Stat(filepath.Join(src, p))
+		now, err := os.Stat(filepath.Join(dst, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if now.Mode() != was.Mode() {
+			t.Errorf("%s: mode %v, want %v", p, now.Mode(), was.Mode())
+		}
+		if p == "sub/edited.txt" {
+			if time.Since(now.ModTime()) > time.Hour {
+				t.Errorf("%s holds text typed just now but is dated %v", p, now.ModTime())
+			}
+		} else if !now.ModTime().Equal(old) {
+			t.Errorf("%s: dated %v, want %v", p, now.ModTime(), old)
+		}
+		buf := make([]byte, 32)
+		if n, err := unix.Getxattr(filepath.Join(dst, p), attr, buf); err != nil || string(buf[:n]) != p {
+			t.Errorf("%s: attribute = %q, %v", p, buf[:max(n, 0)], err)
+		}
 	}
 }
 

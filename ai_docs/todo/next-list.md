@@ -41,15 +41,6 @@ plus the LSP work done in the seeding session itself
 
 ## Open
 
-- **N-169** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value medium
-  **A copy gets today's date and loses its tags.** Paste and Copy to… write
-  the content and permissions only (`copyFileContents`, `copyTreeWith`);
-  Finder keeps the modification date and the extended attributes. Move
-  already keeps both (`internal/transfer`: `os.Chtimes`,
-  `editor.CopyXattrs`), so this is mostly reusing that. A copy written from
-  an unsaved buffer should keep today's date. Offered to the owner, not
-  answered yet.
-
 - **N-171** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
   **A move can't be undone or dragged.** Finder has ⌘Z for a move, and
   dragging a row onto a folder. Undo would be one slot holding the last
@@ -672,6 +663,17 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode` —
+  **N-169** A copy keeps the original's date and extended attributes (Finder
+  tags, Linux ACLs), for files and folders, by Paste and by Copy to…; only a
+  file written from an unsaved buffer is dated today. Two defects came with
+  it. Neither system lets an attribute be set on a file without write
+  permission, so a read-only file lost its tags, in a Move to another disk as
+  well, where the original is then deleted (`transfer.KeepAttrs` makes it
+  writable for the moment that takes). And a read-only folder could not be
+  copied at all, because it was made read-only before it was filled. Tests:
+  `TestCopyTreeWith_KeepsDatesAndTags`, `TestCopy_CarriesExtendedAttributes`.
 
 - closed 2026-12-28, `2026-1228-1345-n101-n175-n177-n178-typescript-7-git-paths-batch-save` —
   **N-178** `⟳` on a project list (Find in project, a recipe, Find in book)

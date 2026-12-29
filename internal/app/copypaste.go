@@ -41,6 +41,11 @@
 //
 // Both read an open tab's unsaved BUFFER rather than its stale file
 // (dirtyBufferOverlay), so a copy holds what the user is looking at.
+//
+// A copy keeps what Finder keeps (N-169): the modification date and the
+// extended attributes (Finder tags, Linux ACLs), of files and folders. Only
+// a file written from an unsaved buffer gets today's date, since that text
+// is from today.
 
 package app
 
@@ -58,6 +63,7 @@ import (
 	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/filetree"
+	"github.com/rohanthewiz/ced/internal/transfer"
 )
 
 // clipboardKind identifies which internal clipboard was armed most
@@ -109,7 +115,8 @@ func (e *pasteDoneEvent) When() time.Time { return e.when }
 // the given permissions. dst is opened O_EXCL — the caller picks a
 // collision-free name via uniquePastePath, and this keeps the same
 // never-clobber contract as createEmptyFile / renameFile even if
-// something races us to the name.
+// something races us to the name. The extended attributes come along;
+// the date is copyTreeWith's to set, once the file is closed.
 func copyFileContents(src, dst string, perm os.FileMode) (err error) {
 	in, err := os.Open(src)
 	if err != nil {
@@ -125,14 +132,17 @@ func copyFileContents(src, dst string, perm os.FileMode) (err error) {
 			err = cerr
 		}
 	}()
-	_, err = io.Copy(out, in)
+	if _, err = io.Copy(out, in); err == nil {
+		transfer.KeepAttrs(src, out)
+	}
 	return err
 }
 
 // writeNewFile writes data to a new file dst with the given
 // permissions — copyFileContents for bytes already in hand (an open
-// tab's unsaved buffer). Same O_EXCL never-clobber contract.
-func writeNewFile(dst string, data []byte, perm os.FileMode) (err error) {
+// tab's unsaved buffer). Same O_EXCL never-clobber contract. src is the
+// file the tab has open, which still has the attributes to copy.
+func writeNewFile(src, dst string, data []byte, perm os.FileMode) (err error) {
 	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
 	if err != nil {
 		return notCreatedError{err}
@@ -142,7 +152,9 @@ func writeNewFile(dst string, data []byte, perm os.FileMode) (err error) {
 			err = cerr
 		}
 	}()
-	_, err = out.Write(data)
+	if _, err = out.Write(data); err == nil {
+		transfer.KeepAttrs(src, out)
+	}
 	return err
 }
 
@@ -198,21 +210,65 @@ func copyTree(src, dst string) error {
 // The file's mode still comes from disk — the buffer has none, and a
 // script copied without its +x would be a quiet loss.
 func copyTreeWith(src, dst string, overlay map[string][]byte) (buffered int, err error) {
+	var dirs []copiedDir
+	buffered, err = copyTreeEntries(src, dst, overlay, &dirs)
+	if err != nil {
+		return buffered, err
+	}
+	// Folders are finished last, children first: filling one changes its
+	// date, a read-only one can't be filled, and the caller could not remove
+	// a partial copy with a read-only folder in it.
+	for i := len(dirs) - 1; i >= 0; i-- {
+		dirs[i].finish()
+	}
+	return buffered, nil
+}
+
+// copiedDir is a folder the copy has made and not yet finished: it is still
+// writable and still has today's date.
+type copiedDir struct {
+	src, dst string
+	info     os.FileInfo // the source's
+}
+
+// finish gives a filled folder its source's attributes, date and permissions.
+// Best-effort, like everything here that isn't content.
+func (d copiedDir) finish() {
+	f, err := os.Open(d.dst)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	transfer.KeepAttrs(d.src, f)
+	_ = os.Chtimes(d.dst, d.info.ModTime(), d.info.ModTime())
+	// Take back only the owner bits copyTreeEntries added. What the umask
+	// left out of the new folder's mode stays out, as it does for files.
+	if added := 0o700 &^ d.info.Mode().Perm(); added != 0 {
+		if now, err := f.Stat(); err == nil {
+			_ = f.Chmod(now.Mode() &^ added)
+		}
+	}
+}
+
+// copyTreeEntries is copyTreeWith's walk. It lists the folders it made in
+// dirs, parents before children, for the caller to finish.
+func copyTreeEntries(src, dst string, overlay map[string][]byte, dirs *[]copiedDir) (buffered int, err error) {
 	info, err := os.Lstat(src)
 	if err != nil {
 		return 0, notCreatedError{err}
 	}
 	switch {
 	case info.IsDir():
-		if err := os.Mkdir(dst, info.Mode().Perm()); err != nil {
+		if err := os.Mkdir(dst, info.Mode().Perm()|0o700); err != nil {
 			return 0, notCreatedError{err}
 		}
+		*dirs = append(*dirs, copiedDir{src: src, dst: dst, info: info})
 		entries, err := os.ReadDir(src)
 		if err != nil {
 			return 0, err
 		}
 		for _, e := range entries {
-			n, err := copyTreeWith(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name()), overlay)
+			n, err := copyTreeEntries(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name()), overlay, dirs)
 			buffered += n
 			if err != nil {
 				return buffered, ownedErr(err)
@@ -230,9 +286,13 @@ func copyTreeWith(src, dst string, overlay map[string][]byte) (buffered int, err
 		return 0, nil
 	case info.Mode().IsRegular():
 		if data, ok := overlay[filepath.Clean(src)]; ok {
-			return 1, writeNewFile(dst, data, info.Mode().Perm())
+			return 1, writeNewFile(src, dst, data, info.Mode().Perm())
 		}
-		return 0, copyFileContents(src, dst, info.Mode().Perm())
+		if err := copyFileContents(src, dst, info.Mode().Perm()); err != nil {
+			return 0, err
+		}
+		_ = os.Chtimes(dst, info.ModTime(), info.ModTime())
+		return 0, nil
 	default:
 		return 0, nil
 	}

@@ -378,7 +378,8 @@ func BenchmarkProject_Log(b *testing.B) {
 // the benchmarks: re-projecting a 100k-line (~26MB) log — about the
 // largest file ced opens — stays well under a second, so a tick in the
 // dialog never reads as a hang. Loose on purpose (race detector, slow
-// CI): it catches an accidental quadratic, not a 20% regression.
+// CI): it catches an accidental quadratic, which would take minutes, not a
+// 20% regression. 5s was too close: a slow GitHub runner once took 5.2s.
 func TestProject_TickStaysInteractiveOnALargeLog(t *testing.T) {
 	if testing.Short() {
 		t.Skip("large-input budget")
@@ -390,7 +391,7 @@ func TestProject_TickStaysInteractiveOnALargeLog(t *testing.T) {
 	}
 	start := time.Now()
 	r.Project(keepSet("time", "level", "msg"), false, false)
-	if d := time.Since(start); d > 5*time.Second {
+	if d := time.Since(start); d > 20*time.Second {
 		t.Fatalf("projecting 100k lines took %v", d)
 	}
 }

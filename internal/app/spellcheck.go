@@ -354,7 +354,7 @@ func (s spellSource) Decorations(t *editor.Tab, th theme.Theme, firstLine, lastL
 		spans = append(spans, editor.Span{
 			Start: editor.Position{Line: h.line, Col: h.start},
 			End:   editor.Position{Line: h.line, Col: h.end},
-			Delta: editor.StyleDelta{Underline: true, SetFG: true, FG: th.DiagWarning},
+			Delta: s.app.markDelta(spellingUnderline, th.DiagWarning),
 		})
 	}
 	return spans, nil

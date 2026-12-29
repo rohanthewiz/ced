@@ -1821,6 +1821,26 @@ func TestLoadUnderlineColorValues(t *testing.T) {
 	}
 }
 
+// TestLoad_Cursor covers the cursor shape: a bar unless told otherwise, and
+// a value ced doesn't know is an error that leaves the default.
+func TestLoad_Cursor(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	for body, want := range map[string]CursorMode{
+		`{}`:                      CursorBar,
+		`{"cursor":"bar"}`:        CursorBar,
+		`{"cursor":" Terminal "}`: CursorTerminal,
+		`{"cursor":"beam"}`:       CursorBar,
+	} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(p)
+		if cfg.Cursor != want || (err != nil) != strings.Contains(body, "beam") {
+			t.Errorf("Load(%s) = %q, %v; want %q", body, cfg.Cursor, err, want)
+		}
+	}
+}
+
 // TestLoad_DiffView covers the diff-layout key: absent keeps unified,
 // either spelling selects its layout (case and padding forgiven), and an
 // unknown value is an error like every other enumerated key.

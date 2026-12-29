@@ -8,8 +8,14 @@
 package app
 
 import (
+	"path/filepath"
 	"testing"
 
+	"github.com/gdamore/tcell/v2"
+
+	"github.com/rohanthewiz/ced/internal/editor"
+	"github.com/rohanthewiz/ced/internal/lsp"
+	"github.com/rohanthewiz/ced/internal/plugins"
 	"github.com/rohanthewiz/ced/internal/userconfig"
 )
 
@@ -81,6 +87,60 @@ func TestResolveUnderlineColor(t *testing.T) {
 	for _, c := range cases {
 		if got := resolveUnderlineColor(c.mode, c.env); got != c.want {
 			t.Errorf("resolveUnderlineColor(%q) = %v, want %v", c.mode, got, c.want)
+		}
+	}
+}
+
+// TestMarkDelta_ShapeOnlyWhereItIsSafe pins the two looks of marked code. The
+// word's own ink carries the severity in both: a multiplexer that parses the
+// wave may still not pass it on, and the line under it is then plain.
+func TestMarkDelta_ShapeOnlyWhereItIsSafe(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	red := tcell.NewRGBColor(200, 0, 0)
+	base := tcell.StyleDefault.Foreground(tcell.NewRGBColor(9, 9, 9))
+
+	st := a.markDelta(problemUnderline, red).Apply(base)
+	if st != base.Foreground(red).Underline(true) {
+		t.Errorf("unknown terminal: %+v, want red ink over a plain line", st)
+	}
+	a.underlineColor = true
+	st = a.markDelta(problemUnderline, red).Apply(base)
+	if st != base.Foreground(red).Underline(tcell.UnderlineStyleCurly, red) {
+		t.Errorf("known terminal: %+v, want red ink over a red wave", st)
+	}
+	if problemUnderline == spellingUnderline {
+		t.Error("a misspelling and a warning share a colour, so they need different shapes")
+	}
+}
+
+// TestDecorationSources_UseMarkDelta: each source that underlines code asks
+// for its shape, so none of them is left with the old straight line.
+func TestDecorationSources_UseMarkDelta(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.json")
+	if err := writeFile(path, "{\"a\": 1,}\n"); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestApp(t, dir)
+	a.underlineColor = true
+	a.openFile(path)
+	tab := a.activeTabPtr()
+	a.lsp.diags = map[string][]lsp.Diagnostic{path: {{Severity: lsp.SeverityWarning, Range: lsp.Range{
+		End: lsp.Position{Character: 1}}}}}
+	a.plugins.decos = map[string]map[string][]plugins.Diagnostic{path: {"lint": {{Line: 0, Col: 1, Severity: plugins.SevInfo}}}}
+
+	for name, src := range map[string]editor.DecorationSource{
+		"language server": lspDiagSource{app: a},
+		"validator":       validateSource{app: a},
+		"plugin":          pluginDecoSource{app: a},
+	} {
+		spans, _ := src.Decorations(tab, a.theme, 0, 5)
+		if len(spans) != 1 {
+			t.Errorf("%s: %d spans, want 1", name, len(spans))
+			continue
+		}
+		if d := spans[0].Delta; d.ULStyle != problemUnderline || d.ULColor != d.FG {
+			t.Errorf("%s: %+v, want a wave in the severity's colour", name, d)
 		}
 	}
 }

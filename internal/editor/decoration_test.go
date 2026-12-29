@@ -555,3 +555,20 @@ func TestCollectLineWashes_LaterSourceWins(t *testing.T) {
 		t.Errorf("no washer should mean a nil map, got %v", got)
 	}
 }
+
+// TestStyleDelta_UnderlineShapes: a shaped underline is applied with its own
+// colour, and a plain one laid over it later doesn't flatten it.
+func TestStyleDelta_UnderlineShapes(t *testing.T) {
+	red := tcell.NewRGBColor(200, 0, 0)
+	wave := StyleDelta{Underline: true, ULStyle: tcell.UnderlineStyleCurly, ULColor: red}
+	st := wave.Apply(tcell.StyleDefault)
+	if st.GetUnderlineStyle() != tcell.UnderlineStyleCurly || st.GetUnderlineColor() != red {
+		t.Fatalf("wave: %v %v", st.GetUnderlineStyle(), st.GetUnderlineColor())
+	}
+	if got := (StyleDelta{Underline: true}).Apply(st); got != st {
+		t.Error("a plain underline replaced the wave")
+	}
+	if got := (StyleDelta{Underline: true}).Apply(tcell.StyleDefault); got.GetUnderlineStyle() != tcell.UnderlineStyleSolid {
+		t.Error("a plain underline over plain text is missing")
+	}
+}

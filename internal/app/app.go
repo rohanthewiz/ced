@@ -1453,11 +1453,17 @@ type App struct {
 	// built App. See spellcheck.go.
 	spell spellState
 
-	// underlineColor is whether tab-group members get their underline in
-	// the group's colour (SGR 58), resolved once from "underlinecolor"
-	// and the terminal sniff in loadUserConfig. False — a plain
-	// underline — in a directly built App. See undercolor.go.
+	// underlineColor is whether an underline may have a colour (SGR 58)
+	// and a shape: tab-group members in the group's colour, a wave under
+	// a diagnostic. Resolved once from "underlinecolor" and the terminal
+	// sniff in loadUserConfig. False — plain underlines — in a directly
+	// built App. See undercolor.go.
 	underlineColor bool
+
+	// cursorStyle is the terminal cursor's shape, from "cursor" in
+	// loadUserConfig. The zero value leaves it to the terminal, as a
+	// directly built App does. See cursorstyle.go.
+	cursorStyle tcell.CursorStyle
 
 	// toolLayoutState is the TOOL WINDOW layout: which edge each panel
 	// is docked to and how big it is there. It is the thing remembered
@@ -2417,6 +2423,7 @@ func (a *App) loadUserConfig() {
 	a.remote.enabled = cfg.Remote
 	a.terminalPref = cfg.Terminal
 	a.underlineColor = resolveUnderlineColor(cfg.UnderlineColor, hostEnv)
+	a.cursorStyle = resolveCursorStyle(cfg.Cursor)
 	// Themes last: loadThemes and applyThemeName both flash on failure,
 	// and a color problem is the least urgent thing in this function —
 	// letting it land last keeps a more important message visible.
@@ -6133,6 +6140,7 @@ func (a *App) menuQuit() {
 func (a *App) draw() {
 	defer a.mendWideRunes() // after everything, whichever way this returns
 	a.screen.Clear()
+	a.applyCursorStyle()
 
 	if a.width < minWidth || a.height < minHeight {
 		a.drawTooSmall()

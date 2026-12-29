@@ -61,15 +61,6 @@ plus the LSP work done in the seeding session itself
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
 
-- **N-180** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
-  **Diagnostics as coloured curly underlines.** `StyleDelta.Underline` is a
-  bool, so an error, a warning and a misspelling all get the same straight
-  line. tcell can already send the curly style and SGR 58; `undercolor.go`
-  decides where that is safe, and lists cats, which parses the colour but
-  drops it. Also a bar cursor for text entry (`SetCursorStyle`, never called
-  today). In cats it needs cats N-107 first; other terminals can have it now.
-  Step 2 of the UI plan.
-
 - **N-181** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
   **Focus mode: one verb that leaves only the text.** Hide every tool window,
   the tab bar and the status bar, and put exactly that layout back on the way
@@ -576,6 +567,20 @@ and `raised`.
   - over ssh, with and without tmux: typing in a full window feels no worse;
   - text another program writes over the screen (`(sleep 5; echo junk) & ced`)
     goes when the pane gets focus back. It used to go at the next key.
+
+- **N-180** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
+  **The wave, the dots and the bar cursor by eye.** Built in
+  `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode`: a problem in
+  the code gets a wavy underline and a misspelled struct tag a dotted one, each
+  in its own colour, where `undercolor.go` vouches for the terminal
+  (`markDelta`); the cursor is a blinking bar (`cursorstyle.go`, `"cursor"`).
+  The word keeps its coloured ink too, since cats and a tmux without `usstyle`
+  parse the wave and don't draw it. In real tmux the harness reads all three
+  from what tmux sends out (`checks.sh`), and a plain line under an untouched
+  tmux. Left: look at them in Ghostty or iTerm2. Do the dots read as a mark, or
+  should a misspelling be a wave in another colour? With a wave there, would you
+  rather the word kept its syntax colour, as most editors do? In cats, look
+  once cats N-107 is in.
 
 ## Roadmap
 

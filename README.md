@@ -640,6 +640,11 @@ Then:
   *blink*. If ssh hides a capable terminal from ced, override the
   check in `~/.config/ced/config.json`:
 
+  The same check decides whether a problem in the code gets a wavy
+  underline and a misspelled struct tag a dotted one, each in its own
+  colour, or a plain line. Inside tmux these also need
+  `set -as terminal-features ',*:usstyle'` in `~/.tmux.conf`.
+
   ```jsonc
   { "underlinecolor": "auto" }   // default: decide from the environment
   { "underlinecolor": "on" }     // always colour it
@@ -3487,7 +3492,8 @@ ced doesn't know is kept untouched when a ≡ row rewrites the file.
 | `"session"` | `on` / `off` | Reopen a folder's tabs, and where you were in them, when you open it again. |
 | `"theme"` | `tokyo-night` / any theme name | The colour theme. ≡ View → *Theme: …*. See [Themes](#themes). |
 | `"terminal"` | `auto` / `ced` / `cats` / `tmux` / a command line | What *Open in terminal* opens; a command line runs from the folder with `{{DIR}}` replaced. Hand-edited. |
-| `"underlinecolor"` | `auto` / `on` / `off` | Whether tab-group members get a coloured underline (needs a terminal that parses it). Hand-edited. |
+| `"underlinecolor"` | `auto` / `on` / `off` | Whether underlines may have a colour and a shape: tab groups, and the wave under a problem (needs a terminal that parses it). Hand-edited. |
+| `"cursor"` | `bar` / `terminal` | The text cursor: a thin blinking bar, or whatever your terminal is set to. Hand-edited. |
 | `"commitmsgtrailer"` | `on` / `off` | `Co-Authored-By` on commit messages the chat agent drafted. ≡ Git → *AI commit trailer: …*. |
 
 Other files beside it each hold one thing ced can't know for you:

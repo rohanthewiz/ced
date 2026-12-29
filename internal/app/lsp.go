@@ -1336,7 +1336,7 @@ func (s lspDiagSource) Decorations(t *editor.Tab, th theme.Theme, firstLine, las
 		sp := editor.Span{
 			Start: editorPosFor(t, d.Range.Start),
 			End:   editorPosFor(t, d.Range.End),
-			Delta: editor.StyleDelta{Underline: true, SetFG: true, FG: diagSeverityColor(th, sev)},
+			Delta: s.app.markDelta(problemUnderline, diagSeverityColor(th, sev)),
 		}
 		// A zero-width range (some servers point at a single position)
 		// still deserves a visible cell — stretch it one rune right.

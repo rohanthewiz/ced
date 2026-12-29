@@ -140,6 +140,16 @@ const (
 	UnderlineColorOff  UnderlineColorMode = "off"
 )
 
+// CursorMode is the shape of the terminal's cursor in ced. "bar" is the
+// thin line between two characters, which is where typing goes; "terminal"
+// leaves whatever the terminal is set to.
+type CursorMode string
+
+const (
+	CursorBar      CursorMode = "bar"
+	CursorTerminal CursorMode = "terminal"
+)
+
 // IconsMode is the user's preference for Nerd Font icons in the file
 // tree. "auto" means "use them iff a Nerd Font is installed"; the
 // other two values bypass detection entirely.
@@ -452,6 +462,10 @@ type Config struct {
 	// auto. Hand-edited only: it is an override for a sniff that guessed
 	// wrong, not a preference anyone flips twice.
 	UnderlineColor UnderlineColorMode
+
+	// Cursor is the cursor's shape. Defaults to bar. Hand-edited only, for
+	// the same reason.
+	Cursor CursorMode
 }
 
 // The keyword values of "terminal". Anything else is a command line.
@@ -466,7 +480,7 @@ const (
 // config file is present (or every field in it is blank). Centralised
 // so tests and the loader can't drift from each other.
 func Defaults() Config {
-	return Config{Icons: IconsAuto, AutoSave: true, AutoSaveDelay: DefaultAutoSaveDelay, TermDock: TermDockBottom, FindAllDock: FindAllDockTop, BlameStyle: BlameStyleBands, DiffView: DiffViewUnified, ExecMarks: true, TreeAutoFit: true, WordHL: true, InlayHints: true, DiagNote: true, SpellCheck: true, Copilot: true, Suggestions: true, ChatContext: true, ChatWrite: true, Plugins: true, Remote: true, Session: true, CommitMsgTrailer: true, Terminal: TerminalAuto, UnderlineColor: UnderlineColorAuto}
+	return Config{Icons: IconsAuto, AutoSave: true, AutoSaveDelay: DefaultAutoSaveDelay, TermDock: TermDockBottom, FindAllDock: FindAllDockTop, BlameStyle: BlameStyleBands, DiffView: DiffViewUnified, ExecMarks: true, TreeAutoFit: true, WordHL: true, InlayHints: true, DiagNote: true, SpellCheck: true, Copilot: true, Suggestions: true, ChatContext: true, ChatWrite: true, Plugins: true, Remote: true, Session: true, CommitMsgTrailer: true, Terminal: TerminalAuto, UnderlineColor: UnderlineColorAuto, Cursor: CursorBar}
 }
 
 // fileFormat mirrors the on-disk JSON shape. We decode into this and
@@ -506,6 +520,7 @@ type fileFormat struct {
 	Terminal      string `json:"terminal,omitempty"`
 	// UnderlineColor is "underlinecolor": auto / on / off.
 	UnderlineColor string `json:"underlinecolor,omitempty"`
+	Cursor         string `json:"cursor,omitempty"`
 
 	// The tag is lowercase like every other key here. encoding/json
 	// matches field tags case-INSENSITIVELY, so the camelCase spelling
@@ -1042,6 +1057,19 @@ func Load(path string) (Config, error) {
 		errs = append(errs, fmt.Errorf(
 			"%s: underlinecolor must be %q, %q, or %q (got %q)",
 			path, UnderlineColorAuto, UnderlineColorOn, UnderlineColorOff, ff.UnderlineColor,
+		))
+	}
+
+	switch CursorMode(strings.ToLower(strings.TrimSpace(ff.Cursor))) {
+	case "":
+		// field omitted — keep default
+	case CursorBar:
+		cfg.Cursor = CursorBar
+	case CursorTerminal:
+		cfg.Cursor = CursorTerminal
+	default:
+		errs = append(errs, fmt.Errorf(
+			"%s: cursor must be %q or %q (got %q)", path, CursorBar, CursorTerminal, ff.Cursor,
 		))
 	}
 	return cfg, joinConfigErrors(errs)

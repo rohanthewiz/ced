@@ -332,7 +332,7 @@ func (s validateSource) Decorations(t *editor.Tab, th theme.Theme, firstLine, la
 			spans = append(spans, editor.Span{
 				Start: start,
 				End:   end,
-				Delta: editor.StyleDelta{Underline: true, SetFG: true, FG: th.DiagError},
+				Delta: s.app.markDelta(problemUnderline, th.DiagError),
 			})
 		}
 		marks = append(marks, editor.GutterMark{

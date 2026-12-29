@@ -38,6 +38,8 @@ rm -rf "$proj" && mkdir -p "$proj"
   # Two links to pick by key (N-160).
   printf '# Links\n\nSee [one](one.md) and [two](two.md) here.\n' >links.md &&
   printf '# One\n\nThis is page one.\n' >one.md && printf '# Two\n\nThis is page two.\n' >two.md &&
+  # A trailing comma for the validator to mark (N-180).
+  printf '{"a": 1,}\n' >bad.json &&
   # Three lines for the recipe "get_x to fetch_x" (N-165).
   printf 'package main\n\nfunc get_name() string { return "x" }\n' >r1.go &&
   printf 'package main\n\nvar y = get_name()\nvar z = get_name()\n' >r2.go &&
@@ -188,11 +190,22 @@ check "N-086 copy reaches the outer terminal (untouched tmux)" raw ']52;' \
 # from the string colour around it, so the underline is what carries the
 # mark — it must survive the multiplexer. -underlines reads the bytes
 # tmux sent ITS terminal, not what tmux believes the pane holds. Both
-# configs: nothing in tmux.conf should be needed for an underline.
-check "N-145 spelling underline reaches the outer terminal (recommended tmux.conf)" ul '"usrNmae" ul=1' \
+# configs: nothing in tmux.conf should be needed for an underline. With
+# `usstyle` it is dotted and coloured (N-180), without it a plain line.
+check "N-145 spelling underline reaches the outer terminal, dotted (recommended tmux.conf)" ul '"usrNmae" ul=4 fg=.* ulc=[^-]' \
   "$OPEN_USER;SNAP;$QUIT" tmux.conf
 check "N-145 spelling underline reaches the outer terminal (untouched tmux)" ul '"usrNmae" ul=1' \
   "$OPEN_USER;SNAP;$QUIT" tmux-default.conf
+
+# N-180 · the same two configs for a problem: a wave in its own colour, or a
+# plain line with the ink still there. And the cursor is a bar (CSI 5 q), which
+# tmux passes on with no setting.
+OPEN_BAD='2500@;300@{esc}p;500@bad.json;700@{enter};1500@'
+check "N-180 a problem's wave and colour reach the outer terminal (recommended tmux.conf)" ul '"," ul=3 fg=.* ulc=[^-]' \
+  "$OPEN_BAD;SNAP;$QUIT" tmux.conf
+check "N-180 a problem is a plain line in an untouched tmux" ul '"," ul=1 fg=.* ulc=-' \
+  "$OPEN_BAD;SNAP;$QUIT" tmux-default.conf
+check "N-180 the cursor is a bar" raw '\[5 q' "$OPEN;SNAP;$QUIT" tmux-default.conf
 
 # N-145 · a right-click (SGR button 2 → tcell ButtonSecondary) on the
 # flagged word arrives through tmux and the editor menu leads with the

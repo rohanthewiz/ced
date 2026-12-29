@@ -471,11 +471,7 @@ func (s pluginDecoSource) Decorations(t *editor.Tab, th theme.Theme, firstLine, 
 			spans = append(spans, editor.Span{
 				Start: start,
 				End:   end,
-				Delta: editor.StyleDelta{
-					Underline: true,
-					SetFG:     true,
-					FG:        pluginSeverityColor(th, d.Severity),
-				},
+				Delta: s.app.markDelta(problemUnderline, pluginSeverityColor(th, d.Severity)),
 			})
 		}
 	}

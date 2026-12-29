@@ -49,6 +49,12 @@ type StyleDelta struct {
 	Bold         bool
 	Italic       bool
 	Underline    bool
+	// ULStyle and ULColor shape and colour the underline. Zero values mean
+	// a plain line in the text's own ink. Both are sent as colon-form SGR,
+	// which some terminals misread, so only the app, which knows the
+	// terminal, sets them (app/undercolor.go).
+	ULStyle tcell.UnderlineStyle
+	ULColor tcell.Color
 }
 
 // Apply layers the delta over st and returns the result.
@@ -65,7 +71,13 @@ func (d StyleDelta) Apply(st tcell.Style) tcell.Style {
 	if d.Italic {
 		st = st.Italic(true)
 	}
-	if d.Underline {
+	switch {
+	case !d.Underline:
+	case d.ULStyle != tcell.UnderlineStyleNone:
+		st = st.Underline(d.ULStyle, d.ULColor)
+	case st.GetUnderlineStyle() == tcell.UnderlineStyleNone:
+		// A plain line adds nothing to a cell that has one already, and must
+		// not flatten a diagnostic's wave under it.
 		st = st.Underline(true)
 	}
 	return st

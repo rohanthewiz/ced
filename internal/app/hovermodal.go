@@ -270,8 +270,8 @@ func wrapTooltipLine(r []rune, w int) []tooltipSeg {
 // and hit-test with it, not with the h they asked for.
 //
 //	  room above = cy rows         ┐
-//	── anchor row cy ──            │ a.height-1 (status bar excluded)
-//	  room below = height-2-cy     ┘
+//	── anchor row cy ──            │ a.bodyBottom() (status bar excluded)
+//	  room below = bottom-1-cy     ┘
 func tooltipPlace(a *App, w, h, cx, cy int) (x, y, ww, hh int) {
 	x = cx
 	if x+w > a.width {
@@ -280,7 +280,7 @@ func tooltipPlace(a *App, w, h, cx, cy int) (x, y, ww, hh int) {
 	if x < 0 {
 		x = 0
 	}
-	below := a.height - 1 - (cy + 1)
+	below := a.bodyBottom() - (cy + 1)
 	above := cy
 	switch {
 	case h <= below:
@@ -299,7 +299,7 @@ func tooltipPlace(a *App, w, h, cx, cy int) (x, y, ww, hh int) {
 		// A window too short to honour the anchor at all: the old
 		// behaviour — flip above, clamp to the top, cap at the window.
 		y = cy - h
-		h = min(h, a.height-1)
+		h = min(h, a.bodyBottom())
 	}
 	if y < 0 {
 		y = 0

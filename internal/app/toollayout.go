@@ -83,7 +83,7 @@ func (a *App) encodeToolLayout() *session.Layout {
 		if sz.W != 0 || sz.H != 0 {
 			out.Sizes[string(d.id)] = session.ToolSize{W: sz.W, H: sz.H}
 		}
-		if d.isOpen(a) {
+		if a.toolHeld(d) {
 			out.Open = append(out.Open, string(d.id))
 		}
 	}

@@ -261,7 +261,7 @@ func (a *App) drawWhichKey() {
 	}
 
 	h := nrows + 1 // +1 title row
-	y0 := a.height - 1 - h
+	y0 := a.bodyBottom() - h
 	a.whichKey.band = struct{ x, y, w, h int }{0, y0, a.width, h}
 
 	bg := a.theme.LineHL

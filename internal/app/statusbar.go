@@ -63,18 +63,22 @@ type statusSegment struct {
 	alert bool
 }
 
+// statusMessage is what the editor has to say right now: a live flash or,
+// failing that, where a link picked with Tab in a preview goes, a browser's
+// status line, which stays as long as the pick (mdlinks.go).
+func (a *App) statusMessage() string {
+	if a.statusMsg != "" && time.Now().Before(a.statusUntil) {
+		return a.statusMsg
+	}
+	return a.mdLinkStatus()
+}
+
 // statusLeftSegments builds the left-hand run of segments: what file
-// you're in and where you are inside it. A live flash message owns the
+// you're in and where you are inside it. A message (statusMessage) owns the
 // whole left side while it lasts — it's the editor speaking, and it
 // outranks the ambient facts it temporarily covers.
 func (a *App) statusLeftSegments() []statusSegment {
-	if time.Now().Before(a.statusUntil) && a.statusMsg != "" {
-		return []statusSegment{{text: " " + a.statusMsg}}
-	}
-	// A link picked with Tab in a preview says where it goes, a browser's
-	// status line. It covers the ambient facts for the flash's reason, and
-	// goes with the pick (mdlinks.go).
-	if s := a.mdLinkStatus(); s != "" {
+	if s := a.statusMessage(); s != "" {
 		return []statusSegment{{text: " " + s}}
 	}
 	tab := a.activeTabPtr()
@@ -311,13 +315,17 @@ func (a *App) statusRightSegments() []statusSegment {
 // never overlap on a narrow window (the rule the old two-string version
 // followed; segments inherit it).
 func (a *App) drawStatusBar() {
+	a.statusSegs = a.statusSegs[:0]
+	if a.focus.on {
+		a.drawFocusNote()
+		return
+	}
 	sx, sy, sw, _ := a.statusRect()
 	style := tcell.StyleDefault.Background(a.theme.StatusBG).
 		Foreground(a.theme.BG).Bold(true)
 	for cx := sx; cx < sx+sw; cx++ {
 		a.screen.SetContent(cx, sy, ' ', nil, style)
 	}
-	a.statusSegs = a.statusSegs[:0]
 
 	// Right side. When the window can't fit the whole run, whole
 	// segments drop from the front (least-vital first — see

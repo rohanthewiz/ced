@@ -199,7 +199,7 @@ func (a *App) histDropGeom(d *histDrop, anchor btnRect) histGeom {
 	w = min(w, a.width)
 
 	above := anchor.y                        // rows 0 … anchor.y-1
-	below := (a.height - 1) - (anchor.y + 1) // down to the row above the status bar
+	below := a.bodyBottom() - (anchor.y + 1) // down to the row above the status bar
 	up := d.preferUp
 	if up && above < n+2 && below > above {
 		up = false

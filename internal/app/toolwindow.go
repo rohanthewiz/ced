@@ -558,10 +558,16 @@ func (a *App) showTool(id toolID) bool {
 }
 
 // hideTool closes a tool through its own close verb. A no-op when it is
-// already closed, so the stripe and the ≡ row can both call it blind.
+// already closed, so the stripe and the ≡ row can both call it blind. A
+// tool focus mode put away is not on screen either, but whoever closes it
+// means it not to come back (focusForget).
 func (a *App) hideTool(id toolID) {
 	d, ok := toolDefFor(id)
-	if !ok || !d.isOpen(a) {
+	if !ok {
+		return
+	}
+	if !d.isOpen(a) {
+		a.focusForget(id)
 		return
 	}
 	d.hide(a)
@@ -632,7 +638,11 @@ func (a *App) setToolDock(id toolID, side dockSide) {
 // default size and closes everything but the default-open Project tool —
 // the ≡ "Reset layout" row, and the state a project with no remembered
 // layout starts in.
+//
+// It ends focus mode as well: this layout, tab bar and all, is what was
+// asked for, and nothing held back then has a claim on it.
 func (a *App) resetToolLayout() {
+	a.focus = focusState{}
 	for _, d := range toolDefs {
 		if d.isOpen(a) && d.id != toolProject {
 			d.hide(a)
@@ -777,7 +787,7 @@ func (a *App) clampToolHeight(id toolID, want int) int {
 	// order it stacks up the window. Its WIDTH needs no such sum: the
 	// bottom dock spans the window, so the side docks are not competing
 	// with it for columns, they are stopping above it.
-	max := a.height - 1 - a.findBarRows() - 1 - toolMinEditorRows
+	max := a.bodyBottom() - a.findBarRows() - a.tabBarRows() - toolMinEditorRows
 	if want > max {
 		want = max
 	}
@@ -940,7 +950,7 @@ func (a *App) sideDockRows() int {
 // extent is stated, so no other file has to know what stacks up from the
 // bottom of the window.
 func (a *App) bottomDockTop() int {
-	return a.height - 1 - a.dockRows()
+	return a.bodyBottom() - a.dockRows()
 }
 
 // toolSplitterX returns the screen column of the seam beside a vertical
@@ -981,7 +991,7 @@ func (a *App) dragDockTo(side dockSide, pos int) {
 	case dockRight:
 		a.resizeToolOnDock(id, a.width-pos)
 	case dockBottom:
-		a.resizeToolOnDock(id, a.height-1-pos)
+		a.resizeToolOnDock(id, a.bodyBottom()-pos)
 	}
 }
 

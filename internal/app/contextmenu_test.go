@@ -1231,8 +1231,8 @@ func readmeFormLiteralLen(form string) int {
 // editorMenuLabels is every row editorContextItems builds across states
 // chosen to reach them all: a merge conflict (plain and diff3) in a
 // repository with a change and a bookmark at the caret, a selection
-// inside cats with an agent pane beside it, a Markdown file, and a
-// misspelled struct-tag word under the caret.
+// inside cats with an agent pane beside it, a Markdown file, a misspelled
+// struct-tag word under the caret, and focus mode.
 func editorMenuLabels(t *testing.T) []string {
 	t.Helper()
 	var out []string
@@ -1281,6 +1281,10 @@ func editorMenuLabels(t *testing.T) []string {
 	writeFileT(t, tags, "package x\n\ntype T struct {\n\tN string `json:\"userNmae\"`\n}\n")
 	a.openFile(tags)
 	a.activeTabPtr().Cursor = editor.Position{Line: 3, Col: 22} // inside "Nmae" (cols 21–25)
+	collect(a)
+
+	// In focus mode, for the way out of it.
+	a.menuToggleFocusMode()
 	collect(a)
 	return out
 }

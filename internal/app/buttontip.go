@@ -330,6 +330,9 @@ func (a *App) buttonTips() []buttonTip {
 // project-relative path — the label strip shows only enough of a name
 // to tell open tabs apart).
 func (a *App) tabBarButtonTips() []buttonTip {
+	if a.tabBarRows() == 0 {
+		return nil
+	}
 	var tips []buttonTip
 
 	qx, qy, qw, _ := a.quitButtonRect()

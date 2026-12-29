@@ -56,7 +56,8 @@ import (
 
 // frameScreen is a tcell.Screen whose drawing goes to a back buffer until
 // Show. Everything that isn't about cells (events, modes, the cursor) is the
-// embedded Screen's.
+// embedded Screen's; the cursor's place is noted on the way through, because
+// tcell won't say where it put it.
 type frameScreen struct {
 	tcell.Screen
 	back tcell.CellBuffer
@@ -67,11 +68,13 @@ type frameScreen struct {
 	// space, so a blank would compare equal and never be drawn, and no
 	// repaint could reach it either: to tcell it has nothing to show.
 	fresh bool
+	// cursorX, cursorY is where the cursor was last put, x -1 when hidden.
+	cursorX, cursorY int
 }
 
 // newFrameScreen wraps scr.
 func newFrameScreen(scr tcell.Screen) *frameScreen {
-	return &frameScreen{Screen: scr}
+	return &frameScreen{Screen: scr, cursorX: -1, cursorY: -1}
 }
 
 // Clear blanks the back buffer; the terminal keeps its picture until Show.
@@ -133,6 +136,24 @@ func (f *frameScreen) Get(x, y int) (string, tcell.Style, int) {
 // GetContent is Get in runes.
 func (f *frameScreen) GetContent(x, y int) (rune, []rune, tcell.Style, int) {
 	return f.back.GetContent(x, y)
+}
+
+// ShowCursor puts the cursor at (x, y).
+func (f *frameScreen) ShowCursor(x, y int) {
+	f.cursorX, f.cursorY = x, y
+	f.Screen.ShowCursor(x, y)
+}
+
+// HideCursor takes the cursor off the screen.
+func (f *frameScreen) HideCursor() {
+	f.cursorX, f.cursorY = -1, -1
+	f.Screen.HideCursor()
+}
+
+// GetCursor reports where this frame has put the cursor so far, in the shape
+// of the simulation screen's method, so a caller can ask either.
+func (f *frameScreen) GetCursor() (x, y int, visible bool) {
+	return f.cursorX, f.cursorY, f.cursorX >= 0
 }
 
 // SetStyle changes what tcell.StyleDefault looks like. tcell compares cells

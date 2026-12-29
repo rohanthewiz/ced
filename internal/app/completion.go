@@ -1026,7 +1026,7 @@ func (a *App) completionRect() (x, y, w, h int, ok bool) {
 		x = 0
 	}
 	y = ey + dy + 1 // below the token
-	if y+h > a.height-1 {
+	if y+h > a.bodyBottom() {
 		y = ey + dy - h // flip above
 	}
 	if y < 0 {

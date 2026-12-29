@@ -558,9 +558,7 @@ func gitConflictAfterStep(op string) func(*App) {
 		if app.gitOp != "" || len(app.gitConflicted) > 0 {
 			return
 		}
-		if app.conflictPanel.open {
-			app.hideTool(toolConflicts)
-		}
+		app.hideTool(toolConflicts)
 		app.flash(strings.ToUpper(op[:1]) + op[1:] + " finished")
 	}
 }
@@ -585,7 +583,7 @@ func (a *App) gitConflictAbort(op string) {
 	}, func(app *App) {
 		app.runGitCmdOK("Abort "+op, func(app *App) {
 			// The abort's own flash, not "finished": nothing was applied.
-			if app.gitOp == "" && app.conflictPanel.open {
+			if app.gitOp == "" {
 				app.hideTool(toolConflicts)
 			}
 		}, op, "--abort")

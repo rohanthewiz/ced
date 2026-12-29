@@ -122,7 +122,10 @@ internal/app/
   buttontip.go                Hover labels on chrome buttons (one enumerator)
   tabbar.go tablabel.go tabcontext.go tabgroups.go statusbar.go
   widecells.go                Panels' cell helpers; mends a wide character something was drawn over
-  undercolor.go               May an underline be coloured (SGR 58): env allowlist
+  undercolor.go               May an underline have a colour / shape (SGR 58, 4:n): env allowlist;
+                              markDelta, the look of marked code
+  cursorstyle.go              The terminal cursor's shape (a bar; a block beside painted carets)
+  focusmode.go                Focus mode: panels and bars away, the same layout back; messages over the text
   toolwindow.go tooladapt.go toolheader.go toollayout.go toolmenu.go  Tool windows
   splitter.go treeautofit.go treefilter.go treemarks.go overflow.go
   find.go findall.go findalllive.go projectsearch.go goto.go bracket.go
@@ -481,7 +484,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   bracket < selection < find. Gutter precedence: git < validate < plugin
   < LSP (glyphs: validate `◇`, plugin `◆`, LSP `●`). Exceptions that are
   PAINTED not decorated: ghost text, secondary carets, end-of-line notes,
-  the bookmark line-number flag. Three optional source interfaces extend a
+  the bookmark line-number flag. A source that underlines code asks
+  `markDelta` for the look (N-180: a wave for a problem, dots for a
+  misspelling, plain where undercolor.go doesn't vouch for the terminal);
+  the word keeps its ink, since a multiplexer may parse the wave and not
+  draw it. Three optional source interfaces extend a
   DecorationSource (the third, `NoteSource`, is an end-of-line label of
   coloured runs — see Conflicts below): `LineWashSource` (whole-row bg, gutter and past-EOL
   included; replaces the caret-line highlight, later source wins) and
@@ -1704,6 +1711,17 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   restored through `showTool` silently; `clampToolSizes` refuses on a
   zero-size window (`TestApplyToolLayout_SurvivesAnUnsizedWindow`);
   `toolLayoutLoading` latch stops write-back during restore.
+- **Focus mode (focusmode.go, N-181)**: ≡ View row (no leader), plus a
+  right-click row only while it is on. Panels are really CLOSED through
+  their hide hooks and HELD by id (the pinned Find-all list too); leaving
+  sets their open FLAGS, never `showTool` (that takes the keyboard, picks
+  rows, asks). `encodeToolLayout` asks `toolHeld`, so the layout on disk
+  stays the held one; the mode itself is not saved. `hideTool` on a tool
+  that is away means "don't bring it back" (`focusForget`): call it blind
+  when a panel's subject ends. Row geometry comes from `tabBarRows()` /
+  `bodyBottom()`; never write row 1 or `a.height - 1` for an edge of the
+  editor or the status bar. Messages (`statusMessage`) are laid over the
+  bottom row, or the top one when the cursor is there: no row of their own.
 - `termDockLeft`, the tree flip, `"termdock"`, `"toolstripes"` are
   retired (still parse, ignored).
 - Seams: grab zone = divider + column on its PANEL side (mirrors for
@@ -2070,9 +2088,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   terminal rows spends the above-the-fold budget.
 - **Adding a menu row means updating the pins** — a README menu-reference
   row first, then the layout counts:
-  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 215 group
-  actions + 17 headers (234), 36 splits, height 276, dividers
-  `[2, 5, 273]`; also the Git fold height (37 rows + 8 splits = 45) in
+  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 216 group
+  actions + 17 headers (235), 36 splits, height 277, dividers
+  `[2, 5, 274]`; also the Git fold height (37 rows + 8 splits = 45) in
   `TestMenuLayout_CollapseHidesSectionRows`,
   `TestMenuLayout_WithCustomActions`, the two tall-window heights in
   `TestMenuModalRect_*`, and `TestMenuLayout_TerminalRowsAboveTheFold`.

@@ -558,6 +558,9 @@ func builtinMenuGroups() []menuGroup {
 			// closes the arrangement run: the list is docked like a tool
 			// window even though it isn't one.
 			{action: (*App).menuToggleFindAllDock, enabled: alwaysTrue, labelFor: (*App).findAllDockToggleLabel},
+			// Focus mode (focusmode.go) ends the run because it acts on
+			// everything the rows above arrange. The same row leads back.
+			{action: (*App).menuToggleFocusMode, enabled: alwaysTrue, labelFor: (*App).focusModeLabel},
 			// ── How the file in front of you is drawn ──
 			// The markdown preview is a VIEW of the active file, so it
 			// sits with the other rows that change how something is
@@ -1649,6 +1652,8 @@ type App struct {
 	// clicks and edits like the git panels do. nil when no list is
 	// pinned; at most one of this and a modal-slot findAllModal exists.
 	findAllPin *findAllModal
+	// focus holds the arrangement focus mode put away (focusmode.go).
+	focus focusState
 
 	// projFindTints records the find tint a PROJECT-mode list installed
 	// on each file it jumped into (projectsearch.go), keyed by path. The
@@ -2733,6 +2738,8 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.handleGitCommitReceipt(e)
 	case *commitReceiptExpireEvent:
 		a.handleCommitReceiptExpire(e)
+	case *focusNoteExpireEvent:
+		// Nothing to do: the frame drawn after it is what it was for.
 	case *paletteCopiedExpireEvent:
 		a.handlePaletteCopiedExpire(e)
 	case *gitPushRefsEvent:
@@ -3179,10 +3186,11 @@ func (a *App) resizeSidebar(target int) {
 }
 
 // tabBarRect returns the tab bar's screen rectangle (one row tall),
-// spanning the editor column band between the docked blocks.
+// spanning the editor column band between the docked blocks. No rows tall
+// in focus mode, when there is none (focusmode.go).
 func (a *App) tabBarRect() (x, y, w, h int) {
 	lw := a.leftBlockW()
-	return lw, 0, a.width - lw - a.rightBlockW(), 1
+	return lw, 0, a.width - lw - a.rightBlockW(), a.tabBarRows()
 }
 
 // editorBandRows is how many rows the editor body gets from the window
@@ -3202,7 +3210,7 @@ func (a *App) editorBandRows() int {
 	// the bottom edge is showing. The five per-panel branches this
 	// replaced were the same sum written five times, and each one had to
 	// remember that a left-docked terminal costs columns instead.
-	return a.height - 2 - a.findBarRows() - a.dockRows()
+	return a.bodyBottom() - a.tabBarRows() - a.findBarRows() - a.dockRows()
 }
 
 // editorBandCols is the editor body's column band before the Find-all
@@ -3231,12 +3239,14 @@ func (a *App) editorRect() (x, y, w, h int) {
 	w = a.editorBandCols() - a.findAllPanelWidth()
 	// A book's page has a footer under it (book.go).
 	h -= a.bookFooterRows(h)
-	return lw, 1 + top, w, h
+	return lw, a.tabBarRows() + top, w, h
 }
 
-// statusRect returns the status bar's screen rectangle (full-width bottom row).
+// statusRect returns the status bar's screen rectangle (full-width bottom
+// row), no rows tall in focus mode.
 func (a *App) statusRect() (x, y, w, h int) {
-	return 0, a.height - 1, a.width, 1
+	y = a.bodyBottom()
+	return 0, y, a.width, a.height - y
 }
 
 // editorSize returns just the (width, height) of the editor body. Used by
@@ -3251,7 +3261,7 @@ func (a *App) editorSize() (int, int) {
 // tabBarClick consult this directly. When the left block is absent both
 // buttons shift left to fill the corner.
 func (a *App) menuButtonRect() (x, y, w, h int) {
-	return a.leftBlockW() + quitButtonWidth, 0, menuButtonWidth, 1
+	return a.leftBlockW() + quitButtonWidth, 0, menuButtonWidth, a.tabBarRows()
 }
 
 // menuPinnedRows is the fixed header of the action modal — top border,
@@ -4384,7 +4394,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		// chrome rather than somewhere to type: a dock seam (resizing the
 		// pane being edited), the ≡ button (the menu is how a keyboard
 		// user reaches Undo or "stop editing") and the status bar.
-		if a.diffEdit.s != nil && !a.diffEditContains(x, y) && y != a.height-1 &&
+		if a.diffEdit.s != nil && !a.diffEditContains(x, y) && y < a.bodyBottom() &&
 			!a.menuButtonRectContains(x, y) {
 			if _, seam := a.dockSplitterAt(x, y); !seam {
 				a.diffEditEnd(true)
@@ -4450,7 +4460,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			if a.termPanelPress(x, y) {
 				a.dragMode = "termpanel"
 			}
-		case y == 0:
+		case y < a.tabBarRows():
 			a.tabBarClick(x, y)
 		// The git panel sits inside the editor's former y-range, so its
 		// hit-test must run before the catch-all editor case. A press on
@@ -4488,13 +4498,13 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		// own click targets (statusbar.go). Placed after every panel
 		// case — none of them reaches the bottom row — and before the
 		// editor catch-all, which already excluded it.
-		case y == a.height-1:
+		case y >= a.bodyBottom():
 			a.statusBarClick(x, y)
 		// The "No file open" placeholder's links (emptyeditor.go). Ahead
 		// of the editor catch-all, which would otherwise start a drag on
 		// a screen with no document; answers nothing while a tab is open.
 		case a.emptyEditorPress(x, y):
-		case y > 0 && y < a.height-1:
+		case y >= a.tabBarRows() && y < a.bodyBottom():
 			// A press in the code while the find bar is up is the user
 			// placing the caret themselves, so the bar's Esc no longer
 			// owes them the place it opened on (find.go, findFrom).

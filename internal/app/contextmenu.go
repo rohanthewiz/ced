@@ -396,6 +396,7 @@ func (a *App) editorContextItems(tab *editor.Tab) []editorContextItem {
 			label: "Git…", action: func(app *App) { app.editorGitPicker(tab) }, enabled: alwaysTrue,
 		})
 	}
+	items = append(items, a.focusContextItems()...)
 	// A click on a word the struct-tag spell check underlined leads with
 	// the way to fix it (spellfix.go) — the gesture every editor has taught
 	// for a squiggle, so the row goes where every editor puts it: first.
@@ -798,6 +799,7 @@ func (a *App) openPreviewContext(x, y int) {
 	items := []editorContextItem{
 		{label: "Stop Preview", action: (*App).toggleMarkdownView, enabled: alwaysTrue},
 	}
+	items = append(items, a.focusContextItems()...)
 	w := a.editorContextMenuWidth(items)
 	cx, cy := a.placeContextSized(x, y, len(items), w)
 	a.openModal(&editorContextModal{x: cx, y: cy, w: w, items: items})

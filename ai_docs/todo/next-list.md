@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-185**
+**Next ID: N-186**
 
 ## Open
 
@@ -61,15 +61,6 @@ plus the LSP work done in the seeding session itself
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
 
-- **N-181** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
-  **Focus mode: one verb that leaves only the text.** Hide every tool window,
-  the tab bar and the status bar, and put exactly that layout back on the way
-  out. Nothing like it exists: each dock is closed by hand. In cats the same
-  verb also asks the host for the whole window (cats N-108); in any other
-  terminal ced's own half stands alone. Must not be written into the saved
-  layout (`session.Entry.Layout`), or a quit from focus mode loses the
-  panels. Step 3 of the UI plan.
-
 - **N-182** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
   **Two editor views in one ced.** "Open in split" starts a second ced in a
   cats pane, so the two have separate undo and don't see each other's unsaved
@@ -86,6 +77,14 @@ plus the LSP work done in the seeding session itself
   not a cats-only feature; the fallback is the file's name, type and size.
   Unicode placeholders tie an image to cells, which is what lets tcell go on
   owning the screen. In cats it needs cats N-109. Step 5 of the UI plan.
+
+- **N-185** · raised `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode` · value low
+  **Focus mode asks cats for the whole window.** ced's own half is done
+  (N-181); inside cats the sidebar, cats' tab bar and the pane header stay.
+  Needs a host command that hides them for a pane that asks, which is cats
+  N-108 and isn't built. Then: ask on entering, give it back on leaving, on
+  quitting, and when the pane loses its place (`enterFocusMode` /
+  `leaveFocusMode`, `catsTier1()`).
 
 ## Validate
 
@@ -668,6 +667,17 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode` —
+  **N-181** Focus mode: ≡ View → *Focus mode* leaves only the text. Every
+  tool window, a pinned Find-all list, the tab bar and the status bar go, and
+  the same row (also on right-click while it is on) puts back exactly what was
+  there. The layout on disk stays the one from before, so a quit from focus
+  mode loses nothing; messages show over the bottom row, never on the caret's.
+  No leader, the flat table being out of letters. The cats half is N-185.
+  Checked by `focusmode_test.go` and in the real binary (110×26, tree and
+  terminal open: 26 rows of text, both panels back). Also fixed: a new
+  Find-all list over a pinned one lost its tint and left the old one's behind.
 
 - closed 2026-12-29, `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode` —
   **N-184** A pinned in-file Find-all list stays with its file. It kept its

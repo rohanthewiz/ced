@@ -539,29 +539,23 @@ func (a *App) showFindAll(query string) {
 		// The filter box opens holding the search expression, caret at the
 		// end, so "/" and another keystroke keeps narrowing the same
 		// question instead of restating it. Inert until edited — see seed.
-		filter:       newTextField(findAllFilterSeed(query, opts)),
-		seed:         findAllFilterSeed(query, opts),
-		priorQuery:   tab.FindQuery,
-		priorMatches: tab.FindMatches,
-		priorIndex:   tab.FindIndex,
-		priorOpts:    tab.FindOpts,
-		opts:         opts,
+		filter: newTextField(findAllFilterSeed(query, opts)),
+		seed:   findAllFilterSeed(query, opts),
+		opts:   opts,
 	}
-	// Before SetFindQuery below and before the first preview: the origin
+	// A fresh list replaces any pinned survivor from an earlier search —
+	// two lists answering different questions would fight over the band.
+	// First of all, since it hands back the tint it borrowed: once this
+	// list's own is on, that would wipe it.
+	a.dropFindAllPin()
+	// Before borrowFind below and before the first preview: the origin
 	// is the view the user was looking at, not one the list produced.
 	m.captureOrigin(a)
 	// Borrow the tab's find state so the editor tints every occurrence
 	// while the list is up: the popup and the code behind it then agree
 	// about what "all of them" means, and the previewed row paints as
 	// the current match for free (findSource reads FindIndex).
-	//
-	// The options go on first, and they must be the list's: preview
-	// indexes tab.FindMatches by ROW, so a tint scanned under different
-	// options (the tab's last pushed copy can lag the App's toggles)
-	// would be a different-length list and the lit "current" hit would
-	// land on some other row's match.
-	tab.SetFindOptions(opts)
-	tab.SetFindQuery(query)
+	m.borrowFind(tab)
 	m.rebuildView()
 	// Start on the hit at or after the cursor — the same "nearest, not
 	// first" rule the find bar uses, so opening the list from where you
@@ -570,9 +564,6 @@ func (a *App) showFindAll(query string) {
 	if idx := editor.FirstMatchAtOrAfter(matches, a.findStartPos(tab)); idx > 0 {
 		m.selected = idx
 	}
-	// A fresh list replaces any pinned survivor from an earlier search —
-	// two lists answering different questions would fight over the band.
-	a.dropFindAllPin()
 	a.openModal(m)
 	m.preview(a)
 }
@@ -1002,6 +993,19 @@ func (a *App) menuFindAllRevert() {
 	m.revertLocation(a)
 }
 
+// borrowFind puts the list's search on tab, remembering what was there for
+// restoreFind. The options go on first, and they must be the list's: preview
+// indexes tab.FindMatches by ROW, so a tint scanned under different options
+// (the tab's last pushed copy can lag the App's toggles) would be a
+// different-length list and the lit "current" hit would land on some other
+// row's match.
+func (m *findAllModal) borrowFind(tab *editor.Tab) {
+	m.priorQuery, m.priorMatches = tab.FindQuery, tab.FindMatches
+	m.priorIndex, m.priorOpts = tab.FindIndex, tab.FindOpts
+	tab.SetFindOptions(m.opts)
+	tab.SetFindQuery(m.query)
+}
+
 // restoreFind hands the tab's find state back. The popup only borrowed it
 // to tint the occurrences it was listing, so the tint has to leave with
 // the list — same contract as closing the find bar.
@@ -1423,10 +1427,11 @@ func (m *findAllModal) visibleRows(a *App) int {
 //	                                    w = width - 1
 func (m *findAllModal) rect(a *App) (x, y, w, h int) {
 	ex, _, ew, _ := a.editorRect()
+	y = a.tabBarRows()
 	if a.findAllDockRight {
-		return ex + ew + findAllSeamW, 1, max(m.width(a)-findAllSeamW, 0), m.height(a)
+		return ex + ew + findAllSeamW, y, max(m.width(a)-findAllSeamW, 0), m.height(a)
 	}
-	return ex, 1, ew, m.height(a)
+	return ex, y, ew, m.height(a)
 }
 
 // findAllDockRect is the ◨ / ⬒ dock button in the title row, parked left
@@ -2504,8 +2509,11 @@ func (m *findAllModal) askProjectAgain(a *App) {
 // (already known to be the newest), nil when the answer is to a new question
 // or that list has gone since.
 func (a *App) listAwaiting() *findAllModal {
-	if p := a.findAllPin; p != nil && p.rerunSeq == a.projectSearchSeq {
-		return p
+	// The pinned one may be away (focusmode.go); its answer still counts.
+	for _, p := range []*findAllModal{a.findAllPin, a.focus.pin} {
+		if p != nil && p.rerunSeq == a.projectSearchSeq {
+			return p
+		}
 	}
 	if m, ok := a.modal.(*findAllModal); ok && m.rerunSeq == a.projectSearchSeq {
 		return m

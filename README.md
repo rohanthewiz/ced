@@ -59,6 +59,8 @@ The goals, in order:
   dock **left, right or bottom**,
   and the arrangement is remembered per project. See
   [Tool windows](#tool-windows).
+- **Focus mode** — one verb that leaves only the text, and puts every
+  panel and bar back as it was. See [Focus mode](#focus-mode).
 - **Mouse-driven everything** — click to place cursor, drag to select,
   scroll wheel scrolls, double-click selects a word, double-click a line
   number to select that whole line (again to deselect it), drag past the
@@ -402,6 +404,27 @@ tabs — so a Go service can keep the terminal and the problems list where
 you put them while a docs repo stays a plain wide editor. It's stored in
 `~/.config/ced/state.json`; delete that file and every project starts
 fresh.
+
+### Focus mode
+
+**≡ View → Focus mode** (or `Esc k`, "focus") leaves only the text. Every
+tool window, a pinned Find-all list, the tab bar and the status bar go
+away, and the file has the whole window.
+
+The same row, now *Leave focus mode*, puts everything back exactly as it
+was. With the `≡` button gone too, you reach it with `Esc Esc`, from the
+palette, or with a right-click in the text.
+
+Everything else goes on working:
+
+- `Esc ,` and `Esc .` still change tabs, `Esc b` still lists them.
+- A message such as "Saved" appears over the bottom row for a moment, at
+  the right, and never on the line you are typing in.
+- A panel you open meanwhile (`` Esc ` `` for one command, say) opens as
+  usual, and is gone again when you leave.
+
+Focus mode isn't remembered. Quit from it, and the project comes back with
+the panels you had before.
 
 ### Favorite locations
 
@@ -980,6 +1003,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Move tool window…` | | Pick a tool, then an edge. |
 | `Reset tool layout` | | Everything back to tree left, editor the rest. |
 | `Dock find-all results right` / `Dock find-all results at top` | | Where the Find-all list sits (`"findalldock"`). |
+| `Focus mode` / `Leave focus mode` | | Only the text: every panel, the tab bar and the status bar go, and come back as they were. See [Focus mode](#focus-mode). |
 | `Preview markdown` / `Show markdown source` | `esc v` | Rendered preview of the active markdown file. Click a link to follow it, or pick one with `Tab` and press `Enter` (see [Links in the markdown preview](#links-in-the-markdown-preview)). Drag across it to select text (copied on release, `⌘C` copies again); double-click a line to edit it. |
 | `Soft wrap` / `Stop soft wrap` | | Wrap long lines of the active tab at the window edge. See [Soft wrap](#soft-wrap). |
 | `Hide matching word highlight` / `Show matching word highlight` | | The box around other visible uses of the word at the caret (`"wordhl"`). |
@@ -1300,6 +1324,7 @@ except for the rows whose answer is a view of the file or an edit to it
 | `Copy reference (path:line)` | a saved file | Put `<absolute path>:<line>` for the clicked line on the system clipboard. |
 | `Search project for "<word>"` | a word under the caret | Find all in project for that word (or a one-line selection). |
 | `Git…` | in a repository | A picker: *Show change…* (on a changed line — the change bar's diff, with **Revert**), *Blame this file* / *Hide blame* (a saved file — the blame column, as `Esc A`), *Git status…*, *New branch…*. |
+| `Leave focus mode` | in focus mode | Bring the panels and bars back. See [Focus mode](#focus-mode). |
 
 The right-click puts the caret where you clicked first, so every
 language-server row aims at the symbol you clicked — unless you clicked
@@ -2295,7 +2320,8 @@ basedpyright's own default (`recommended`), as on its command line.
 Everything below lives in the ≡ **Code** group, and so in the command
 palette:
 
-- **Diagnostics** — a dot in the gutter and an underline on the span,
+- **Diagnostics** — a dot in the gutter and a wavy underline on the span
+  (a plain one where the terminal can't draw it, see `"underlinecolor"`),
   with counts in the status bar. **Put the caret on the marked line** —
   click the underline, or arrow onto it — and the message appears after
   the line in the problem's colour (*Hide diagnostic note* under

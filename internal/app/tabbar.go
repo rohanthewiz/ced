@@ -211,7 +211,7 @@ func (a *App) layoutTabs() []tabRect {
 // single source draw and hit-testing share, per the btnRect rule.
 func (a *App) tabOverflowRect() (x, y, w, hidden int, ok bool) {
 	reserve := a.tabOverflowReserve()
-	if reserve == 0 {
+	if reserve == 0 || a.tabBarRows() == 0 {
 		return 0, 0, 0, 0, false
 	}
 	drawn := len(a.lastTabRects)
@@ -234,7 +234,15 @@ func (a *App) tabOverflowLabel(hidden int) string {
 // drawTabBar paints the tab bar across the top of the editor area: the
 // menu button (≡), the tabs that fit, and the overflow button.
 func (a *App) drawTabBar() {
-	tx, ty, tw, _ := a.tabBarRect()
+	tx, ty, tw, th := a.tabBarRect()
+	if th == 0 {
+		// Focus mode. The layout still runs, since it keeps a group's tabs
+		// together, the order Esc , and Esc . walk; nothing of it is drawn,
+		// and nothing may be clicked.
+		a.layoutTabs()
+		a.lastTabRects = nil
+		return
+	}
 	// TabBarBG, not SidebarBG: the strip carries a faint red cast of its
 	// own (theme/palette.go "tabbar-bg") so it doesn't read as the top
 	// row of the tree beside it. Every cell painted on this row — ✕, ≡,

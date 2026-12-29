@@ -443,10 +443,10 @@ func TestMenuButtonRect(t *testing.T) {
 // to (0,0) when the window is too small to fit it.
 func TestMenuModalRect_Centered(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
-	// The menu (276 rows fully expanded) outgrew the 40-row default sim
+	// The menu (277 rows fully expanded) outgrew the 40-row default sim
 	// screen; give it vertical room so "centered" is well-defined — the
 	// too-small case is pinned separately by TestMenuModalRect_ClampsTinyWindow.
-	a.height = 276
+	a.height = 277
 	x, y, w, h := a.menuModalRect()
 	_, _, expectedH := a.menuLayout()
 	if w != modalWidth || h != expectedH {
@@ -2420,19 +2420,19 @@ func TestMenuLayout_NoCustomActions(t *testing.T) {
 	a.customActions = nil
 	items, dividers, h := a.menuLayout()
 
-	if h != 276 {
-		t.Errorf("modalHeight = %d, want 276 (240 + 36 splits)", h)
+	if h != 277 {
+		t.Errorf("modalHeight = %d, want 277 (241 + 36 splits)", h)
 	}
 	if got := len(a.menuGeometry().splits); got != 36 {
 		t.Errorf("splits = %d, want 36", got)
 	}
-	if got := len(items); got != 234 {
-		t.Errorf("row count = %d, want 234 (2 top-zone + 215 group actions + 17 headers)", got)
+	if got := len(items); got != 235 {
+		t.Errorf("row count = %d, want 235 (2 top-zone + 216 group actions + 17 headers)", got)
 	}
 	// The pinned title divider (2), the one under the top zone (5), and the
-	// one setting off the headerless Quit group (273) — headers separate the
+	// one setting off the headerless Quit group (274) — headers separate the
 	// sections, and splits (not dividers) the runs inside them.
-	wantDiv := []int{2, 5, 273}
+	wantDiv := []int{2, 5, 274}
 	if len(dividers) != len(wantDiv) {
 		t.Fatalf("dividers = %v, want %v", dividers, wantDiv)
 	}
@@ -3017,8 +3017,8 @@ func TestMenuLayout_WithCustomActions(t *testing.T) {
 	}
 	items, _, h := a.menuLayout()
 
-	if h != 279 { // 276 baseline + custom header + 2 items
-		t.Errorf("modalHeight = %d, want 279", h)
+	if h != 280 { // 277 baseline + custom header + 2 items
+		t.Errorf("modalHeight = %d, want 280", h)
 	}
 	// Custom actions should be the second-to-last and third-to-last
 	// rows, with Quit as the final row.
@@ -3472,7 +3472,7 @@ func TestMenuModalRect_ClampsToWindowHeight(t *testing.T) {
 	}
 
 	// A tall window fits everything — no scroll range at all.
-	a.height = 276
+	a.height = 277
 	if got := a.menuMaxScroll(); got != 0 {
 		t.Fatalf("tall-window menuMaxScroll = %d, want 0", got)
 	}

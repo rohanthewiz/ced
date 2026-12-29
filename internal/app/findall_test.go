@@ -2474,3 +2474,26 @@ func TestPinnedList_StaysWithItsFile(t *testing.T) {
 		t.Errorf("the neighbour picked up the list's tint: %+v", got)
 	}
 }
+
+// TestFindAll_FreshSearchTakesOverThePinnedTint pins the order in which a new
+// list takes the file from a pinned one. The pinned list gives its tint back
+// as it goes; done after the new tint was on, that wiped it, and closing the
+// new list then left the old one's tint in the file for good.
+func TestFindAll_FreshSearchTakesOverThePinnedTint(t *testing.T) {
+	a, _ := seedFindAllApp(t)
+	openFindAllT(t, a, "count").togglePin(a)
+	tab := a.activeTabPtr()
+
+	a.showFindAll("func")
+	m, ok := a.modal.(*findAllModal)
+	if !ok {
+		t.Fatalf("modal = %T, want the new list", a.modal)
+	}
+	if tab.FindQuery != "func" || len(tab.FindMatches) != len(m.rows) {
+		t.Errorf("tint = %q with %d hits, want the new list's %d", tab.FindQuery, len(tab.FindMatches), len(m.rows))
+	}
+	m.abort(a)
+	if tab.FindQuery != "" {
+		t.Errorf("the file kept the tint of %q after both lists closed", tab.FindQuery)
+	}
+}

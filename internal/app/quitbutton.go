@@ -48,7 +48,7 @@ const tabBarLeadW = quitButtonWidth + menuButtonWidth
 // cells of the tab bar, so it follows the bar when the sidebar hides.
 // Draw and tabBarClick both read it.
 func (a *App) quitButtonRect() (x, y, w, h int) {
-	return a.leftBlockW(), 0, quitButtonWidth, 1
+	return a.leftBlockW(), 0, quitButtonWidth, a.tabBarRows()
 }
 
 // quitButtonDesat is how far the ✕'s red is pulled toward its own grey

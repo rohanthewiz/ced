@@ -8,7 +8,9 @@
 package app
 
 import (
+	"fmt"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,8 +51,10 @@ func readAll(t *testing.T, tty io.Reader, size int) string {
 }
 
 // TestEscTty_Read pins which reads are rewritten: those that end in a double
-// Esc, and no others.
+// Esc, those with an Esc in front of a report, and no others.
 func TestEscTty_Read(t *testing.T) {
+	const mark = "\x1b[27;17u"
+	full := strings.Repeat("a", escTtyRead-2)
 	for name, tc := range map[string]struct {
 		writes []string
 		size   int
@@ -62,7 +66,19 @@ func TestEscTty_Read(t *testing.T) {
 		"small buffer":      {[]string{"\x1b\x1b", "x"}, 3, "\x1b[27;3ux"},
 		"single":            {[]string{"\x1b", "\x1b"}, 128, "\x1b\x1b"},
 		"alt+down, rxvt":    {[]string{"\x1b\x1b[B"}, 128, "\x1b\x1b[B"},
-		"cut by the buffer": {[]string{"a\x1b\x1b", "[B"}, 3, "a\x1b\x1b[B"},
+		"cut by the buffer": {[]string{full + "\x1b\x1b", "[B"}, 128, full + "\x1b\x1b[B"},
+
+		"esc, mouse":             {[]string{"\x1b\x1b[<35;6;4M"}, 128, "\x1b" + mark + "\x1b[<35;6;4M"},
+		"esc, mouse, two reads":  {[]string{"\x1b", "\x1b[<35;6;4M"}, 128, "\x1b" + mark + "\x1b[<35;6;4M"},
+		"esc, focus out":         {[]string{"\x1b\x1b[O"}, 128, "\x1b" + mark + "\x1b[O"},
+		"esc, focus in":          {[]string{"\x1b", "\x1b[I"}, 128, "\x1b" + mark + "\x1b[I"},
+		"double, mouse":          {[]string{"\x1b\x1b\x1b[<35;6;4M"}, 128, "\x1b[27;3u\x1b[<35;6;4M"},
+		"double, then the mouse": {[]string{"\x1b\x1b", "\x1b[<35;6;4M"}, 128, "\x1b[27;3u\x1b[<35;6;4M"},
+		"mouse, esc, mouse": {[]string{"\x1b[<35;5;4M\x1b\x1b[<35;6;4M"}, 128,
+			"\x1b[<35;5;4M\x1b" + mark + "\x1b[<35;6;4M"},
+		"mouse alone":            {[]string{"\x1b[<35;5;4M", "\x1b[<35;6;4M"}, 128, "\x1b[<35;5;4M\x1b[<35;6;4M"},
+		"a report cut after esc": {[]string{"\x1b", "[<35;6;4M"}, 128, "\x1b[<35;6;4M"},
+		"esc, down, two reads":   {[]string{"\x1b", "\x1b[B"}, 128, "\x1b\x1b[B"},
 	} {
 		if got := readAll(t, &escTty{Tty: &scriptTty{writes: tc.writes}}, tc.size); got != tc.want {
 			t.Errorf("%s: read %q, want %q", name, got, tc.want)
@@ -91,5 +107,96 @@ func TestEscTty_TcellSeesTheDoubleTap(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatalf("no event, want key %v", want.key)
 		}
+	}
+}
+
+// escEvents runs reads through escTty and tcell's own parser, and names the
+// events ced would act on. between is called after each read has been parsed.
+func escEvents(t *testing.T, reads []string, between func()) string {
+	t.Helper()
+	events := make(chan tcell.Event, 64)
+	in := tcell.NewInputProcessor(events)
+	in.SetSize(100, 30)
+	<-events // the resize; without a size every report is clipped to nothing
+	src := &scriptTty{writes: reads}
+	tty := &escTty{Tty: src}
+	for p := make([]byte, 128); ; {
+		n, err := tty.Read(p)
+		if err != nil {
+			break
+		}
+		in.ScanUTF8(p[:n])
+		if len(tty.rest) == 0 {
+			between()
+		}
+	}
+	var out []string
+	for {
+		select {
+		case ev := <-events:
+			switch e := ev.(type) {
+			case *tcell.EventKey:
+				if e = settleEscMark(e); e != nil {
+					out = append(out, e.Name())
+				}
+			case *tcell.EventMouse:
+				x, y := e.Position()
+				out = append(out, fmt.Sprintf("mouse %d,%d", x, y))
+			default:
+				out = append(out, fmt.Sprintf("%T", ev))
+			}
+		default:
+			return strings.Join(out, " · ")
+		}
+	}
+}
+
+// TestEscTty_EscWithTheMouseMoving is N-195: an Esc with mouse reports around it
+// is an Esc, wherever the terminal's writes are cut in two. Two cuts are left
+// out: right behind the report's own ESC, where the first half can't be told
+// from a double tap, and behind the "[" after it. A terminal writes a report in
+// one piece, so only a full buffer on the way could cut it there.
+func TestEscTty_EscWithTheMouseMoving(t *testing.T) {
+	const bytes = "a\x1b[<35;5;4M\x1b\x1b[<35;6;4Mb"
+	const want = "Rune[a] · mouse 4,3 · Esc · mouse 5,3 · Rune[b]"
+	report := strings.LastIndex(bytes, "\x1b")
+	for cut := 0; cut <= len(bytes); cut++ {
+		if cut == report+1 || cut == report+2 {
+			continue
+		}
+		reads := []string{bytes[:cut], bytes[cut:]}
+		if cut == 0 || cut == len(bytes) {
+			reads = []string{bytes}
+		}
+		if got := escEvents(t, reads, func() {}); got != want {
+			t.Errorf("cut at %d, %q: got %s, want %s", cut, reads, got, want)
+		}
+	}
+}
+
+// TestEscTty_EscEndedByTheTimer is the other half: tcell has already made a key
+// of the Esc when the report comes, and it must not become two.
+func TestEscTty_EscEndedByTheTimer(t *testing.T) {
+	got := escEvents(t, []string{"\x1b", "\x1b[<35;6;4M"}, func() { time.Sleep(150 * time.Millisecond) })
+	if want := "Esc · mouse 5,3"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// TestHandleEvent_EscMark checks the way in: the mark with Alt closes a dialog as
+// Esc does, and on its own it does nothing.
+func TestHandleEvent_EscMark(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	a.openConfirm("Really?", "A question.", func(*App) {})
+	a.handleEvent(tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModHyper))
+	if a.modal == nil {
+		t.Fatal("a mark on its own closed the dialog")
+	}
+	a.handleEvent(tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModHyper|tcell.ModAlt))
+	if a.modal != nil {
+		t.Error("the Esc in front of a mouse report did not close the dialog")
+	}
+	if a.menuOpen {
+		t.Error("the Esc was read as a double tap")
 	}
 }

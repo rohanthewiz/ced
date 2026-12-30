@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-195**
+**Next ID: N-196**
 
 ## Open
 
@@ -379,6 +379,18 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` —
+  **N-195** · raised `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` · value high —
+  **An Esc pressed while the mouse moved was lost**, everywhere but in cats and
+  other kitty-protocol terminals: a dialog stayed open, a drag in the tree went on
+  to its drop, and "Esc s" typed an s. ced asks for every movement of the mouse, a
+  report starts with an ESC of its own, and tcell takes two of them within 50ms for
+  "Alt + something". Found by N-171's drag over a slow link, then reproduced
+  without one. `esctty.go` now puts a mark between an Esc and the report behind
+  it, which reads right whether or not tcell's timer has already ended the Esc.
+  Tested through tcell's parser with the bytes cut at every place, in the real
+  binary, in tmux (three checks in `checks.sh`, all failing before) and over ssh.
 
 - closed 2026-12-30, `2026-1230-1612-n193-cats-run-guard-race` —
   **N-193** `catsRun` reads `catsRunScrollGuard` before it starts its goroutine, so nothing in there touches the variable a test writes

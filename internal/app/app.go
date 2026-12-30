@@ -2627,6 +2627,10 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.closeHunkTip()
 		a.closeButtonTip()
 	case *tcell.EventKey:
+		// An Esc that came with a mouse report behind it (esctty.go).
+		if e = settleEscMark(e); e == nil {
+			return
+		}
 		// Any key means the user is at the keyboard and has seen the
 		// stop that put the Conflicts panel up (conflictpanel.go).
 		a.conflictPanel.unseen = ""

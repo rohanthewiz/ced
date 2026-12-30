@@ -104,3 +104,12 @@ func TestHTMLFrag_DrawsTheUnderline(t *testing.T) {
 		t.Errorf("htmlFrag lacks the wavy coloured underline:\n%s", h)
 	}
 }
+
+// TestWithoutCats pins that the ced under test is not told which cats pane the
+// driver runs in.
+func TestWithoutCats(t *testing.T) {
+	got := withoutCats([]string{"HOME=/h", "CATS_ENV=1", "CATS_PANE_ID=w1:p2", "XCATS_=x"})
+	if want := "HOME=/h XCATS_=x"; strings.Join(got, " ") != want {
+		t.Errorf("withoutCats = %q, want %q", got, want)
+	}
+}

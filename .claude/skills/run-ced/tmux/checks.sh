@@ -179,6 +179,15 @@ check "N-094 prompt alt+x does not arm the plugin leader" lacks 'Plugin' \
 check "N-186 Esc Esc in one write opens the menu" has 'Type to search commands' "$OPEN;{esc}{esc};900@SNAP;$QUIT"
 check "N-186 the key after it is not a leader" has 'Menu \|Command palette' "$OPEN;{esc}{esc};900@q;900@SNAP;$QUIT"
 
+# N-195 · an Esc with a mouse report right behind it, as when the pointer moves
+# while it is pressed: the palette closes, a leader is still one, and a drag in
+# the tree (one.md, row 9, onto dst/, row 4) is called off.
+MOVED='{esc}[<35{semi}60{semi}20M'
+check "N-195 Esc with the mouse moving closes the palette" has 'No file open' "2500@{esc}k;800@{esc}$MOVED;900@SNAP;$QUIT"
+check "N-195 Esc s with the mouse moving types nothing" has ' 1  package main' "$OPEN;{esc}$MOVED;5@s;900@SNAP;$QUIT"
+check "N-195 Esc with the mouse moving ends a tree drag" has 'No file open' \
+  "2500@$(hold 6 9 6 4);200@{esc}{esc}[<0{semi}6{semi}4m;900@SNAP;$QUIT"
+
 # N-095 · Alt+Enter in the find bar closes it and STAYS on the hit. Inside
 # tmux the chord reaches ced as ESC CR (tcell's Alt+Ctrl+m), which the bar
 # used to type into its query as an "m". The Z typed after it lands at
@@ -441,19 +450,21 @@ check "N-159 no desktop: it says so" has 'No desktop session here' "$WEB$(click 
 DESKTOP=1
 check "N-159 a click on a web link opens it" file:opened.txt '^opened https://example.com/a/page$' "$WEB$(click 37 5);900@SNAP;$QUIT"
 
-# N-057 · the tree's right-click on book/: file manager on row 27, terminal on 28.
+# N-057 · the tree's right-click on book/. The menu is longer than the window, so
+# a press on its ▼ goes to the end: file manager on row 26, terminal on 27.
+TREEMENU="2500@$(right 6 3);900@$(click 17 30);900@"
 check "N-057 Open file manager opens the folder" file:opened.txt '^opened /work/book$' \
-  "2500@$(right 6 3);900@$(click 15 27);1200@SNAP;$QUIT"
+  "$TREEMENU$(click 15 26);1200@SNAP;$QUIT"
 DESKTOP=
 SNAPCMD='tmux -L ced list-panes -F "#{pane_index} #{pane_current_path}"'
 check "N-057 Open in terminal splits a pane in the folder clicked" has '^1 /work/book$' \
-  "2500@$(right 6 3);900@$(click 15 28);1500@SNAP;$QUIT"
+  "$TREEMENU$(click 15 27);1500@SNAP;$QUIT"
 check "N-057 its menu row splits one in the open file's folder" has '^1 /work/book$' \
   "3500@;300@{esc}p;900@book/a;900@{enter};900@{esc}k;500@Open in terminal;600@{enter};1500@SNAP;$QUIT"
 SNAPCMD=
 CONFIG='{"copilot":"off","autosave":"off","terminal":"echo at {{DIR}} from $PWD >/work/term.txt"}'
 check "N-057 a terminal command of one's own runs in the folder" file:term.txt '^at /work/book from /work/book$' \
-  "2500@$(right 6 3);900@$(click 15 28);1500@SNAP;$QUIT"
+  "$TREEMENU$(click 15 27);1500@SNAP;$QUIT"
 CONFIG=
 
 # N-173 · Move here by mouse: Copy (row 7 of a file's menu) and Move here (row 15

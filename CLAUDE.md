@@ -26,7 +26,9 @@ syntax-highlighted editor, status bar. One static Go binary, no CGO.
   as `KeyEsc+ModAlt`, "Esc s" as `Alt+s`. handleKey treats Alt+Esc as the
   menu toggle and Alt+<bound rune> as that leader. Keep those branches.
   tcell itself swallows ESC ESC in one write, so esctty.go sits between it and
-  the terminal and passes the pair on as `CSI 27;3u` (N-186).
+  the terminal and passes the pair on as `CSI 27;3u` (N-186). It also marks an
+  Esc that has a mouse or focus report behind it, which tcell would lose
+  (`settleEscMark`, N-195).
 - **Every file action also lives in the main ≡ menu** — macOS Terminal +
   tmux often swallow right-click, so right-click is never the only path.
 - **Right-click is `tcell.ButtonSecondary` (Button2), NOT `Button3`**

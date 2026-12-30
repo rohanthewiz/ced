@@ -38,6 +38,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -303,6 +304,13 @@ func expandKeys(s string) (string, error) {
 	return b.String(), nil
 }
 
+// withoutCats drops what a cats pane tells the programs in it. The driver is
+// mostly run from such a pane, and the ced it starts would report its state to
+// the live cats in that pane's name, and list that cats' agents.
+func withoutCats(env []string) []string {
+	return slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "CATS_") })
+}
+
 // --- PTY -------------------------------------------------------------
 
 // run launches ced and plays the script, returning the bytes it painted
@@ -320,7 +328,7 @@ func run(bin, dir, cfgHome string, cols, rows int, steps []step, snapCmd string)
 	cmd := exec.Command(bin, ".")
 	cmd.Dir = dir
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s, s, s
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(withoutCats(os.Environ()),
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
 		"XDG_CONFIG_HOME="+cfgHome,

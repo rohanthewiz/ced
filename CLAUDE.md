@@ -55,6 +55,7 @@ internal/version/version.go   const Version — single line
 internal/editor/
   buffer.go                   Position/Buffer ([]string)
   document.go tab.go          Doc: the file (text, history, disk version, grid, bookmarks); Tab: a view of it (caret, scroll, wrap, find), Doc embedded
+  views.go                    Several views of one Doc: NewView / CloseView, how a view follows another's edit
   undo.go                     Snapshot stack: coalescing, byte budget
   fileio.go                   Open guards, line-ending/BOM round-trip, atomic save
   savebatch.go                SaveAll: many tabs written as one batch, one drive flush
@@ -352,6 +353,13 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   disagree about it? Yes → Tab, no → Doc; never the same name on both
   (`TestDoc_NoFieldIsOnBothSides`). A Tab always has a Doc: a literal is
   `&Tab{Doc: &Doc{…}}`.
+- **Two views of a file (views.go; no pane shows a second one yet)**: a
+  mutator ends in `t.textChanged()`, called once the buffer holds the new
+  text, never a bare `EditRev++` (`TestTextChanged_IsTheOnlyBump`). That is
+  where the other views follow, by CONTENT (`lineHunks`), so they are never
+  behind. A view field that is a line or a column must move in `follow`. An
+  edit made in two halves holds the first back (`viewsWait`). After touching
+  the mapping run `TestViews_RandomEdits` with `viewSeeds` at 100000.
 - **`cursorMoved` (tab.go)**: every cursor mutator sets it; Render
   consumes it. Never call `EnsureVisible` unconditionally. Restores
   (`RestoreView`, `CenterOnCursor`) must CLEAR it.

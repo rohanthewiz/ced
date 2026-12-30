@@ -1,7 +1,8 @@
 # Two editor views in one ced: the plan (N-182)
 
-Written 2026-12-29. Step 1 was built on 2026-12-30. The questions at the end are
-the user's; steps 1 and 2 don't depend on the answers.
+Written 2026-12-29. Steps 1 and 2 were built on 2026-12-30: the editor package
+can hold two views of a file, and nothing in the app shows a second one yet. The
+rest waits for the questions at the end, which are the user's.
 
 ## What is wanted
 
@@ -58,24 +59,36 @@ would need to be told which view it is for.
 
 An edit in one view moves lines under the other. The house rule is that
 positions are re-derived from content, never shifted by per-edit hooks
-(bookmarks do this, `remapBookmarks`), and it fits here:
+(bookmarks do this, `remapBookmarks`), and it fits here. As built
+(`internal/editor/views.go`):
 
-- each view remembers the `EditRev` and the lines it last drew with;
-- when the revision has moved and the view is not the one that made the edit,
-  `lineHunks` (undo's differ) maps its caret, anchor and top line across;
-- a caret inside a changed line keeps its column, clamped.
+- the document keeps the lines its views' positions are right for
+  (`viewLines`), one copy for all of them, and only while there are two;
+- `textChanged`, which every mutator ends in, compares them with the buffer
+  (`lineHunks`, undo's differ) and moves the other views' carets, selections,
+  top line and find tints across. The plan was to do this at the next draw. A
+  view would then be wrong until it is drawn, and a key that reached it first
+  would edit the wrong place;
+- a caret in a changed line stays with the text in front of it or behind it,
+  whichever the edit left alone.
 
-`undoStep` stores a caret at both ends. Undo puts it in the focused view; the
-other one is mapped like after any edit. That is one shared history, so an
-undo in one view can take back what was typed in the other.
+`undoStep` stores a caret at both ends. Undo puts it in the view it was asked
+of; the other one follows like after any edit. That is one shared history, so an
+undo in one view can take back what was typed in the other. Typing in the second
+view starts a step of its own.
+
+Left for the steps below: a markdown PREVIEW beside its source keeps its scroll
+as a row number, and its opened folds only until the next edit, so both need
+carrying across before the pair is pleasant to type in.
 
 ## Steps, each one shippable
 
 1. **`Doc` out of `Tab`.** (Built: `internal/editor/document.go`.) No visible change. The proof is the existing suite
    plus the undo and round-trip fuzzers. The riskiest step to review and the
    safest to run.
-2. **A second view of a document**, in `internal/editor` only: `NewView(doc)`,
-   the mapping above, and a random-edit test that keeps two views in step.
+2. **A second view of a document**, in `internal/editor` only. (Built:
+   `Tab.NewView`, `Tab.CloseView`, the mapping above, and a random-edit test
+   that keeps two views in step.)
 3. **Panes in the app.** One or two; `activeTabPtr` and `editorRect` answer
    for the focused one. A press focuses the pane under it BEFORE the press is
    routed, so everything after works as now. The seam is a splitter like the

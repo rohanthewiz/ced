@@ -35,14 +35,14 @@ const annMinContent = 24
 // how far the text is scrolled, whether it wraps or shows as a page, and what
 // the find bar is looking for in it. The file itself (its text, history,
 // version on disk, syntax grid, bookmarks) is the embedded Doc, which a second
-// view of the same file would share (document.go).
+// view of the same file shares (document.go; views.go for how they keep in step).
 //
 // Doc is embedded, so t.Buffer, t.Dirty or t.EditRev++ mean the shared thing
 // without saying so. What to ask of a NEW field is therefore: would two views
 // of one file side by side disagree about it? Yes → here, no → Doc.
 //
-// A Tab always has a Doc. NewTab sees to that; a literal in a test has to give it
-// one, since the first promoted field read through nil panics.
+// A Tab always has a Doc. NewTab and NewView see to that; a literal in a test has
+// to give it one, since the first promoted field read through nil panics.
 type Tab struct {
 	*Doc
 
@@ -421,7 +421,7 @@ func (t *Tab) Reload() error {
 	t.SyntaxOff = len(text) > MaxHighlightBytes
 	t.InvalidateStyles()
 	t.cursorMoved = true
-	t.EditRev++
+	t.textChanged()
 	// Reload re-establishes "what's on disk" as the new baseline. Any
 	// prior undo history is meaningless now (the line indices may have
 	// shifted, and the user explicitly asked to take the disk version),
@@ -572,7 +572,7 @@ func (t *Tab) ReloadAsEdit() (changed bool, err error) {
 	// default the syntax layer asks of any mutator that can't prove
 	// otherwise.
 	t.InvalidateStyles()
-	t.EditRev++
+	t.textChanged()
 	t.RestoreView(cursor, anchor, scrollY, scrollX)
 	return true, nil
 }
@@ -627,7 +627,18 @@ func (t *Tab) deleteSelectionAt() {
 	t.Dirty = true
 	t.stylesAfterDelete(from, to)
 	t.cursorMoved = true
-	t.EditRev++
+	t.textChanged()
+}
+
+// deleteToReplace is deleteSelectionAt for a caller about to insert something
+// in the selection's place. The file's other views follow the two as one edit,
+// when the insertion lands: followed one by one, a caret at the selection's end
+// would be left in front of the new text, and a line the deletion joined to the
+// one above would no longer be the one a view had at its top.
+func (t *Tab) deleteToReplace() {
+	t.viewsWait = true
+	t.deleteSelectionAt()
+	t.viewsWait = false
 }
 
 // InsertString inserts s at every caret (replacing any selection first)
@@ -647,7 +658,7 @@ func (t *Tab) insertStringAt(s string) {
 		// deleteSelectionAt records its own structural step. Don't push a
 		// second one here or the user would have to undo twice to get
 		// back to the pre-paste-with-selection state.
-		t.deleteSelectionAt()
+		t.deleteToReplace()
 	} else {
 		t.pushUndo(undoGroupStructural)
 	}
@@ -657,7 +668,7 @@ func (t *Tab) insertStringAt(s string) {
 	t.Dirty = true
 	t.stylesAfterInsert(at, s)
 	t.cursorMoved = true
-	t.EditRev++
+	t.textChanged()
 }
 
 // InsertRune inserts a single typed character at every caret. Coalesces
@@ -676,7 +687,7 @@ func (t *Tab) insertRuneAt(r rune) {
 	if t.HasSelection() {
 		// First-rune-after-selection: let deleteSelectionAt capture the
 		// pre-state, then run the insert without a second push.
-		t.deleteSelectionAt()
+		t.deleteToReplace()
 	} else {
 		t.pushUndo(undoGroupTyping)
 	}
@@ -686,7 +697,7 @@ func (t *Tab) insertRuneAt(r rune) {
 	t.Dirty = true
 	t.stylesAfterInsert(at, string(r))
 	t.cursorMoved = true
-	t.EditRev++
+	t.textChanged()
 }
 
 // Backspace deletes the character before every caret (or its selection
@@ -722,7 +733,7 @@ func (t *Tab) backspaceAt() {
 	t.Dirty = true
 	t.stylesAfterDelete(prev, end)
 	t.cursorMoved = true
-	t.EditRev++
+	t.textChanged()
 }
 
 // Delete removes the character after every caret (or its selection if
@@ -759,7 +770,7 @@ func (t *Tab) deleteAt() {
 	t.Dirty = true
 	t.stylesAfterDelete(start, next)
 	t.cursorMoved = true
-	t.EditRev++
+	t.textChanged()
 }
 
 // MoveCursor shifts every caret by (dLine, dCol). When extend is true

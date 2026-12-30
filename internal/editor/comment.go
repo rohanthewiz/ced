@@ -128,7 +128,7 @@ func (t *Tab) ToggleLineComment() (changed bool, ok bool) {
 	t.Dirty = true
 	t.InvalidateStyles()
 	t.cursorMoved = true
-	t.EditRev++
+	t.textChanged()
 	return true, true
 }
 

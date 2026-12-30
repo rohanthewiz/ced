@@ -18,8 +18,9 @@ import (
 //
 // A Tab embeds one. Two Tabs that embed the SAME one are two views of the file
 // (N-182): an edit made in either is there in both, and so are its undo, its
-// dirty dot and its save. The methods stay on Tab, because nearly every one of
-// them reads or moves the caret of the view it was called through.
+// dirty dot and its save. views.go keeps the views in step. The methods stay on
+// Tab, because nearly every one of them reads or moves the caret of the view it
+// was called through.
 type Doc struct {
 	Path   string // Empty for an unsaved/scratch tab.
 	Buffer *Buffer
@@ -140,9 +141,14 @@ type Doc struct {
 	// undoOpen is set by pushUndo: a step has started and not yet been
 	// settled into an entry. undoOpenCursor / undoOpenAnchor are the caret
 	// at its start — what Undo of that step restores.
+	//
+	// undoOpenBy is the view it was started through. Its caret is the one
+	// Redo puts back, whichever view the step is settled from, and typing
+	// in another view starts a step of its own.
 	undoOpen       bool
 	undoOpenCursor Position
 	undoOpenAnchor Position
+	undoOpenBy     *Tab
 
 	// undoBytes / redoBytes are the running sums of the two stacks'
 	// per-entry cost estimates. They share one budget (maxUndoBytes)
@@ -186,9 +192,10 @@ type Doc struct {
 
 	// EditRev counts content mutations — every path that changes what
 	// the buffer says (typing, deletes, undo, comment toggle, reload)
-	// bumps it. Consumers that need "did the text change since I last
-	// looked?" (the LSP didChange debounce) compare against a remembered
-	// value instead of diffing the buffer. Deliberately NOT bumped by
+	// bumps it, by calling textChanged (views.go). Consumers that need
+	// "did the text change since I last looked?" (the LSP didChange
+	// debounce) compare against a remembered value instead of diffing
+	// the buffer. Deliberately NOT bumped by
 	// cursor/selection movement or scrolling — those don't change the
 	// document a language server sees.
 	EditRev int
@@ -225,4 +232,12 @@ type Doc struct {
 	// applyAtCarets pushes one snapshot for the whole burst. Nothing
 	// else may set it: an unbalanced true silently disables undo.
 	undoSuppress bool
+
+	// views are the Tabs that show this file, nil while there is only one.
+	// viewLines is the text their positions are right for: a private copy,
+	// patched as they follow an edit. viewsWait puts the following off to
+	// the next change of the text (deleteToReplace). See views.go.
+	views     []*Tab
+	viewLines []string
+	viewsWait bool
 }

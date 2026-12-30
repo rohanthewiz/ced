@@ -66,13 +66,15 @@ plus the LSP work done in the seeding session itself
   cats pane, so the two have separate undo and don't see each other's unsaved
   text, and outside cats there is no split at all. Wanted: two views on the
   tab list, including two places in one buffer. **Planned** 2026-12-29 in
-  `ai_docs/editor-views-plan.md`: the text moves to a `Doc` embedded in
-  `Tab`, which then is a view, so the 250 uses of `activeTabPtr` go on
-  meaning "the focused one"; the other view's caret is re-derived from
-  content like a bookmark. Seven steps, the first with nothing to see.
+  `ai_docs/editor-views-plan.md`, seven steps. **Steps 1 and 2 are built**
+  (2026-12-30, `2026-1230-0200-n191-n182-doc-out-of-tab`): the text is a `Doc`
+  embedded in `Tab`, `Tab.NewView` makes a second view of it, and an edit in one
+  moves the other's caret, selection, scroll and find tints with the text.
+  Nothing on the screen has changed. Next is step 3, the panes.
   **For the user,** before step 3: one tab strip over both panes, or one
   each (plan: one)? Side by side only (plan: yes)? The name beside cats'
-  "Open in split →" (plan: "Split editor right")? Step 4 of the UI plan.
+  "Open in split →" (plan: "Split editor right")? A key, or ≡ rows and the
+  palette only (plan: no key)? Step 4 of the UI plan.
 
 - **N-183** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
   **Sharp images, by the kitty graphics protocol.** Half of what was raised

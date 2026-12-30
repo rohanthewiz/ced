@@ -428,6 +428,9 @@ func (t *Tab) applyAtCarets(mutating bool, op func()) {
 		slots[i].Cursor, slots[i].Anchor = t.Cursor, t.Anchor
 	}
 	t.undoSuppress = false
+	if mutating {
+		t.syncViews() // put off while the carets ran, one edit for all of them
+	}
 
 	t.Carets = t.Carets[:0]
 	for _, s := range slots {

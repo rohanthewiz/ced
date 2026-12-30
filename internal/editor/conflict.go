@@ -518,7 +518,7 @@ func (t *Tab) spliceLines(first, last int, repl []string) {
 func (t *Tab) afterConflictEdit(at Position) {
 	t.Carets = nil
 	t.Dirty = true
-	t.EditRev++
+	t.textChanged()
 	t.InvalidateStyles()
 	t.Cursor = t.Buffer.Clamp(at)
 	t.Anchor = t.Cursor

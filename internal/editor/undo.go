@@ -503,7 +503,7 @@ func (t *Tab) afterHistoryEdit() {
 	t.Carets = nil
 	t.cursorMoved = true
 	t.InvalidateStyles()
-	t.EditRev++
+	t.textChanged()
 }
 
 // initUndo seeds the original-state snapshot used by RevertFile and
@@ -668,9 +668,15 @@ func (t *Tab) settleUndo() {
 	if !t.undoOpen && len(hunks) == 0 {
 		return
 	}
+	// The step ends where the caret it was made with is, which is another
+	// view's when that is where the user typed and this one only undoes.
+	by := t
+	if t.undoOpen && t.undoOpenBy != nil {
+		by = t.undoOpenBy
+	}
 	s := undoStep{
 		hunks:       hunks,
-		cursorAfter: t.Cursor, anchorAfter: t.Anchor,
+		cursorAfter: by.Cursor, anchorAfter: by.Anchor,
 		beforeLen: len(t.undoBase), afterLen: len(cur),
 	}
 	if t.undoOpen {
@@ -704,6 +710,10 @@ func (t *Tab) pushUndo(group undoGroup) {
 	if t.undoSuppress {
 		return
 	}
+	// Typing on in another view of the file is another step, however soon.
+	if t.undoOpenBy != t {
+		t.breakUndoGroup()
+	}
 	if t.canCoalesce(group) {
 		t.lastUndoAt = time.Now() // extend the window
 		return
@@ -711,6 +721,7 @@ func (t *Tab) pushUndo(group undoGroup) {
 	t.settleUndo()
 	t.undoOpen = true
 	t.undoOpenCursor, t.undoOpenAnchor = t.Cursor, t.Anchor
+	t.undoOpenBy = t
 	t.dropRedo()
 	// The open step counts toward the entry cap, so opening one can be
 	// what pushes the oldest settled step out.

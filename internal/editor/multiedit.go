@@ -231,7 +231,7 @@ func (t *Tab) ApplyMultiEdit(edits []Edit) (results []EditResult, ok bool) {
 	ApplyEdits(t.Buffer, set)
 
 	t.Dirty = true
-	t.EditRev++
+	t.textChanged()
 	// Structural by definition — a replacement may carry newlines, and a
 	// set of them has changed enough of the file that patching the style
 	// grid row by row would cost more than the re-lex. This is the

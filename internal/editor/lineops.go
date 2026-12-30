@@ -53,7 +53,7 @@ func (t *Tab) DuplicateLines() {
 	t.Dirty = true
 	t.InvalidateStyles()
 	t.cursorMoved = true
-	t.EditRev++
+	t.textChanged()
 }
 
 // MoveLines shifts the selected line block (or the cursor's line) one
@@ -95,6 +95,6 @@ func (t *Tab) MoveLines(delta int) bool {
 	t.Dirty = true
 	t.InvalidateStyles()
 	t.cursorMoved = true
-	t.EditRev++
+	t.textChanged()
 	return true
 }

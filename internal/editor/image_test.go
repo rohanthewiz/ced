@@ -260,7 +260,7 @@ func TestHalfblockRender_IgnoresZeroSizedRects(t *testing.T) {
 // the editor background everywhere first so empty cells around a
 // non-square image still match the editor theme.
 func TestRenderImage_FillsBackground(t *testing.T) {
-	tab := &Tab{Mode: imageMode}
+	tab := &Tab{Doc: &Doc{Mode: imageMode}}
 	// Use a very wide aspect (4×1) so the half-block render is width-bound
 	// and leaves vertical padding rows around it inside the 10×5 viewport.
 	red := image.NewRGBA(image.Rect(0, 0, 4, 1))

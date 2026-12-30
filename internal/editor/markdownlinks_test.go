@@ -239,7 +239,7 @@ func TestRenderMarkdown_HTMLLinks(t *testing.T) {
 // TestMDScrollTo_BeatsThePendingSync pins that an explicit target is not
 // overruled by the toggle's "open where the cursor was" at the next draw.
 func TestMDScrollTo_BeatsThePendingSync(t *testing.T) {
-	tab := &Tab{Path: "a.md"}
+	tab := &Tab{Doc: &Doc{Path: "a.md"}}
 	tab.SetMarkdownView(true)
 	tab.MDScrollTo(7)
 	if tab.mdPendingSync || tab.MDScroll != 7 {
@@ -289,7 +289,7 @@ func TestMDLinkStops_OneStopPerLink(t *testing.T) {
 
 // pickTab previews src in a tab, scrolled to the top.
 func pickTab(src string) (*Tab, []MDRow) {
-	tab := &Tab{Path: "a.md", Buffer: NewBuffer(src)}
+	tab := &Tab{Doc: &Doc{Path: "a.md", Buffer: NewBuffer(src)}}
 	tab.SetMarkdownView(true)
 	tab.MDScrollTo(0)
 	return tab, tab.MarkdownRows(theme.Default(), 40)

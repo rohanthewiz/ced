@@ -457,7 +457,7 @@ func BenchmarkSetFindQuery(b *testing.B) {
 	for i := 0; i < 100_000; i++ {
 		fmt.Fprintf(&sb, "line %d alpha beta delta epsilon\n", i)
 	}
-	tab := &Tab{Buffer: NewBuffer(sb.String())}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(sb.String())}}
 	b.ReportAllocs()
 	for b.Loop() {
 		tab.SetFindQuery("gamma")
@@ -522,7 +522,7 @@ func TestSetFindQuery_MissAllocatesNothingPerLine(t *testing.T) {
 	for i := 0; i < 100_000; i++ {
 		fmt.Fprintf(&sb, "line %d alpha beta delta epsilon\n", i)
 	}
-	tab := &Tab{Buffer: NewBuffer(sb.String())}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(sb.String())}}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	tab.SetFindQuery("gamma")

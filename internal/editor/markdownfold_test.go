@@ -95,7 +95,7 @@ func TestFold_InsideAQuote(t *testing.T) {
 // destination toggles it, an edit forgets the state, and any other
 // destination is refused.
 func TestToggleMDFold(t *testing.T) {
-	tab := &Tab{Path: "/x/a.md", Buffer: &Buffer{Lines: strings.Split(foldSrc, "\n")}, mdView: true}
+	tab := &Tab{Doc: &Doc{Path: "/x/a.md", Buffer: &Buffer{Lines: strings.Split(foldSrc, "\n")}}, mdView: true}
 	shows := func() bool {
 		for _, r := range tab.MarkdownRows(theme.Default(), 60) {
 			if strings.Contains(string(r.Runes), "Inside") {

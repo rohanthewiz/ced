@@ -126,7 +126,7 @@ func TestNewTab_UnreadableFile(t *testing.T) {
 
 // TestTab_DisplayName returns the basename of Path for saved tabs.
 func TestTab_DisplayName(t *testing.T) {
-	tab := &Tab{Path: "/tmp/some/dir/code.go", Buffer: NewBuffer("")}
+	tab := &Tab{Doc: &Doc{Path: "/tmp/some/dir/code.go", Buffer: NewBuffer("")}}
 	if tab.DisplayName() != "code.go" {
 		t.Fatalf("got %q", tab.DisplayName())
 	}
@@ -166,7 +166,7 @@ func TestTab_Save_WritesAndClearsDirty(t *testing.T) {
 
 // TestTab_Save_NoPath rejects saving an untitled tab — caller must prompt.
 func TestTab_Save_NoPath(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hi")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hi")}}
 	if err := tab.Save(); err == nil {
 		t.Fatal("expected error saving tab without a path")
 	}
@@ -186,7 +186,7 @@ func TestTab_Save_WriteError(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0755) })
 
-	tab := &Tab{Path: filepath.Join(dir, "no.txt"), Buffer: NewBuffer("hi")}
+	tab := &Tab{Doc: &Doc{Path: filepath.Join(dir, "no.txt"), Buffer: NewBuffer("hi")}}
 	if err := tab.Save(); err == nil {
 		t.Fatal("expected save error in unwritable directory")
 	}
@@ -513,7 +513,7 @@ func TestTab_ReloadAsEdit_GuardsRunOnReRead(t *testing.T) {
 // TestTab_ReloadAsEdit_NoPath delegates to Reload for an untitled tab —
 // there is no file to re-read, so it must fail the same way.
 func TestTab_ReloadAsEdit_NoPath(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("")}}
 	if _, err := tab.ReloadAsEdit(); err == nil {
 		t.Fatal("expected error reloading untitled tab")
 	}
@@ -521,7 +521,7 @@ func TestTab_ReloadAsEdit_NoPath(t *testing.T) {
 
 // TestTab_Reload_NoPath returns an error for untitled tabs.
 func TestTab_Reload_NoPath(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("")}}
 	if err := tab.Reload(); err == nil {
 		t.Fatal("expected error reloading untitled tab")
 	}
@@ -550,7 +550,7 @@ func TestTab_Reload_VanishedFile(t *testing.T) {
 // TestTab_HasSelection_AndSelectionText covers the selection accessors for
 // (a) no selection, (b) anchor before cursor, (c) anchor after cursor.
 func TestTab_HasSelection_AndSelectionText(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello world")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello world")}}
 
 	// (a) Empty selection.
 	if tab.HasSelection() {
@@ -581,7 +581,7 @@ func TestTab_HasSelection_AndSelectionText(t *testing.T) {
 // TestTab_DeleteSelection removes the selected range and collapses both
 // cursor and anchor to the start.
 func TestTab_DeleteSelection(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello world")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello world")}}
 	tab.Anchor = Position{Line: 0, Col: 5}
 	tab.Cursor = Position{Line: 0, Col: 11}
 	tab.DeleteSelection()
@@ -598,7 +598,7 @@ func TestTab_DeleteSelection(t *testing.T) {
 
 // TestTab_DeleteSelection_NoSelection is a no-op when nothing is selected.
 func TestTab_DeleteSelection_NoSelection(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello")}}
 	tab.DeleteSelection()
 	if tab.Buffer.String() != "hello" {
 		t.Fatalf("buffer changed: %q", tab.Buffer.String())
@@ -611,7 +611,7 @@ func TestTab_DeleteSelection_NoSelection(t *testing.T) {
 // TestTab_InsertString_ReplacesSelection inserts text after first deleting
 // any active selection.
 func TestTab_InsertString_ReplacesSelection(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello world")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello world")}}
 	tab.Anchor = Position{Line: 0, Col: 6}
 	tab.Cursor = Position{Line: 0, Col: 11}
 	tab.InsertString("there")
@@ -625,7 +625,7 @@ func TestTab_InsertString_ReplacesSelection(t *testing.T) {
 
 // TestTab_InsertRune is the one-rune wrapper around InsertString.
 func TestTab_InsertRune(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("ab")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("ab")}}
 	tab.Cursor = Position{Line: 0, Col: 1}
 	tab.Anchor = tab.Cursor
 	tab.InsertRune('X')
@@ -636,7 +636,7 @@ func TestTab_InsertRune(t *testing.T) {
 
 // TestTab_Backspace_MidLine deletes the rune to the left of the cursor.
 func TestTab_Backspace_MidLine(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello")}}
 	tab.Cursor = Position{Line: 0, Col: 5}
 	tab.Anchor = tab.Cursor
 	tab.Backspace()
@@ -650,7 +650,7 @@ func TestTab_Backspace_MidLine(t *testing.T) {
 
 // TestTab_Backspace_StartOfBuffer is a no-op at line 0 col 0.
 func TestTab_Backspace_StartOfBuffer(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hi")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hi")}}
 	tab.Cursor = Position{Line: 0, Col: 0}
 	tab.Anchor = tab.Cursor
 	tab.Backspace()
@@ -665,7 +665,7 @@ func TestTab_Backspace_StartOfBuffer(t *testing.T) {
 // TestTab_Backspace_JoinsLines deletes the implicit '\n' when at column 0
 // of a non-first line.
 func TestTab_Backspace_JoinsLines(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello\nworld")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello\nworld")}}
 	tab.Cursor = Position{Line: 1, Col: 0}
 	tab.Anchor = tab.Cursor
 	tab.Backspace()
@@ -679,7 +679,7 @@ func TestTab_Backspace_JoinsLines(t *testing.T) {
 
 // TestTab_Backspace_DeletesSelection prefers the selection over the rune.
 func TestTab_Backspace_DeletesSelection(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello")}}
 	tab.Anchor = Position{Line: 0, Col: 1}
 	tab.Cursor = Position{Line: 0, Col: 4}
 	tab.Backspace()
@@ -690,7 +690,7 @@ func TestTab_Backspace_DeletesSelection(t *testing.T) {
 
 // TestTab_Delete_MidLine removes the rune to the right of the cursor.
 func TestTab_Delete_MidLine(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello")}}
 	tab.Cursor = Position{Line: 0, Col: 0}
 	tab.Anchor = tab.Cursor
 	tab.Delete()
@@ -702,7 +702,7 @@ func TestTab_Delete_MidLine(t *testing.T) {
 // TestTab_Delete_EndOfBuffer is a no-op when the cursor is past the last
 // rune of the document.
 func TestTab_Delete_EndOfBuffer(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hi")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hi")}}
 	tab.Cursor = Position{Line: 0, Col: 2}
 	tab.Anchor = tab.Cursor
 	tab.Delete()
@@ -713,7 +713,7 @@ func TestTab_Delete_EndOfBuffer(t *testing.T) {
 
 // TestTab_Delete_JoinsLines deletes the line break at end-of-line.
 func TestTab_Delete_JoinsLines(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello\nworld")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello\nworld")}}
 	tab.Cursor = Position{Line: 0, Col: 5}
 	tab.Anchor = tab.Cursor
 	tab.Delete()
@@ -724,7 +724,7 @@ func TestTab_Delete_JoinsLines(t *testing.T) {
 
 // TestTab_Delete_DeletesSelection prefers the selection.
 func TestTab_Delete_DeletesSelection(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello")}}
 	tab.Anchor = Position{Line: 0, Col: 0}
 	tab.Cursor = Position{Line: 0, Col: 3}
 	tab.Delete()
@@ -735,7 +735,7 @@ func TestTab_Delete_DeletesSelection(t *testing.T) {
 
 // TestTab_MoveCursor_Basic walks the cursor across simple line/col deltas.
 func TestTab_MoveCursor_Basic(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("aaa\nbbbb\nc")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("aaa\nbbbb\nc")}}
 	tab.Cursor = Position{Line: 0, Col: 0}
 	tab.Anchor = tab.Cursor
 
@@ -752,7 +752,7 @@ func TestTab_MoveCursor_Basic(t *testing.T) {
 // TestTab_MoveCursor_ClampsAtEdges keeps the cursor within bounds when the
 // caller asks for a delta past the start or end of the buffer.
 func TestTab_MoveCursor_ClampsAtEdges(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("a\nb\nc")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("a\nb\nc")}}
 	tab.Cursor = Position{Line: 0, Col: 0}
 	tab.Anchor = tab.Cursor
 
@@ -769,7 +769,7 @@ func TestTab_MoveCursor_ClampsAtEdges(t *testing.T) {
 // TestTab_MoveCursor_WrapsAtLineEdges wraps to neighbouring lines when col
 // goes below zero or past end.
 func TestTab_MoveCursor_WrapsAtLineEdges(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("ab\ncd")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("ab\ncd")}}
 
 	// Past end of line 0 wraps to start of line 1.
 	tab.Cursor = Position{Line: 0, Col: 2}
@@ -806,7 +806,7 @@ func TestTab_MoveCursor_WrapsAtLineEdges(t *testing.T) {
 
 // TestTab_MoveCursor_Extend leaves Anchor in place when extend=true.
 func TestTab_MoveCursor_Extend(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("abcdef")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("abcdef")}}
 	tab.Cursor = Position{Line: 0, Col: 1}
 	tab.Anchor = tab.Cursor
 	tab.MoveCursor(0, 3, true)
@@ -820,7 +820,7 @@ func TestTab_MoveCursor_Extend(t *testing.T) {
 
 // TestTab_MoveCursor_DownAdjustsCol clamps Col when the new line is shorter.
 func TestTab_MoveCursor_DownAdjustsCol(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("longer line\nshort")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("longer line\nshort")}}
 	tab.Cursor = Position{Line: 0, Col: 11}
 	tab.Anchor = tab.Cursor
 	tab.MoveCursor(1, 0, false)
@@ -831,7 +831,7 @@ func TestTab_MoveCursor_DownAdjustsCol(t *testing.T) {
 
 // TestTab_MoveCursorTo clamps the target into the buffer.
 func TestTab_MoveCursorTo(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("abc\nde")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("abc\nde")}}
 	tab.MoveCursorTo(Position{Line: 99, Col: 99}, false)
 	if tab.Cursor != (Position{Line: 1, Col: 2}) {
 		t.Fatalf("not clamped: %+v", tab.Cursor)
@@ -850,7 +850,7 @@ func TestTab_MoveCursorTo(t *testing.T) {
 
 // TestTab_MoveLineHome_End covers both home and end movement.
 func TestTab_MoveLineHome_End(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello")}}
 	tab.Cursor = Position{Line: 0, Col: 3}
 	tab.Anchor = tab.Cursor
 
@@ -878,7 +878,7 @@ func TestTab_MoveLineHome_End(t *testing.T) {
 
 // TestTab_SelectAll spans the whole buffer.
 func TestTab_SelectAll(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("foo\nbar")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("foo\nbar")}}
 	tab.SelectAll()
 	if tab.Anchor != (Position{Line: 0, Col: 0}) {
 		t.Fatalf("anchor wrong: %+v", tab.Anchor)
@@ -893,7 +893,7 @@ func TestTab_SelectAll(t *testing.T) {
 // line verbs aim at the selected line), the last line to its end, and an
 // empty last line refused.
 func TestTab_SelectLine_TakesTheLineBreakWithTheCaretAtTheStart(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("foo\nbar\nbaz\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("foo\nbar\nbaz\n")}}
 	tab.Carets = []Caret{{Cursor: Position{Line: 2}}}
 	if !tab.SelectLine(1) {
 		t.Fatal("SelectLine(1) refused")
@@ -909,7 +909,7 @@ func TestTab_SelectLine_TakesTheLineBreakWithTheCaretAtTheStart(t *testing.T) {
 	}
 
 	// The buffer's last line has no break to take.
-	tab2 := &Tab{Buffer: NewBuffer("foo\nbar")}
+	tab2 := &Tab{Doc: &Doc{Buffer: NewBuffer("foo\nbar")}}
 	if !tab2.SelectLine(1) || tab2.SelectionText() != "bar" || tab2.Cursor.Line != 1 {
 		t.Errorf("last line: sel %q caret %+v", tab2.SelectionText(), tab2.Cursor)
 	}
@@ -931,7 +931,7 @@ func TestTab_SelectLine_TakesTheLineBreakWithTheCaretAtTheStart(t *testing.T) {
 // question: SelectLine's range in either direction counts, a wider or
 // narrower selection and no selection do not.
 func TestTab_LineSelected_MatchesOnlyTheExactLine(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("foo\nbar\nbaz")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("foo\nbar\nbaz")}}
 	if tab.LineSelected(1) {
 		t.Fatal("no selection selects no line")
 	}
@@ -962,7 +962,7 @@ func TestTab_LineSelected_MatchesOnlyTheExactLine(t *testing.T) {
 // TestTab_EnsureVisible_Scrolls walks the cursor off-screen in each
 // direction and confirms ScrollY/ScrollX move to bring it back.
 func TestTab_EnsureVisible_Scrolls(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer(strings.Repeat("xxxxxxxxxxxxxxxxxxxx\n", 50))}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(strings.Repeat("xxxxxxxxxxxxxxxxxxxx\n", 50))}}
 
 	// Cursor below viewport.
 	tab.Cursor = Position{Line: 30, Col: 0}
@@ -997,7 +997,7 @@ func TestTab_EnsureVisible_Scrolls(t *testing.T) {
 // TestTab_Scroll_NeverNegative bounds ScrollY at 0 even with a negative
 // delta from cell zero.
 func TestTab_Scroll_NeverNegative(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("a\nb\nc")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("a\nb\nc")}}
 	tab.Scroll(-10)
 	if tab.ScrollY != 0 {
 		t.Fatalf("ScrollY = %d", tab.ScrollY)
@@ -1294,7 +1294,7 @@ func TestTab_MaxScroll_MatchesClampScroll(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			// No trailing newline: NewBuffer keeps the empty line after a
 			// final \n, which would make every count here one too many.
-			tab := &Tab{Buffer: NewBuffer(strings.TrimSuffix(strings.Repeat("x\n", c.lines), "\n"))}
+			tab := &Tab{Doc: &Doc{Buffer: NewBuffer(strings.TrimSuffix(strings.Repeat("x\n", c.lines), "\n"))}}
 			if got := tab.Buffer.LineCount(); got != c.lines {
 				t.Fatalf("fixture has %d lines, want %d", got, c.lines)
 			}
@@ -1315,7 +1315,7 @@ func TestTab_MaxScroll_MatchesClampScroll(t *testing.T) {
 // and never lets ScrollX go negative — mirroring how Scroll behaves for
 // the vertical axis.
 func TestTab_ScrollH_AdjustsAndClamps(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello world")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello world")}}
 	tab.ScrollH(5)
 	if tab.ScrollX != 5 {
 		t.Fatalf("ScrollX = %d, want 5", tab.ScrollX)
@@ -1487,7 +1487,7 @@ func TestRestoreView_PutsTheViewBackWithoutRescrolling(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		lines = append(lines, "line")
 	}
-	tab := &Tab{Buffer: &Buffer{Lines: lines}, IndentUnit: "\t"}
+	tab := &Tab{Doc: &Doc{Buffer: &Buffer{Lines: lines}, IndentUnit: "\t"}}
 
 	// Peek somewhere far away, then put it back.
 	tab.MoveCursorTo(Position{Line: 150, Col: 2}, false)
@@ -1518,7 +1518,7 @@ func TestRestoreView_PutsTheViewBackWithoutRescrolling(t *testing.T) {
 // case: a peek can outlive the lines it was measured against, and the
 // restore must land somewhere legal rather than past the end.
 func TestRestoreView_ClampsToAShrunkenBuffer(t *testing.T) {
-	tab := &Tab{Buffer: &Buffer{Lines: []string{"one", "two"}}}
+	tab := &Tab{Doc: &Doc{Buffer: &Buffer{Lines: []string{"one", "two"}}}}
 	tab.RestoreView(Position{Line: 90, Col: 40}, Position{Line: 90, Col: 40}, 0, 0)
 	if tab.Cursor.Line != 1 || tab.Cursor.Col != 3 {
 		t.Errorf("Cursor = %v, want the clamped end of the buffer", tab.Cursor)
@@ -1533,7 +1533,7 @@ func TestCenterOnCursor_PutsTheLineInTheMiddle(t *testing.T) {
 	for i := 0; i < 300; i++ {
 		lines = append(lines, "line")
 	}
-	tab := &Tab{Buffer: &Buffer{Lines: lines}, IndentUnit: "\t"}
+	tab := &Tab{Doc: &Doc{Buffer: &Buffer{Lines: lines}, IndentUnit: "\t"}}
 
 	tab.MoveCursorTo(Position{Line: 200, Col: 0}, false)
 	tab.CenterOnCursor(80, 20)
@@ -1559,7 +1559,7 @@ func TestCenterOnCursor_PutsTheLineInTheMiddle(t *testing.T) {
 // view horizontally (centering is a vertical idea only).
 func TestCenterOnCursor_TopOfFileAndLongLines(t *testing.T) {
 	long := strings.Repeat("x", 400)
-	tab := &Tab{Buffer: &Buffer{Lines: []string{"a", long, "c"}}, IndentUnit: "\t"}
+	tab := &Tab{Doc: &Doc{Buffer: &Buffer{Lines: []string{"a", long, "c"}}, IndentUnit: "\t"}}
 
 	tab.MoveCursorTo(Position{Line: 1, Col: 350}, false)
 	tab.CenterOnCursor(80, 20)
@@ -1583,7 +1583,7 @@ func TestCursorLineVisible_BandEdges(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		lines = append(lines, "line")
 	}
-	tab := &Tab{Buffer: &Buffer{Lines: lines}}
+	tab := &Tab{Doc: &Doc{Buffer: &Buffer{Lines: lines}}}
 	tab.ScrollY = 30
 
 	cases := []struct {
@@ -1713,7 +1713,7 @@ func TestRender_CaretLineNumbersLit(t *testing.T) {
 // simulation screen to render into — the frame size N-130 measured at.
 func benchTab(b *testing.B, path, src string) (*Tab, tcell.SimulationScreen) {
 	b.Helper()
-	tab := &Tab{Path: path, Buffer: NewBuffer(src)}
+	tab := &Tab{Doc: &Doc{Path: path, Buffer: NewBuffer(src)}}
 	tab.installClasses(HighlightClasses(path, src))
 	scr := tcell.NewSimulationScreen("UTF-8")
 	if err := scr.Init(); err != nil {
@@ -1787,7 +1787,7 @@ func BenchmarkTypeThenRender(b *testing.B) {
 // in bytes allocated (deterministic), not time (load-dependent).
 func TestEnterThenRender_StaysOffChromaOnTheLoop(t *testing.T) {
 	src := benchGoSource(256)
-	tab := &Tab{Path: "bench.go", Buffer: NewBuffer(src)}
+	tab := &Tab{Doc: &Doc{Path: "bench.go", Buffer: NewBuffer(src)}}
 	tab.installClasses(HighlightClasses("bench.go", src))
 	tab.Cursor = Position{Line: tab.Buffer.LineCount() / 2}
 	scr := tcell.NewSimulationScreen("UTF-8")
@@ -1824,7 +1824,7 @@ func TestEnterThenRender_StaysOffChromaOnTheLoop(t *testing.T) {
 // helpers walk the string. Measured in bytes allocated (deterministic).
 func TestRender_LongLineFrameStaysSmall(t *testing.T) {
 	src := strings.Repeat("var a=1;function f(){return a+1}", (1<<20)/33)
-	tab := &Tab{Path: "bundle.js", Buffer: NewBuffer(src), SyntaxOff: true}
+	tab := &Tab{Doc: &Doc{Path: "bundle.js", Buffer: NewBuffer(src), SyntaxOff: true}}
 	scr := tcell.NewSimulationScreen("UTF-8")
 	if err := scr.Init(); err != nil {
 		t.Fatal(err)
@@ -1856,7 +1856,7 @@ func TestRender_LongLineFrameStaysSmall(t *testing.T) {
 // LineVisualCol over the rune slice says they should.
 func TestRender_HorizontallyScrolledLineMatchesTheRuneWalk(t *testing.T) {
 	line := "a\tb界c" + strings.Repeat("xyz", 40)
-	tab := &Tab{Buffer: NewBuffer(line), SyntaxOff: true, ScrollX: 3}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(line), SyntaxOff: true}, ScrollX: 3}
 	scr := tcell.NewSimulationScreen("UTF-8")
 	if err := scr.Init(); err != nil {
 		t.Fatal(err)

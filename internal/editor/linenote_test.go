@@ -45,7 +45,7 @@ func noteScreen(t *testing.T, tab *Tab, w, h int) tcell.SimulationScreen {
 // TestLineNote_PaintsAfterTheLine pins the placement: the note follows
 // the line's text after a gap, on that line's row only.
 func TestLineNote_PaintsAfterTheLine(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("x := f()\ny := 2\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("x := f()\ny := 2\n")}}
 	tab.SetLineNotes(map[int]string{0: "x: int"})
 	scr := noteScreen(t, tab, 60, 4)
 
@@ -61,7 +61,7 @@ func TestLineNote_PaintsAfterTheLine(t *testing.T) {
 // end-of-line: a click on the note lands at the end of the line, and the
 // caret's cell is where it would be with no notes at all.
 func TestLineNote_CostsNoGeometry(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("x := f()\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("x := f()\n")}}
 	bx, by, _ := tab.PosScreenCell(Position{Line: 0, Col: 8}, 60, 4)
 	tab.SetLineNotes(map[int]string{0: "x: int"})
 	noteScreen(t, tab, 60, 4)
@@ -80,14 +80,14 @@ func TestLineNote_CostsNoGeometry(t *testing.T) {
 // running into the last column.
 func TestLineNote_DroppedWhenThereIsNoRoom(t *testing.T) {
 	long := strings.Repeat("a", 50)
-	tab := &Tab{Buffer: NewBuffer(long + "\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(long + "\n")}}
 	tab.SetLineNotes(map[int]string{0: "x: int"})
 	scr := noteScreen(t, tab, 60, 3)
 	if row := noteRow(scr, 0, 60); strings.Contains(row, "»") {
 		t.Errorf("a full line still drew a note: %q", row)
 	}
 
-	tab = &Tab{Buffer: NewBuffer("ab\n")}
+	tab = &Tab{Doc: &Doc{Buffer: NewBuffer("ab\n")}}
 	tab.SetLineNotes(map[int]string{0: strings.Repeat("n", 200)})
 	scr = noteScreen(t, tab, 40, 3)
 	row := noteRow(scr, 0, 40)
@@ -102,7 +102,7 @@ func TestLineNote_DroppedWhenThereIsNoRoom(t *testing.T) {
 // TestLineNote_DiesWithTheRevision pins staleness: an edit retires the
 // set, so a note never describes text the server did not see.
 func TestLineNote_DiesWithTheRevision(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("x := f()\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("x := f()\n")}}
 	tab.SetLineNotes(map[int]string{0: "x: int"})
 	tab.InsertRune('z')
 	if tab.LiveLineNotes() != nil {
@@ -117,7 +117,7 @@ func TestLineNote_DiesWithTheRevision(t *testing.T) {
 // sits after the caret's line in the colour it was given, upright and
 // without the inlay `»`, and takes that line's slot from an inlay note.
 func TestCaretNote_PaintsOnTheCaretLineInItsColour(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("x := f()\ny := 2\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("x := f()\ny := 2\n")}}
 	tab.SetLineNotes(map[int]string{0: "x: int", 1: "y: int"})
 	red := tcell.NewRGBColor(0xf7, 0x76, 0x8e)
 	tab.SetCaretNote(0, "✗ broken", red)
@@ -141,7 +141,7 @@ func TestCaretNote_PaintsOnTheCaretLineInItsColour(t *testing.T) {
 // guards: a note stamped for a line the caret has since left is not
 // painted, nor is one stamped against an older buffer.
 func TestCaretNote_FollowsTheCaretAndTheRevision(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("aaa\nbbb\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("aaa\nbbb\n")}}
 	tab.SetCaretNote(0, "✗ note", tcell.ColorRed)
 	tab.Cursor = Position{Line: 1}
 	if row := noteRow(noteScreen(t, tab, 40, 3), 0, 40); strings.Contains(row, "note") {
@@ -179,7 +179,7 @@ func (s fakeNoteSource) Notes(*Tab, theme.Theme, int, int) map[int][]NoteRun { r
 func TestSourceNote_PaintsRunsInTheirColours(t *testing.T) {
 	green := tcell.NewRGBColor(0x9e, 0xce, 0x6a)
 	mauve := tcell.NewRGBColor(0xbb, 0x9a, 0xf7)
-	tab := &Tab{Buffer: NewBuffer("a\n=======\nb\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("a\n=======\nb\n")}}
 	tab.DecoSources = []DecorationSource{fakeNoteSource{byLine: map[int][]NoteRun{
 		1: {{Text: "▲ yours", FG: green}, {Text: "  ▼ picked", FG: mauve}},
 	}}}
@@ -208,7 +208,7 @@ func TestSourceNote_PaintsRunsInTheirColours(t *testing.T) {
 // source note, and a source note beats both the caret's diagnostic note
 // and an inlay hint.
 func TestSourceNote_Precedence(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("<<<<<<< HEAD\n=======\n>>>>>>> x\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("<<<<<<< HEAD\n=======\n>>>>>>> x\n")}}
 	runs := []NoteRun{{Text: "▲ yours", FG: tcell.ColorWhite}}
 	tab.DecoSources = []DecorationSource{
 		fakeNoteSource{byLine: map[int][]NoteRun{0: runs, 1: runs}},
@@ -232,7 +232,7 @@ func TestSourceNote_Precedence(t *testing.T) {
 // coloured runs: too long for the room → cut with a mark, the last column
 // left free; a full line → no note at all.
 func TestSourceNote_CutLikeAnyNote(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("=======\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("=======\n")}}
 	tab.DecoSources = []DecorationSource{fakeNoteSource{byLine: map[int][]NoteRun{
 		0: {{Text: strings.Repeat("▲", 100), FG: tcell.ColorWhite}},
 	}}}
@@ -244,7 +244,7 @@ func TestSourceNote_CutLikeAnyNote(t *testing.T) {
 		t.Errorf("the last column must stay free, got %q", r)
 	}
 
-	tab = &Tab{Buffer: NewBuffer(strings.Repeat("=", 50) + "\n")}
+	tab = &Tab{Doc: &Doc{Buffer: NewBuffer(strings.Repeat("=", 50) + "\n")}}
 	tab.DecoSources = []DecorationSource{fakeNoteSource{byLine: map[int][]NoteRun{
 		0: {{Text: "▲ yours", FG: tcell.ColorWhite}},
 	}}}

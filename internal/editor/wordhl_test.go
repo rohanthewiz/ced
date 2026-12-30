@@ -107,7 +107,7 @@ func TestMatchOccurrences_ClampsWindow(t *testing.T) {
 // wordHLTab builds a tab with the highlight enabled and the cursor
 // placed inside the given line/col.
 func wordHLTab(text string, line, col int) *Tab {
-	t := &Tab{Buffer: NewBuffer(text), WordHighlight: true}
+	t := &Tab{Doc: &Doc{Buffer: NewBuffer(text)}, WordHighlight: true}
 	t.Cursor = Position{Line: line, Col: col}
 	t.Anchor = t.Cursor
 	t.initUndo()

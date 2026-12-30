@@ -201,11 +201,7 @@ func TestToggleLineComment_UndoRestoresSelectionAndText(t *testing.T) {
 // commentTestTab constructs a text tab with undo initialized, without touching
 // the filesystem.
 func commentTestTab(path, text string) *Tab {
-	t := &Tab{
-		Path:       path,
-		Buffer:     NewBuffer(text),
-		StyleStale: false,
-	}
+	t := &Tab{Doc: &Doc{Path: path, Buffer: NewBuffer(text)}}
 	t.initUndo()
 	return t
 }

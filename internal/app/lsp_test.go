@@ -1115,7 +1115,7 @@ func TestMenuLSPRows(t *testing.T) {
 // TestPosConversionRoundTrip pins the rune ↔ UTF-16 bridge through a
 // non-BMP line — the case that misplaces diagnostics when skipped.
 func TestPosConversionRoundTrip(t *testing.T) {
-	tab := &editor.Tab{Buffer: editor.NewBuffer("x := \"🙂\" // smile\n")}
+	tab := &editor.Tab{Doc: &editor.Doc{Buffer: editor.NewBuffer("x := \"🙂\" // smile\n")}}
 	p := editor.Position{Line: 0, Col: 8} // just past the emoji + quote
 	lp := lspPosFor(tab, p)
 	if lp.Character != 9 { // emoji costs 2 UTF-16 units

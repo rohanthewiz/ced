@@ -16,7 +16,7 @@ import (
 // symbolTab builds a tab with `err` three times and the caret on the
 // first, so the textual highlight has something to say by default.
 func symbolTab() *Tab {
-	t := &Tab{Buffer: NewBuffer("err := f()\nerr = g()\n// err\n"), WordHighlight: true}
+	t := &Tab{Doc: &Doc{Buffer: NewBuffer("err := f()\nerr = g()\n// err\n")}, WordHighlight: true}
 	t.Cursor, t.Anchor = Position{Line: 0, Col: 1}, Position{Line: 0, Col: 1}
 	return t
 }

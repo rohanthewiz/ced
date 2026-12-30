@@ -41,7 +41,7 @@ func threeLenses() []Lens {
 // TestLens_PaintsFullLabelsAfterTheLine pins the placement (after the
 // two-cell gap, like a note) and the separator between buttons.
 func TestLens_PaintsFullLabelsAfterTheLine(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("<<<<<<< HEAD\nx")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("<<<<<<< HEAD\nx")}}
 	tab.DecoSources = []DecorationSource{fakeLensSource{byLine: map[int][]Lens{0: threeLenses()}}}
 	scr := noteScreen(t, tab, 90, 3)
 	row := noteRow(scr, 0, 90)
@@ -54,7 +54,7 @@ func TestLens_PaintsFullLabelsAfterTheLine(t *testing.T) {
 // on the middle button's cells answers that button, the separator
 // between buttons answers nothing.
 func TestLens_HitTestReadsWhatWasPainted(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("<<<<<<< HEAD\nx")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("<<<<<<< HEAD\nx")}}
 	tab.DecoSources = []DecorationSource{fakeLensSource{byLine: map[int][]Lens{0: threeLenses()}}}
 	scr := noteScreen(t, tab, 90, 3)
 	row := noteRow(scr, 0, 90)
@@ -97,7 +97,7 @@ func TestLens_ShortLabelsThenDropFromTheRight(t *testing.T) {
 // TestLens_OutranksTheCaretNote pins the slot rule: on a line with a lens
 // set, the caret note is not painted.
 func TestLens_OutranksTheCaretNote(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("<<<<<<< HEAD\nx")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("<<<<<<< HEAD\nx")}}
 	tab.DecoSources = []DecorationSource{fakeLensSource{byLine: map[int][]Lens{0: threeLenses()}}}
 	tab.SetCaretNote(0, "✗ expected declaration", tcell.ColorRed)
 	scr := noteScreen(t, tab, 90, 3)
@@ -111,7 +111,7 @@ func TestLens_OutranksTheCaretNote(t *testing.T) {
 // longer offers the lens leaves nothing clickable behind.
 func TestLens_HitsDescribeOneFrame(t *testing.T) {
 	src := &fakeLensSource{byLine: map[int][]Lens{0: threeLenses()}}
-	tab := &Tab{Buffer: NewBuffer("<<<<<<< HEAD\nx")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("<<<<<<< HEAD\nx")}}
 	tab.DecoSources = []DecorationSource{src}
 	noteScreen(t, tab, 90, 3)
 	if len(tab.LensHits()) != 3 {
@@ -128,7 +128,7 @@ func TestLens_HitsDescribeOneFrame(t *testing.T) {
 // from the other end: a line with no room left shows no buttons at all.
 func TestLens_DroppedOnALineThatFillsThePane(t *testing.T) {
 	long := "<<<<<<< " + strings.Repeat("x", 40)
-	tab := &Tab{Buffer: NewBuffer(long)}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(long)}}
 	tab.DecoSources = []DecorationSource{fakeLensSource{byLine: map[int][]Lens{0: threeLenses()}}}
 	noteScreen(t, tab, 60, 2)
 	if len(tab.LensHits()) != 0 {

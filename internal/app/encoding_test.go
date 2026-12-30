@@ -172,7 +172,7 @@ func TestEncodingStatus_SegmentAndBadge(t *testing.T) {
 	if len(segs) != 2 || segs[1].text != "cp1252 ✗" || !segs[1].alert || !strings.Contains(segs[1].tip, "line 2") {
 		t.Fatalf("badge = %+v", segs)
 	}
-	u := &editor.Tab{Buffer: editor.NewBuffer("→\n")}
+	u := &editor.Tab{Doc: &editor.Doc{Buffer: editor.NewBuffer("→\n")}}
 	if got := a.encodingStatusSegments(u); got != nil {
 		t.Fatalf("UTF-8 tab got %+v", got)
 	}

@@ -14,7 +14,7 @@ import (
 // tabWith builds a detached Tab over the given text, with the undo history
 // seeded the way NewTab leaves it.
 func tabWith(text string) *Tab {
-	t := &Tab{Buffer: NewBuffer(text)}
+	t := &Tab{Doc: &Doc{Buffer: NewBuffer(text)}}
 	t.initUndo()
 	return t
 }

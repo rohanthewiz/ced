@@ -95,7 +95,7 @@ func TestDiagCaretNoteText(t *testing.T) {
 // covering the caret win; failing that, diagnostics starting on the
 // caret's line; failing that, nothing.
 func TestDiagsAtCaret(t *testing.T) {
-	tab := &editor.Tab{Buffer: editor.NewBuffer("abc def\nxyz\n")}
+	tab := &editor.Tab{Doc: &editor.Doc{Buffer: editor.NewBuffer("abc def\nxyz\n")}}
 	all := []lsp.Diagnostic{
 		{Range: lsp.Range{Start: lsp.Position{Line: 0, Character: 0}, End: lsp.Position{Line: 0, Character: 3}}, Message: "A"},
 		{Range: lsp.Range{Start: lsp.Position{Line: 0, Character: 4}, End: lsp.Position{Line: 0, Character: 7}}, Message: "B"},

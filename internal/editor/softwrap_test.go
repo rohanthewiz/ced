@@ -33,7 +33,7 @@ const (
 // width-less helpers (Up/Down, LastVisibleLine) read.
 func newWrappedTab(t *testing.T, text string, h int) (*Tab, tcell.SimulationScreen) {
 	t.Helper()
-	tab := &Tab{Buffer: NewBuffer(text), StyleStale: true}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(text), StyleStale: true}}
 	tab.SetSoftWrap(true)
 	scr := newSimScreen(t, wrapTestW, h)
 	t.Cleanup(scr.Fini)
@@ -96,7 +96,7 @@ func TestWrapStarts_RuneWiderThanRowTerminates(t *testing.T) {
 // document: no EditRev bump, no dirty flag, the same text — and that it
 // kills horizontal scroll, which has nothing left to reveal.
 func TestSetSoftWrap_IsAViewNotAnEdit(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("hello world"), ScrollX: 5}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("hello world")}, ScrollX: 5}
 	rev := tab.EditRev
 	tab.SetSoftWrap(true)
 	if !tab.IsSoftWrap() {

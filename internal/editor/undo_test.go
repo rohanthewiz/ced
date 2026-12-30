@@ -29,7 +29,7 @@ import (
 // string, without doing any disk IO. The on-open snapshot is captured
 // just like NewTab would do.
 func newScratchTab(initial string) *Tab {
-	t := &Tab{Buffer: NewBuffer(initial), StyleStale: true}
+	t := &Tab{Doc: &Doc{Buffer: NewBuffer(initial), StyleStale: true}}
 	t.initUndo()
 	return t
 }
@@ -468,7 +468,7 @@ func TestCanRevert_DetectsLineCountAndContent(t *testing.T) {
 // NewBuffer for some reason). Captures + applies still produce
 // sensible cursor/anchor copies.
 func TestEmptyBuffer_HandledGracefully(t *testing.T) {
-	tab := &Tab{Cursor: Position{Line: 1, Col: 2}, Anchor: Position{Line: 3, Col: 4}}
+	tab := &Tab{Doc: &Doc{}, Cursor: Position{Line: 1, Col: 2}, Anchor: Position{Line: 3, Col: 4}}
 	snap := tab.captureSnapshot()
 	if snap.Cursor != tab.Cursor || snap.Anchor != tab.Anchor {
 		t.Fatal("captureSnapshot dropped cursor/anchor on a buffer-less tab")
@@ -699,7 +699,7 @@ func TestInitUndo_ResetsTheBudget(t *testing.T) {
 // makes it necessary alongside EditRev — it has to reflect an eviction from
 // the bottom, which shrinks the stack without changing the buffer at all.
 func TestUndoDepth_TracksTheStack(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("a")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("a")}}
 	tab.initUndo()
 	if got := tab.UndoDepth(); got != 0 {
 		t.Fatalf("fresh tab UndoDepth = %d, want 0", got)
@@ -1167,7 +1167,7 @@ func BenchmarkUndoPush_LargeBuffer(b *testing.B) {
 	for i := 0; i < 20_000; i++ {
 		fmt.Fprintf(&sb, "line %d of a long file\n", i)
 	}
-	tab := &Tab{Buffer: NewBuffer(sb.String())}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(sb.String())}}
 	tab.initUndo()
 	tab.Cursor = Position{Line: 10_000}
 	b.ReportAllocs()
@@ -1180,7 +1180,7 @@ func BenchmarkUndoPush_LargeBuffer(b *testing.B) {
 // notice while the history fits, exactly one once trimUndo drops its
 // first step, and none after that.
 func TestTakeUndoTrimNotice_OnceAfterTheFirstDrop(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("x\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("x\n")}}
 	tab.initUndo()
 	for i := 0; i < maxUndoEntries-10; i++ {
 		tab.InsertString("a\n")

@@ -73,7 +73,7 @@ func TestMenuCopyReference(t *testing.T) {
 // nothing to name, so the verb neither copies nor flashes.
 func TestCopyReferenceFor_UntitledTabIsSilent(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
-	a.copyReferenceFor(&editor.Tab{})
+	a.copyReferenceFor(&editor.Tab{Doc: &editor.Doc{}})
 	a.copyReferenceFor(nil)
 	if a.statusMsg != "" {
 		t.Fatalf("flash = %q, want none", a.statusMsg)

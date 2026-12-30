@@ -52,10 +52,10 @@ func TestIsMarkdownPath(t *testing.T) {
 // have nothing to preview: an image has no text, an untitled buffer has
 // no name to judge by.
 func TestMarkdownCapable_RejectsImageAndUntitled(t *testing.T) {
-	if (&Tab{Mode: imageMode, Path: "a.md"}).MarkdownCapable() {
+	if (&Tab{Doc: &Doc{Mode: imageMode, Path: "a.md"}}).MarkdownCapable() {
 		t.Error("an image tab claimed to be previewable")
 	}
-	if (&Tab{Buffer: NewBuffer("")}).MarkdownCapable() {
+	if (&Tab{Doc: &Doc{Buffer: NewBuffer("")}}).MarkdownCapable() {
 		t.Error("an untitled tab claimed to be previewable")
 	}
 	if !mdTab(t, "# hi").MarkdownCapable() {
@@ -145,7 +145,7 @@ func TestMarkdownRows_RefusesAWindowTooNarrow(t *testing.T) {
 // the way the source view does — the last row can be pulled toward the
 // middle rather than stopping dead at the bottom.
 func TestMDMaxScroll_KeepsTheOverscrollPad(t *testing.T) {
-	tab := &Tab{}
+	tab := &Tab{Doc: &Doc{}}
 	if got, want := tab.MDMaxScroll(100, 20), 90; got != want {
 		t.Errorf("MDMaxScroll = %d, want %d", got, want)
 	}
@@ -157,7 +157,7 @@ func TestMDMaxScroll_KeepsTheOverscrollPad(t *testing.T) {
 
 // TestMDScrollBy_Clamps pins both ends of the range.
 func TestMDScrollBy_Clamps(t *testing.T) {
-	tab := &Tab{}
+	tab := &Tab{Doc: &Doc{}}
 	tab.MDScrollBy(-50, 100, 20)
 	if tab.MDScroll != 0 {
 		t.Errorf("scrolled above the top: %d", tab.MDScroll)
@@ -356,7 +356,7 @@ func TestInkFloor_FollowsAnUnreachableBody(t *testing.T) {
 // TestMDLayout_MeasureCentresAWidePane pins the reading measure: a wide pane
 // centres the column, a narrow one and a tab without a measure are as ever.
 func TestMDLayout_MeasureCentresAWidePane(t *testing.T) {
-	plain, page := &Tab{}, &Tab{MDMeasure: 80}
+	plain, page := &Tab{Doc: &Doc{}}, &Tab{Doc: &Doc{}, MDMeasure: 80}
 	for _, c := range []struct {
 		tab         *Tab
 		pane        int
@@ -371,7 +371,7 @@ func TestMDLayout_MeasureCentresAWidePane(t *testing.T) {
 // TestMDScrollToLine_WaitsForTheDraw pins a saved place: MDTopLine answers
 // with it at once, the draw turns it into a row, and a later scroll wins.
 func TestMDScrollToLine_WaitsForTheDraw(t *testing.T) {
-	tab := &Tab{Path: "/x/a.md", Buffer: &Buffer{Lines: strings.Split(strings.Repeat("para\n\n", 60), "\n")}, mdView: true}
+	tab := &Tab{Doc: &Doc{Path: "/x/a.md", Buffer: &Buffer{Lines: strings.Split(strings.Repeat("para\n\n", 60), "\n")}}, mdView: true}
 	rows := tab.MarkdownRows(theme.Default(), 60)
 	tab.MDScrollToLine(40)
 	if tab.MDScroll != 0 || tab.MDTopLine(rows) != 40 {

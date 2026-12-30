@@ -26,7 +26,7 @@ func wideTab(t *testing.T, w, h int, lines ...string) (*Tab, tcell.SimulationScr
 	}
 	t.Cleanup(scr.Fini)
 	scr.SetSize(w, h)
-	tab := &Tab{Path: "x.txt", Buffer: NewBuffer(strings.Join(lines, "\n"))}
+	tab := &Tab{Doc: &Doc{Path: "x.txt", Buffer: NewBuffer(strings.Join(lines, "\n"))}}
 	tab.Render(scr, theme.Default(), 0, 0, w, h)
 	return tab, scr
 }

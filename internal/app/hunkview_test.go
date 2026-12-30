@@ -25,7 +25,7 @@ import (
 // hunkViewTestTab is a tab over text with no file behind it, for the
 // pure edit tests that need only a buffer.
 func hunkViewTestTab(text string) *editor.Tab {
-	return &editor.Tab{Buffer: editor.NewBuffer(text)}
+	return &editor.Tab{Doc: &editor.Doc{Buffer: editor.NewBuffer(text)}}
 }
 
 // TestSplitHunkSides pins the body parse: prefixes stripped, CRs dropped,

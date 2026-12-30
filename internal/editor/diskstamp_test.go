@@ -268,7 +268,7 @@ func TestAdoptDisk_AcceptsTheCurrentVersion(t *testing.T) {
 	if tab.Buffer.String() != "mine\n" {
 		t.Fatal("AdoptDisk touched the buffer")
 	}
-	gone := &Tab{Path: filepath.Join(t.TempDir(), "gone")}
+	gone := &Tab{Doc: &Doc{Path: filepath.Join(t.TempDir(), "gone")}}
 	if err := gone.AdoptDisk(); err == nil {
 		t.Fatal("adopting a missing file should report the stat error")
 	}

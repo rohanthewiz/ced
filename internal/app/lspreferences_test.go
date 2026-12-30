@@ -35,7 +35,7 @@ func refLocAt(path string, line, startChar, endChar int) lsp.Location {
 // and nothing at all from punctuation or a multi-line blob.
 func TestCursorWord(t *testing.T) {
 	mk := func(text string, cur editor.Position) *editor.Tab {
-		tab := &editor.Tab{Buffer: editor.NewBuffer(text)}
+		tab := &editor.Tab{Doc: &editor.Doc{Buffer: editor.NewBuffer(text)}}
 		tab.Cursor, tab.Anchor = cur, cur
 		return tab
 	}

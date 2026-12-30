@@ -53,7 +53,8 @@ syntax-highlighted editor, status bar. One static Go binary, no CGO.
 main.go                       urfave/cli surface + `ced fav`
 internal/version/version.go   const Version — single line
 internal/editor/
-  buffer.go tab.go            Position/Buffer ([]string); Tab: path, cursor, anchor, scroll, dirty
+  buffer.go                   Position/Buffer ([]string)
+  document.go tab.go          Doc: the file (text, history, disk version, grid, bookmarks); Tab: a view of it (caret, scroll, wrap, find), Doc embedded
   undo.go                     Snapshot stack: coalescing, byte budget
   fileio.go                   Open guards, line-ending/BOM round-trip, atomic save
   savebatch.go                SaveAll: many tabs written as one batch, one drive flush
@@ -345,6 +346,12 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 ## Design rules by feature
 
 ### Editor core
+- **`Tab` is a VIEW, `Doc` is the file (document.go, N-182)**: `*Doc` is
+  embedded, so `tab.Buffer` / `tab.Dirty` / `t.EditRev++` mean the shared
+  thing. A new field goes by one question: would two views of one file
+  disagree about it? Yes → Tab, no → Doc; never the same name on both
+  (`TestDoc_NoFieldIsOnBothSides`). A Tab always has a Doc: a literal is
+  `&Tab{Doc: &Doc{…}}`.
 - **`cursorMoved` (tab.go)**: every cursor mutator sets it; Render
   consumes it. Never call `EnsureVisible` unconditionally. Restores
   (`RestoreView`, `CenterOnCursor`) must CLEAR it.

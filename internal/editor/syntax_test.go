@@ -29,7 +29,7 @@ import (
 // describes that the realign (N-149) diffs against.
 func syntaxTab(t *testing.T, name, content string) *Tab {
 	t.Helper()
-	tab := &Tab{Path: name, Buffer: NewBuffer(content), StyleStale: true}
+	tab := &Tab{Doc: &Doc{Path: name, Buffer: NewBuffer(content), StyleStale: true}}
 	tab.initUndo()
 	tab.installClasses(HighlightClasses(name, content))
 	return tab
@@ -361,7 +361,7 @@ func TestAsyncLex_BigBufferIsLexedOffTheLoop(t *testing.T) {
 	InlineLexBytes = 16
 	t.Cleanup(func() { InlineLexBytes = old })
 
-	tab := &Tab{Path: "x.go", Buffer: NewBuffer("package main\n\nfunc main() {}\n"), StyleStale: true}
+	tab := &Tab{Doc: &Doc{Path: "x.go", Buffer: NewBuffer("package main\n\nfunc main() {}\n"), StyleStale: true}}
 	tab.initUndo()
 	scr := tcell.NewSimulationScreen("UTF-8")
 	if err := scr.Init(); err != nil {
@@ -410,7 +410,7 @@ func TestLexThrottle_HoldsTheNextOffLoopLexBack(t *testing.T) {
 	// hold out by accident.
 	const took = time.Minute
 
-	tab := &Tab{Path: "x.go", Buffer: NewBuffer("package main\n\nfunc main() {}\n"), StyleStale: true}
+	tab := &Tab{Doc: &Doc{Path: "x.go", Buffer: NewBuffer("package main\n\nfunc main() {}\n"), StyleStale: true}}
 	tab.initUndo()
 
 	// No cost on record yet, so a first open's lex starts at once.
@@ -726,7 +726,7 @@ func TestRealign_PatchesKeepTheRecordInStep(t *testing.T) {
 // lines with confidence.
 func TestRealign_NoRecordLeavesTheGrid(t *testing.T) {
 	t.Run("set by hand", func(t *testing.T) {
-		tab := &Tab{Path: "x.go", Buffer: NewBuffer(realignSrc)}
+		tab := &Tab{Doc: &Doc{Path: "x.go", Buffer: NewBuffer(realignSrc)}}
 		tab.initUndo()
 		tab.Classes = HighlightClasses("x.go", realignSrc)
 		rows := len(tab.Classes)
@@ -914,7 +914,7 @@ func BenchmarkMoveLines_BigBuffer(b *testing.B) {
 // out, so every row must also be back where it started.
 func TestMoveLines_RealignStaysInPlace(t *testing.T) {
 	src := benchGoSource(256)
-	tab := &Tab{Path: "bench.go", Buffer: NewBuffer(src)}
+	tab := &Tab{Doc: &Doc{Path: "bench.go", Buffer: NewBuffer(src)}}
 	tab.initUndo()
 	tab.installClasses(HighlightClasses("bench.go", src))
 	orig := slices.Clone(tab.Classes)

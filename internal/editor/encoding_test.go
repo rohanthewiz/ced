@@ -376,7 +376,7 @@ func TestEncodingLabel(t *testing.T) {
 // runes the Windows-1252 table produces (U+0090 is DCS) show ▯ — each in
 // one cell, so the text after them stays where the layout put it.
 func TestRender_ControlRunesGetAStandIn(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer("a\x1bb" + string(rune(0x90)) + "c\x7fd\n")}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer("a\x1bb" + string(rune(0x90)) + "c\x7fd\n")}}
 	scr := noteScreen(t, tab, 40, 3)
 	row := noteRow(scr, 0, 40)
 	if !strings.Contains(row, "a␛b▯c▯d") {

@@ -16,7 +16,7 @@ import (
 // cursor parked at the origin — the shared fixture for line-op tests.
 func lineOpsTab(t *testing.T, content string) *Tab {
 	t.Helper()
-	tab := &Tab{Buffer: NewBuffer(content)}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(content)}}
 	tab.initUndo()
 	return tab
 }

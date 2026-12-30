@@ -2102,7 +2102,7 @@ func TestFindAll_RevertWithClosedOriginTabFlashes(t *testing.T) {
 	a, _ := seedFindAllApp(t)
 	m := openFindAllT(t, a, "count")
 	m.togglePin(a)
-	m.originTab = &editor.Tab{} // stands in for a tab since closed
+	m.originTab = &editor.Tab{Doc: &editor.Doc{}} // stands in for a tab since closed
 
 	m.revertLocation(a)
 	if !strings.Contains(a.statusMsg, "closed") {

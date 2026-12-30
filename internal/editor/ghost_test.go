@@ -23,7 +23,7 @@ import (
 // ghostTestTab builds an in-memory tab (no file) with content and the
 // cursor parked at pos, ready for overlay assertions.
 func ghostTestTab(content string, pos Position) *Tab {
-	t := &Tab{Buffer: NewBuffer(content), StyleStale: true}
+	t := &Tab{Doc: &Doc{Buffer: NewBuffer(content), StyleStale: true}}
 	t.Cursor = pos
 	t.Anchor = pos
 	return t

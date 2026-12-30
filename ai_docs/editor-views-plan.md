@@ -1,7 +1,7 @@
 # Two editor views in one ced: the plan (N-182)
 
-Written 2026-12-29. Nothing here is built. The questions at the end are the
-user's; the steps before them don't depend on the answers.
+Written 2026-12-29. Step 1 was built on 2026-12-30. The questions at the end are
+the user's; steps 1 and 2 don't depend on the answers.
 
 ## What is wanted
 
@@ -71,7 +71,7 @@ undo in one view can take back what was typed in the other.
 
 ## Steps, each one shippable
 
-1. **`Doc` out of `Tab`.** No visible change. The proof is the existing suite
+1. **`Doc` out of `Tab`.** (Built: `internal/editor/document.go`.) No visible change. The proof is the existing suite
    plus the undo and round-trip fuzzers. The riskiest step to review and the
    safest to run.
 2. **A second view of a document**, in `internal/editor` only: `NewView(doc)`,

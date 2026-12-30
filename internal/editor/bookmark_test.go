@@ -19,7 +19,7 @@ import (
 
 // bmTab builds an in-memory tab over lines joined by newlines.
 func bmTab(lines ...string) *Tab {
-	return &Tab{Buffer: NewBuffer(strings.Join(lines, "\n")), StyleStale: true}
+	return &Tab{Doc: &Doc{Buffer: NewBuffer(strings.Join(lines, "\n")), StyleStale: true}}
 }
 
 // bmLines is the tab's bookmarked line numbers, for compact asserts.
@@ -71,7 +71,7 @@ func TestToggleBookmark_ClampsAndRefusesImages(t *testing.T) {
 	if got := bmLinesOf(tab); !reflect.DeepEqual(got, []int{1}) {
 		t.Errorf("clamped = %v, want [1]", got)
 	}
-	img := &Tab{Buffer: NewBuffer(""), Mode: imageMode}
+	img := &Tab{Doc: &Doc{Buffer: NewBuffer(""), Mode: imageMode}}
 	if img.ToggleBookmark(0) || img.BookmarkCount() != 0 {
 		t.Error("an image tab must not take a bookmark")
 	}
@@ -314,7 +314,7 @@ func TestSetBookmarkLabel_NamesAddsAndClears(t *testing.T) {
 	if _, ok := tab.BookmarkAt(1); ok {
 		t.Error("BookmarkAt on an unmarked line should miss")
 	}
-	img := &Tab{Buffer: NewBuffer(""), Mode: imageMode}
+	img := &Tab{Doc: &Doc{Buffer: NewBuffer(""), Mode: imageMode}}
 	if img.SetBookmarkLabel(0, "x") {
 		t.Error("an image tab has no lines to name")
 	}

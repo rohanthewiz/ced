@@ -18,7 +18,7 @@ import (
 // NO syntax grid, which is the SyntaxOff / naive-matching path. Tests
 // that care about strings and comments call withGrid to add one.
 func bracketTab(text string, line, col int) *Tab {
-	return &Tab{Buffer: NewBuffer(text), Cursor: Position{Line: line, Col: col}}
+	return &Tab{Doc: &Doc{Buffer: NewBuffer(text)}, Cursor: Position{Line: line, Col: col}}
 }
 
 // withGrid paints a real Chroma grid onto the tab so the string/comment

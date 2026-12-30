@@ -93,7 +93,7 @@ func TestChatAutoAttachment_SelectionBeatsFile(t *testing.T) {
 // trim: a selection dragged to the START of a line stops short of it,
 // the same convention every editor's line-wise operations use.
 func TestChatSelectionLines_TrimsTrailingColumnZero(t *testing.T) {
-	tab := &editor.Tab{Buffer: editor.NewBuffer("a\nb\nc\nd\n")}
+	tab := &editor.Tab{Doc: &editor.Doc{Buffer: editor.NewBuffer("a\nb\nc\nd\n")}}
 	tab.Anchor = editor.Position{Line: 0, Col: 0}
 	tab.Cursor = editor.Position{Line: 2, Col: 0}
 	if from, to := chatSelectionLines(tab); from != 1 || to != 2 {

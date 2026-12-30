@@ -28,7 +28,7 @@ func jmTab(n int) *Tab {
 	for i := range lines {
 		lines[i] = fmt.Sprintf("line %d", i)
 	}
-	return &Tab{Buffer: NewBuffer(strings.Join(lines, "\n")), StyleStale: true}
+	return &Tab{Doc: &Doc{Buffer: NewBuffer(strings.Join(lines, "\n")), StyleStale: true}}
 }
 
 // jmRender renders tab once into a w×h simulation screen, which is where

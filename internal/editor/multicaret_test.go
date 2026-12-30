@@ -19,7 +19,7 @@ import (
 // caretTab builds a text tab over the given lines with the cursor at
 // the origin — the fixture every test here starts from.
 func caretTab(lines ...string) *Tab {
-	t := &Tab{Buffer: NewBuffer(strings.Join(lines, "\n"))}
+	t := &Tab{Doc: &Doc{Buffer: NewBuffer(strings.Join(lines, "\n"))}}
 	t.IndentUnit = "\t"
 	t.initUndo()
 	return t
@@ -326,7 +326,7 @@ func TestLineOps_DropCarets(t *testing.T) {
 		t.Error("MoveLines should collapse to one caret")
 	}
 
-	cm := &Tab{Buffer: NewBuffer("a\nb\nc"), Path: "x.go"}
+	cm := &Tab{Doc: &Doc{Buffer: NewBuffer("a\nb\nc"), Path: "x.go"}}
 	cm.initUndo()
 	cm.AddCaretLine(1)
 	cm.ToggleLineComment()
@@ -508,7 +508,7 @@ func TestCaretQuery_RejectsUnusableRanges(t *testing.T) {
 // TestImageTab_RefusesCarets confirms the read-only preview mode stays
 // read-only: no gesture may put a caret on an image tab.
 func TestImageTab_RefusesCarets(t *testing.T) {
-	tab := &Tab{Buffer: NewBuffer(""), Mode: imageMode}
+	tab := &Tab{Doc: &Doc{Buffer: NewBuffer(""), Mode: imageMode}}
 	if tab.AddCaretAt(Position{}) || tab.AddCaretLine(1) || tab.AddNextOccurrence() {
 		t.Error("image tabs must refuse every caret gesture")
 	}

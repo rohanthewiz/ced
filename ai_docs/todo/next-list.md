@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-191**
+**Next ID: N-192**
 
 ## Open
 
@@ -86,14 +86,6 @@ plus the LSP work done in the seeding session itself
   would need cats N-109, not built. **For the user:** is it worth building
   before cats can show it, that is, do you run ced in one of those three?
   Step 5 of the UI plan.
-
-- **N-185** · raised `2026-1229-1640-n169-n180-n181-copy-dates-underlines-focus-mode` · value low
-  **Focus mode asks cats for the whole window.** ced's own half is done
-  (N-181); inside cats the sidebar, cats' tab bar and the pane header stay.
-  Needs a host command that hides them for a pane that asks, which is cats
-  N-108 and isn't built. Then: ask on entering, give it back on leaving, on
-  quitting, and when the pane loses its place (`enterFocusMode` /
-  `leaveFocusMode`, `catsTier1()`).
 
 ## Validate
 
@@ -298,6 +290,15 @@ and `raised`.
   (2026-12-29, by screenshot) the wave, the dots and the bar all show and read,
   on dark and light themes; a wave under a single comma is one small hook.
 
+- **N-191** · raised `2026-1229-1839-n185-focus-mode-fills-the-cats-window` · value low
+  **A git-diff test gives git half a second.**
+  `TestRequestOpenTabDiffs_SkipsWhenFileAndIndexUnchanged` failed once in a
+  full `-race` run at a load of about 80 ("tick skipped a file after the index
+  changed"), then passed 15 of 15 alone. `diffLaunched` (gitdiff_test.go)
+  waits 500ms both for a diff that must come and for one that must not. Only
+  the second needs a short window; the first should wait up to `testWait`, as
+  N-158 did elsewhere.
+
 ## Roadmap
 
 Wanted, but not next. Parked, not declined.
@@ -384,6 +385,17 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1839-n185-focus-mode-fills-the-cats-window` —
+  **N-185** Focus mode takes the whole window inside cats: its sidebar, tab bar
+  and pane header go with ced's own bars (`catsfill.go`, over cats' `pane.fill`,
+  cats N-108). They come back on leaving, on *Reset layout* and on every exit,
+  a panic or SIGTERM included. cats itself gives the window back when another
+  pane gets the focus; ced then stays in focus mode and doesn't ask again.
+  Needs a catway with N-108; with an older one only ced's half happens. Checked
+  by `catsfill_test.go`, each part seen failing without its code, and in a
+  scratch cats with headless Chrome: in and out, quit, SIGTERM, a split, cats'
+  chord, quick round trips, and a cats from before N-108.
 
 - closed 2026-12-29, `2026-1229-1807-n189-n190-star-click-conflict-gutter` —
   **N-106** The ≡ menu in cats: the caret stands in the search box, the box reads as

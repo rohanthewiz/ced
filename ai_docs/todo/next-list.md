@@ -290,15 +290,6 @@ and `raised`.
   (2026-12-29, by screenshot) the wave, the dots and the bar all show and read,
   on dark and light themes; a wave under a single comma is one small hook.
 
-- **N-191** · raised `2026-1229-1839-n185-focus-mode-fills-the-cats-window` · value low
-  **A git-diff test gives git half a second.**
-  `TestRequestOpenTabDiffs_SkipsWhenFileAndIndexUnchanged` failed once in a
-  full `-race` run at a load of about 80 ("tick skipped a file after the index
-  changed"), then passed 15 of 15 alone. `diffLaunched` (gitdiff_test.go)
-  waits 500ms both for a diff that must come and for one that must not. Only
-  the second needs a short window; the first should wait up to `testWait`, as
-  N-158 did elsewhere.
-
 ## Roadmap
 
 Wanted, but not next. Parked, not declined.
@@ -385,6 +376,11 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-0200-n191-n182-doc-out-of-tab` —
+  **N-191** The git-diff test waits as long as it must for a diff that has to come
+  (`testWait`) and keeps the half second for one that mustn't. With a git that
+  takes 0.8s over each diff the old test fails and the new one passes.
 
 - closed 2026-12-29, `2026-1229-1839-n185-focus-mode-fills-the-cats-window` —
   **N-185** Focus mode takes the whole window inside cats: its sidebar, tab bar

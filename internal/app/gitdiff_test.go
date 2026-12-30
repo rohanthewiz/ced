@@ -562,11 +562,17 @@ func stampedDiffApp(t *testing.T) (*App, string) {
 	return a, file
 }
 
-// diffLaunched reports whether a gutter diff event shows up within a
-// window several times longer than one `git diff` takes, handling
-// whatever arrives.
-func diffLaunched(a *App) bool {
-	deadline := time.Now().Add(500 * time.Millisecond)
+// noDiffWindow is how long a test watches for a gutter diff that must NOT
+// come: several times what one `git diff` takes on an idle machine. It is
+// paid in full every time the test passes, so it stays short. A diff that
+// MUST come gets testWait instead: that wait ends as soon as the answer
+// lands, and at half a second a loaded machine failed it (N-191).
+const noDiffWindow = 500 * time.Millisecond
+
+// diffArrives reports whether a gutter diff event shows up within wait,
+// handling whatever arrives.
+func diffArrives(a *App, wait time.Duration) bool {
+	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
 		if !a.screen.HasPendingEvent() {
 			time.Sleep(5 * time.Millisecond)
@@ -590,7 +596,7 @@ func TestRequestOpenTabDiffs_SkipsWhenFileAndIndexUnchanged(t *testing.T) {
 	a, file := stampedDiffApp(t)
 
 	a.requestOpenTabDiffs()
-	if diffLaunched(a) {
+	if diffArrives(a, noDiffWindow) {
 		t.Fatal("tick re-diffed a file whose file and index stamps were unchanged")
 	}
 
@@ -598,13 +604,13 @@ func TestRequestOpenTabDiffs_SkipsWhenFileAndIndexUnchanged(t *testing.T) {
 	writeFileT(t, file, "one\nTWO\nTHREE\n")
 	backdate(t, 90*time.Minute, file)
 	a.requestOpenTabDiffs()
-	if !diffLaunched(a) {
+	if !diffArrives(a, testWait) {
 		t.Fatal("tick skipped a file that changed on disk")
 	}
 
 	gitRun(t, filepath.Dir(file), "add", "f.txt")
 	a.requestOpenTabDiffs()
-	if !diffLaunched(a) {
+	if !diffArrives(a, testWait) {
 		t.Fatal("tick skipped a file after the index changed")
 	}
 	if len(a.fileDiffs[file]) != 0 {

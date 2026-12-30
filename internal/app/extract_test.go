@@ -9,10 +9,13 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gdamore/tcell/v2"
 
 	"github.com/rohanthewiz/ced/internal/unpack"
 )
@@ -101,6 +104,85 @@ func TestExtract_BadArchiveSaysWhy(t *testing.T) {
 	}
 	if after, _ := os.ReadDir(root); len(after) != len(before) {
 		t.Errorf("folder went from %d to %d entries", len(before), len(after))
+	}
+}
+
+// lockedZips puts n archives into root that open with "secret" and hold a folder
+// "in" each.
+func lockedZips(t *testing.T, root string, n int) (paths []string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "unpack", "testdata", "zipcrypto.zip"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range n {
+		p := filepath.Join(root, fmt.Sprintf("locked%d.zip", i+1))
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, p)
+	}
+	return paths
+}
+
+// TestExtract_AsksForThePassword: a locked archive brings up a prompt that
+// doesn't show what is typed, comes back after a wrong one, and extracts with
+// the right one. A second archive has its turn after that.
+func TestExtract_AsksForThePassword(t *testing.T) {
+	a, root, _ := copyToFixture(t)
+	a.startExtract(lockedZips(t, root, 2))
+	a.handleExtractDone(waitForEvent[*extractDoneEvent](t, a))
+
+	answer := func(title, hint, password string) {
+		t.Helper()
+		p, ok := a.modal.(*promptModal)
+		if !ok || p.title != title || p.hint != hint {
+			t.Fatalf("modal = %T %+v, want %q / %q", a.modal, a.modal, title, hint)
+		}
+		for _, r := range password {
+			pressRune(a, r)
+		}
+		a.draw()
+		a.screen.Show()
+		if text := screenText(a); strings.Contains(text, password) || !strings.Contains(text, strings.Repeat("*", len(password))) {
+			t.Errorf("the password shows, or no stars do:\n%s", text)
+		}
+		pressKey(a, tcell.KeyEnter)
+		a.handleExtractDone(waitForEvent[*extractDoneEvent](t, a))
+	}
+	if a.statusMsg != "locked1.zip wasn't extracted" {
+		t.Errorf("flash behind the first prompt = %q", a.statusMsg)
+	}
+	// A space at the end is part of a password, so this is a wrong one.
+	answer("Password for locked1.zip", "it is password-protected", "secret ")
+	answer("Password for locked1.zip", "wrong password", "secret")
+	if a.statusMsg != "Extracted locked1.zip to in/ (3 files)" {
+		t.Errorf("flash = %q", a.statusMsg)
+	}
+	readString(t, filepath.Join(root, "in", "a.txt"))
+	answer("Password for locked2.zip", "it is password-protected", "secret")
+	if a.modal != nil || !strings.HasPrefix(a.statusMsg, "Extracted locked2.zip to in copy/") {
+		t.Errorf("flash = %q, modal %T", a.statusMsg, a.modal)
+	}
+}
+
+// TestExtract_PasswordPromptStaysAway: with a dialog open the prompt doesn't
+// come up over it; the receipt says what each archive needs.
+func TestExtract_PasswordPromptStaysAway(t *testing.T) {
+	a, root, _ := copyToFixture(t)
+	paths := lockedZips(t, root, 2)
+	a.startExtract(paths[:1])
+	e := waitForEvent[*extractDoneEvent](t, a)
+	e.waiting = []extracted{{src: paths[1], err: unpack.ErrEncrypted}}
+	a.openPrompt("Mine", "", "typed", nil)
+	mine := a.modal
+	a.handleExtractDone(e)
+	if a.modal != mine {
+		t.Errorf("the dialog was replaced by %T", a.modal)
+	}
+	want := "Extract failed: locked1.zip: it is password-protected; locked2.zip: it is password-protected"
+	if a.statusMsg != want {
+		t.Errorf("flash = %q, want %q", a.statusMsg, want)
 	}
 }
 

@@ -332,6 +332,8 @@ func FuzzExtract(f *testing.F) {
 	f.Add(uint8(1), tarBytes(f, tarItem{h: tar.Header{Name: "a", Typeflag: tar.TypeSymlink, Linkname: ".."}}))
 	f.Add(uint8(1), tarBytes(f, tarItem{h: tar.Header{Name: "/a/../b", Typeflag: tar.TypeReg}, body: "x"}))
 	f.Add(uint8(2), gz(f, []byte("x")))
+	f.Add(uint8(0), fixture(f, "zipcrypto.zip"))
+	f.Add(uint8(0), fixture(f, "aes128.zip"))
 	names := []string{"in.zip", "in.tar", "in.gz"}
 	f.Fuzz(func(t *testing.T, kind uint8, data []byte) {
 		outer := t.TempDir()
@@ -343,7 +345,8 @@ func FuzzExtract(f *testing.F) {
 		if err := os.WriteFile(src, data, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		_, err := Extract(src, func(string, bool) string { return filepath.Join(dir, "result") })
+		// With a password, so that locked entries are read and not refused.
+		_, err := ExtractLocked(src, "secret", func(string, bool) string { return filepath.Join(dir, "result") })
 		list, _ := os.ReadDir(dir)
 		if n := len(list); n > 2 || (err != nil && n != 1) {
 			t.Fatalf("err %v, folder holds %v", err, list)

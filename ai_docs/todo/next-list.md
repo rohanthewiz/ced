@@ -47,12 +47,6 @@ plus the LSP work done in the seeding session itself
   run's source and destination pairs. A drag needs a guard against
   accidental drops over a slow SSH link. Do either when it is missed.
 
-- **N-172** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
-  **Extract doesn't read `.7z`, `.rar`, `.xz` or password-protected zips.**
-  The standard library has none of them, and a dependency per format is a
-  poor trade. macOS's `bsdtar` reads several; shelling out to it would lose
-  the staging and `os.Root` guarantees unless its output is staged as well.
-
 - **N-176** · raised `2026-1228-1316-n170-n174-bulk-delete-wide-characters` · value low
   **Combining marks and joined emoji still take a cell per rune.** A mark
   typed as its own code point, or 👨‍👩‍👧, is drawn as its parts with blanks
@@ -398,6 +392,17 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-0245-n057-n078-n172-harness-checks-archives` —
+  **N-172** Extract reads `.7z`, `.rar`, `.tar.xz` / `.txz`, `.xz` and password-protected
+  zips. No new dependency: `bsdtar` (or `xz`) only translates the archive into a
+  tar stream, which ced unpacks itself, so the staging folder, the refusal of `..`
+  and `os.Root` hold as before (`unpack/tools.go`). Encrypted zips, ZipCrypto and
+  WinZip AES, are decrypted in Go (`unpack/locked.go`), since bsdtar mangles an
+  encrypted symlink and takes 8 seconds to refuse a password; a prompt with a
+  masked field asks for it. Not read: a `.7z` or `.rar` with a password. Checked
+  against archives made by Info-ZIP and bsdtar, on macOS and Linux, by the fuzzer,
+  and in the real binary.
 
 - closed 2026-12-30, `2026-1230-0200-n191-n182-doc-out-of-tab` —
   **N-191** The git-diff test waits as long as it must for a diff that has to come

@@ -304,6 +304,17 @@ func (a *App) openPrompt(title, hint, initial string, callback func(*App, string
 	})
 }
 
+// openPasswordPrompt is openPrompt for a password: the field shows a * per
+// character, and the callback gets what was typed, spaces at its ends included.
+func (a *App) openPasswordPrompt(title, hint string, callback func(*App, string)) {
+	a.openModal(&promptModal{
+		title:    title,
+		hint:     hint,
+		field:    textField{secret: true},
+		callback: callback,
+	})
+}
+
 // openPromptExtras is openPrompt with extra buttons on the button row.
 // An extra's run function fires INSTEAD of submitting — these are ways
 // to fill the field or to qualify what OK will do, not second ways to
@@ -320,10 +331,13 @@ func (a *App) openPromptExtras(title, hint, initial string, extras []promptExtra
 }
 
 // submit runs the prompt's callback with the current value (trimmed of
-// surrounding whitespace) and closes the modal. An empty value is rejected
+// surrounding whitespace, unless it is a password) and closes the modal. An empty value is rejected
 // silently — the user can still cancel with Esc.
 func (m *promptModal) submit(a *App) {
-	value := trimSpace(m.field.String())
+	value := m.field.String()
+	if !m.field.secret {
+		value = trimSpace(value)
+	}
 	if value == "" {
 		return
 	}

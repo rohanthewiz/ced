@@ -105,7 +105,8 @@ internal/spell/               Struct-tag spell check over github.com/rohanthewiz
 internal/userconfig/          ~/.config/ced/config.json + other config paths
 internal/transfer/            Cross-disk move: copy with a version manifest, then delete only what is unchanged
 internal/trash/               Move to Trash: /usr/bin/trash (macOS 15+), ~/.Trash, freedesktop spec
-internal/unpack/              Archive extraction (zip, tar, gz, bz2): staged, confined by os.Root
+internal/unpack/              Archive extraction (zip, tar, gz, bz2): staged, confined by os.Root;
+                              tools.go (7z, rar, xz through bsdtar / xz), locked.go (encrypted zips)
 internal/crash/               Goroutine panic guard (Recover/SetHandler); rescue folders
 internal/cells/               Text in terminal cells: width, cut, clip, wrap, draw; the filler form
 internal/child/               Detached children: Setsid, group kill on ctx, WaitDelay; GitEnv
@@ -1849,7 +1850,14 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   the archive via `uniquePastePath`, one top-level entry isn't wrapped.
   Everything is written to a `.ced-extract-*` staging folder and renamed,
   so a failure leaves nothing. `..` refuses the archive; symlinks are made
-  LAST and outward ones skipped + reported. `FuzzExtract` after any change.
+  LAST and outward ones skipped + reported. `FuzzExtract` after any change
+  (`-fuzzminimizetime 1x`, or it spends its time on that).
+  - 7z / rar / xz: a TOOL TRANSLATES, it never extracts (tools.go): its
+    stdout is a tar stream our own reader unpacks, so every guarantee above
+    holds. Its failure outranks what the reader made of the broken stream.
+  - Encrypted zips are decrypted in Go (locked.go), stdlib only, reading
+    only; the password never leaves ced. The app asks (`openPasswordPrompt`,
+    `textField.secret`) when a run comes back with ErrEncrypted / ErrPassword.
 - **Trash (trash.go, internal/trash)**: beside Delete, not instead of it.
   Never confirms because it never loses: unsaved tabs are saved first, and
   a failure is reported, NEVER turned into a permanent delete.

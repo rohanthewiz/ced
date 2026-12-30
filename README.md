@@ -159,6 +159,10 @@ The goals, in order:
     `.gz` or `.bz2` beside itself, into a folder of its own unless the
     archive already holds just one. A damaged archive leaves nothing
     behind, and one that tries to write outside its folder is refused.
+    A password-protected zip asks for its password. `.7z`, `.rar` and
+    `.tar.xz` are read with `bsdtar`, which macOS has (on Debian and Ubuntu:
+    `apt install libarchive-tools`), and a single `.xz` with `xz`; ced can't
+    open a password-protected `.7z` or `.rar`.
   - **Move to Trash** is the delete you can take back (Finder's **Put
     Back** works on macOS 15 and later; Linux uses the desktop's Trash). Unsaved edits are
     saved first, so they go with the file. **Delete** is still permanent,
@@ -1243,7 +1247,7 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 | `Paste` | after a **Copy** | Paste the copied files into this folder (or this file's folder). |
 | `Move here` | after a **Copy** | Move the copied files into this folder instead, leaving no original. |
 | `Zip` | everywhere | Make a `.zip` of it, next to it. |
-| `Extract` | archives | Unpack it, next to it (`.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.gz`, `.bz2`). |
+| `Extract` | archives | Unpack it, next to it (`.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.gz`, `.bz2`, `.xz`, `.7z`, `.rar`). |
 | `Copy name` | everywhere | Put its name on the system clipboard. |
 | `Copy rel path` | everywhere | Put its project-relative path on the system clipboard. |
 | `Copy abs path` | everywhere | Put its absolute path on the system clipboard. |
@@ -3571,7 +3575,7 @@ and `rc.grsh` (sourced by the terminal panel).
 │   ├── cats/                 # cats host detection, control socket, event stream, hooks
 │   ├── transfer/             # Moving to another disk: copy, then delete what hasn't changed since
 │   ├── trash/                # Move to Trash on macOS and Linux
-│   ├── unpack/               # Archive extraction (zip, tar, gz, bz2)
+│   ├── unpack/               # Archive extraction (zip, tar, gz, bz2; 7z, rar, xz by a tool)
 │   ├── crash/                # Panic guard for goroutines + rescue of unsaved buffers
 │   ├── child/                # Detached child processes (git, formatters, plugins)
 │   ├── clipboard/            # OSC 52, plus `tmux load-buffer` inside tmux

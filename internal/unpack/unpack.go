@@ -5,11 +5,15 @@
 // Copyright: 2026 Rohan Allison. All rights reserved.
 // =============================================================================
 
-// Package unpack extracts archives: the other half of ced's Zip verb. Pure
-// standard library, so the binary stays static and no `unzip` / `tar` has to
-// exist on the host.
+// Package unpack extracts archives: the other half of ced's Zip verb. The usual
+// formats are read by the standard library, so no `unzip` / `tar` has to exist on
+// the host; the rest are translated by a program that is there (tools.go).
 //
-//	.zip · .tar · .tar.gz .tgz · .tar.bz2 .tbz2 .tbz · .gz · .bz2 (one file)
+//	here        .zip · .tar · .tar.gz .tgz · .tar.bz2 .tbz2 .tbz
+//	            · .gz · .bz2 (one file each)
+//	by a tool   .7z · .rar · .tar.xz .txz · .xz (one file)
+//
+// A zip can be password-protected (locked.go).
 //
 // An archive is a file somebody else wrote, usually fresh from a download,
 // so its entry names are treated as hostile:
@@ -64,6 +68,12 @@ const (
 	TarBz2
 	Gz  // one compressed file, not an archive of several
 	Bz2 // likewise
+
+	// These the standard library can't read; see tools.go.
+	SevenZip
+	Rar
+	TarXz
+	Xz // one compressed file
 )
 
 // suffixes maps file-name endings to formats. Longest first: "x.tar.gz" must
@@ -74,10 +84,11 @@ var suffixes = []struct {
 }{
 	{".tar.bz2", TarBz2}, {".tar.gz", TarGz}, {".tbz2", TarBz2}, {".tbz", TarBz2},
 	{".tgz", TarGz}, {".tar", Tar}, {".zip", Zip}, {".bz2", Bz2}, {".gz", Gz},
+	{".tar.xz", TarXz}, {".txz", TarXz}, {".7z", SevenZip}, {".rar", Rar}, {".xz", Xz},
 }
 
 // Formats names the endings for a message ("ced extracts …").
-const Formats = ".zip, .tar, .tar.gz, .tar.bz2, .gz and .bz2"
+const Formats = ".zip, .tar, .tar.gz, .tar.bz2, .tar.xz, .gz, .bz2, .xz, .7z and .rar"
 
 // split matches name's ending, returning its format and the name without it.
 func split(name string) (Format, string) {
@@ -102,9 +113,8 @@ func FormatOf(name string) Format {
 // IsArchive reports whether Extract handles a file of this name.
 func IsArchive(name string) bool { return FormatOf(name) != None }
 
-// ErrEncrypted is a password-protected zip. The standard library can't
-// decrypt one, and would otherwise fail much later with a checksum error
-// that reads like a damaged file.
+// ErrEncrypted is a password-protected zip that no password was given for. The
+// caller asks for one and calls ExtractLocked.
 var ErrEncrypted = errors.New("it is password-protected")
 
 // Result is what an extraction produced.
@@ -120,7 +130,13 @@ type Result struct {
 // Extract unpacks the archive src beside itself. place picks the final,
 // collision-free path for a top-level name; the caller owns the naming
 // policy so extracted names collide the same way pasted ones do.
-func Extract(src string, place func(base string, isDir bool) string) (res Result, err error) {
+func Extract(src string, place func(base string, isDir bool) string) (Result, error) {
+	return ExtractLocked(src, "", place)
+}
+
+// ExtractLocked is Extract for a zip that takes a password. The wrong one is
+// ErrPassword.
+func ExtractLocked(src, password string, place func(base string, isDir bool) string) (res Result, err error) {
 	format, stem := split(filepath.Base(src))
 	if format == None {
 		return res, fmt.Errorf("not an archive ced can read (%s)", Formats)
@@ -146,7 +162,7 @@ func Extract(src string, place func(base string, isDir bool) string) (res Result
 	}
 	defer root.Close()
 
-	w := &writer{root: root, written: map[string]bool{}}
+	w := &writer{root: root, password: password, written: map[string]bool{}}
 	if err := w.unpack(src, stem, format); err != nil {
 		return res, err
 	}
@@ -178,11 +194,12 @@ func Extract(src string, place func(base string, isDir bool) string) (res Result
 
 // writer puts entries into the staging folder.
 type writer struct {
-	root    *os.Root
-	files   int
-	skipped []string
-	links   []link
-	dirs    []dirTime
+	root     *os.Root
+	password string // for a zip's encrypted entries, "" when none was given
+	files    int
+	skipped  []string
+	links    []link
+	dirs     []dirTime
 	// written holds the names of files this run created, to tell a tar's
 	// updated entry from two names one disk can't tell apart (writeFile).
 	written map[string]bool
@@ -213,6 +230,23 @@ func (w *writer) unpack(src, stem string, format Format) error {
 		return err
 	}
 	defer f.Close()
+	// The one file of a .gz, .bz2 or .xz is named after the archive, not by the
+	// name a gzip header can carry: that one is whatever its author typed.
+	single := func(r io.Reader) error {
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		return w.writeFile(stem, r, info.Mode().Perm(), info.ModTime(), false)
+	}
+	if len(tools[format]) > 0 {
+		return throughTool(src, format, func(r io.Reader) error {
+			if format == Xz {
+				return single(r)
+			}
+			return w.tar(tar.NewReader(r))
+		})
+	}
 	var r io.Reader = f
 	switch format {
 	case TarGz, Gz:
@@ -226,13 +260,7 @@ func (w *writer) unpack(src, stem string, format Format) error {
 		r = bzip2.NewReader(f)
 	}
 	if format == Gz || format == Bz2 {
-		// Named after the archive, not the name a gzip header can carry:
-		// that one is whatever its author typed.
-		info, err := f.Stat()
-		if err != nil {
-			return err
-		}
-		return w.writeFile(stem, r, info.Mode().Perm(), info.ModTime(), false)
+		return single(r)
 	}
 	return w.tar(tar.NewReader(r))
 }
@@ -257,18 +285,19 @@ func (w *writer) zip(zr *zip.Reader) error {
 		switch {
 		case mode.IsDir():
 			err = w.mkdir(name, mode.Perm(), f.Modified)
-		case f.Flags&0x1 != 0:
-			return ErrEncrypted
 		case mode&fs.ModeSymlink != 0:
 			err = w.zipLink(f, name)
 		case mode.IsRegular():
 			var rc io.ReadCloser
-			if rc, err = f.Open(); err == nil {
+			if rc, err = w.openEntry(f); err == nil {
 				err = w.writeFile(name, rc, mode.Perm(), f.Modified, false)
 				rc.Close()
 			}
 		default:
 			w.skipped = append(w.skipped, name)
+		}
+		if errors.Is(err, ErrEncrypted) || errors.Is(err, ErrPassword) {
+			return err // about the archive, whichever entry came first
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
@@ -277,13 +306,28 @@ func (w *writer) zip(zr *zip.Reader) error {
 	return nil
 }
 
+// openEntry opens a zip entry's content, decrypting it if need be.
+func (w *writer) openEntry(f *zip.File) (io.ReadCloser, error) {
+	if f.Flags&0x1 == 0 {
+		return f.Open()
+	}
+	if w.password == "" {
+		return nil, ErrEncrypted
+	}
+	r, err := openLocked(f, w.password)
+	if err != nil {
+		return nil, err
+	}
+	return io.NopCloser(r), nil
+}
+
 // maxLinkTarget bounds a zip symlink's stored target, which is ordinary file
 // content and so could claim to be gigabytes. PATH_MAX everywhere we run.
 const maxLinkTarget = 4096
 
 // zipLink queues a symlink stored the zip way: its content is the target.
 func (w *writer) zipLink(f *zip.File, name string) error {
-	rc, err := f.Open()
+	rc, err := w.openEntry(f)
 	if err != nil {
 		return err
 	}

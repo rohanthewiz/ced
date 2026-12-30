@@ -31,6 +31,8 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/gdamore/tcell/v2"
 	"github.com/rohanthewiz/ced/internal/cells"
 )
@@ -111,6 +113,17 @@ type textField struct {
 	value  []rune
 	cursor int
 	scroll int
+	// secret draws a * for every character: a password's field. String still
+	// has the text.
+	secret bool
+}
+
+// shown is the value as it is on the screen, one rune for one rune.
+func (f *textField) shown() []rune {
+	if !f.secret {
+		return f.value
+	}
+	return []rune(strings.Repeat("*", len(f.value)))
 }
 
 // newTextField builds a field pre-filled with initial, caret at the end
@@ -204,7 +217,7 @@ func (f *textField) clickAt(fieldStart, fieldEnd, x int) {
 		return
 	}
 	f.scroll = clampInt(f.scroll, 0, len(f.value))
-	f.cursor = f.scroll + runeAtCell(f.value[f.scroll:], x-fieldStart)
+	f.cursor = f.scroll + runeAtCell(f.shown()[f.scroll:], x-fieldStart)
 }
 
 // adjustScroll slides the horizontal scroll window so the caret stays
@@ -219,9 +232,10 @@ func (f *textField) adjustScroll(width int) {
 	}
 	// Back from the caret, as far as the field reaches with a cell left for
 	// the caret itself.
+	shown := f.shown()
 	first, room := f.cursor, width-1
 	for first > 0 {
-		if room -= cells.RuneWidth(f.value[first-1]); room < 0 {
+		if room -= cells.RuneWidth(shown[first-1]); room < 0 {
 			break
 		}
 		first--
@@ -239,9 +253,10 @@ func (f *textField) draw(scr tcell.Screen, y, fieldStart, fieldEnd int, style tc
 	for cx := fieldStart - 1; cx <= fieldEnd; cx++ {
 		scr.SetContent(cx, y, ' ', nil, style)
 	}
-	cells.Draw(scr, fieldStart, y, width, string(f.value[min(f.scroll, len(f.value)):]), style)
+	shown := f.shown()
+	cells.Draw(scr, fieldStart, y, width, string(shown[min(f.scroll, len(shown)):]), style)
 	if showCaret {
-		caret := fieldStart + runesWidth(f.value[f.scroll:f.cursor])
+		caret := fieldStart + runesWidth(shown[f.scroll:f.cursor])
 		if caret >= fieldStart && caret <= fieldEnd {
 			scr.ShowCursor(caret, y)
 		}

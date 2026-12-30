@@ -17,10 +17,17 @@
 // The ≡ row can't point at a file, and an archive can't be the active tab
 // (ced doesn't open binaries), so it takes the tree's ticked or selected
 // archives, else lists the ones in the active folder.
+//
+// A password-protected zip can only be told by reading it, so it is tried like
+// the others and the password asked for when the run comes back: one prompt per
+// archive, and again after a wrong one. The prompt arrives by itself, so it
+// stays away from a screen that shows a dialog or the menu; the receipt then
+// says what the archive needs.
 
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,10 +49,17 @@ type extracted struct {
 	err error
 }
 
-// extractDoneEvent carries the outcome of a run, one entry per archive.
+// locked reports whether this archive only lacks the right password.
+func (e extracted) locked() bool {
+	return errors.Is(e.err, unpack.ErrEncrypted) || errors.Is(e.err, unpack.ErrPassword)
+}
+
+// extractDoneEvent carries the outcome of a run, one entry per archive. waiting
+// are the locked ones of an earlier run that haven't been asked about yet.
 type extractDoneEvent struct {
-	when time.Time
-	runs []extracted
+	when    time.Time
+	runs    []extracted
+	waiting []extracted
 }
 
 // When satisfies the tcell.Event interface.
@@ -69,13 +83,19 @@ func (a *App) startExtract(paths []string) {
 		a.flash("Nothing to extract")
 		return
 	}
+	a.runExtract(paths, "", nil)
+}
+
+// runExtract is startExtract with a password for the archives in paths, and
+// with the locked ones to ask about when it is done.
+func (a *App) runExtract(paths []string, password string, waiting []extracted) {
 	a.flash("Extracting " + fileClipLabel(paths) + "…")
 	scr, srcs := a.screen, append([]string(nil), paths...)
 	go func() {
 		defer crash.Recover()
-		done := &extractDoneEvent{}
+		done := &extractDoneEvent{waiting: waiting}
 		for _, src := range srcs {
-			res, err := unpack.Extract(src, func(base string, isDir bool) string {
+			res, err := unpack.ExtractLocked(src, password, func(base string, isDir bool) string {
 				return uniquePastePath(filepath.Dir(src), base, isDir)
 			})
 			done.runs = append(done.runs, extracted{src: src, res: res, err: err})
@@ -85,10 +105,40 @@ func (a *App) startExtract(paths []string) {
 	}()
 }
 
-// handleExtractDone shows the result in the tree and flashes the receipt.
+// handleExtractDone shows the result in the tree, flashes the receipt, and asks
+// for the password of the first archive that needs one.
 func (a *App) handleExtractDone(e *extractDoneEvent) {
 	a.workspaceChanged()
-	a.flash(extractReceipt(e.runs))
+	if a.modal != nil || a.menuOpen {
+		a.flash(extractReceipt(append(e.runs, e.waiting...)))
+		return
+	}
+	var done, locked []extracted
+	for _, r := range append(e.runs, e.waiting...) {
+		if r.locked() {
+			locked = append(locked, r)
+		} else {
+			done = append(done, r)
+		}
+	}
+	if len(done) > 0 {
+		a.flash(extractReceipt(done))
+	}
+	if len(locked) == 0 {
+		return
+	}
+	if len(done) == 0 { // or "Extracting …" would go on standing behind the prompt
+		a.flash(filepath.Base(locked[0].src) + " wasn't extracted")
+	}
+	a.askExtractPassword(locked[0], locked[1:])
+}
+
+// askExtractPassword asks for r's password and tries again with it. Giving up
+// leaves the archive as it was, and the others that wait with it.
+func (a *App) askExtractPassword(r extracted, waiting []extracted) {
+	a.openPasswordPrompt("Password for "+filepath.Base(r.src), r.err.Error(), func(app *App, password string) {
+		app.runExtract([]string{r.src}, password, waiting)
+	})
 }
 
 // extractReceipt says what appeared, and what was left out of it.

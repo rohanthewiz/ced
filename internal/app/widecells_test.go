@@ -172,6 +172,28 @@ func TestTextField_WideCharacters(t *testing.T) {
 	}
 }
 
+// TestTextField_Secret: a password is drawn as a * per character, the caret and
+// clicks count those, and the value is what was typed.
+func TestTextField_Secret(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	f := newTextField("pa 語ß")
+	f.secret = true
+	f.draw(a.screen, 0, 2, 20, tcell.StyleDefault, true)
+	a.screen.Show()
+	if got := screenRow(t, a, 0, 1, 10); got != " *****    " {
+		t.Errorf("drawn as %q", got)
+	}
+	if x, _, _ := a.screen.(tcell.SimulationScreen).GetCursor(); x != 7 {
+		t.Errorf("caret at %d, want 7", x)
+	}
+	if f.clickAt(2, 20, 6); f.cursor != 4 {
+		t.Errorf("a click on the last * puts the caret at %d", f.cursor)
+	}
+	if f.String() != "pa 語ß" {
+		t.Errorf("value = %q", f.String())
+	}
+}
+
 // TestChatComposer_WideCharacters pins the composer's wrapping by cells and
 // that caret and click agree in it.
 func TestChatComposer_WideCharacters(t *testing.T) {

@@ -204,6 +204,11 @@ type Tree struct {
 	Filter      string
 	FilterScope string
 
+	// DropDir is the absolute path of the folder a row being dragged would
+	// move into (drop.go), "" when none is. Set by the app, which draws the
+	// tree again when it changes.
+	DropDir string
+
 	// markAnchor is the last row a mark gesture landed on — the fixed
 	// end of a range extension (shift-click, MarkRange). Held as a
 	// *Node rather than a path because a range is a span of VISIBLE
@@ -476,6 +481,9 @@ func (t *Tree) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 		scr.SetContent(x+t.recentStarCol, rootY, star, nil,
 			tcell.StyleDefault.Background(bg).Foreground(th.DiagWarning).Bold(true))
 	}
+	if t.inDrop(t.Root) {
+		t.paintDrop(scr, th, x, rootY, w, t.Root)
+	}
 
 	// Build the flat list of visible rows from the root's children.
 	flat := make([]flatNode, 0, 128)
@@ -507,6 +515,10 @@ func (t *Tree) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 			// From runes of the name to columns of the row.
 			from, to := cells.Col(item.Node.Name, start), cells.Col(item.Node.Name, start+k)
 			paintFilterMatch(scr, th, x, listTop+row, w, nameColumn(item, t.IconsEnabled, t.ExecMarks)+from, to-from)
+		}
+		// The cursor's own highlight stays: it is on the row being dragged.
+		if t.inDrop(item.Node) && !selected {
+			t.paintDrop(scr, th, x, listTop+row, w, item.Node)
 		}
 		visible = append(visible, item.Node)
 	}

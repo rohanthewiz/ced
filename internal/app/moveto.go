@@ -33,6 +33,10 @@
 // "main copy.go"?") rather than Paste's silent new name: a pasted copy is
 // expected to be called something else, but a moved file that changed its
 // name without being asked looks like it went missing.
+//
+// Two more files build on this one: treedrag.go (a row dragged onto a folder
+// is startMove behind a question) and moveundo.go (the way back is the same
+// engine, moveItems, with the pairs turned round).
 
 package app
 
@@ -63,9 +67,11 @@ var moveRename = os.Rename
 // handed to a goroutine and back inside events, and only ever touched by
 // whichever of the two currently holds it.
 type moveRun struct {
-	into    string         // destination folder
+	into    string         // destination folder ("" for an undo into several)
+	undo    bool           // this run takes the last one back (moveundo.go)
 	moved   []copyPlanItem // items that arrived
-	failed  []string       // names that didn't, with err the first reason
+	stuck   []copyPlanItem // items that didn't…
+	failed  []string       // …their names, with err the first reason
 	err     error
 	already int      // items that were in the folder to begin with
 	missing int      // items that no longer exist
@@ -74,8 +80,9 @@ type moveRun struct {
 }
 
 // fail records an item that didn't move.
-func (r *moveRun) fail(src string, err error) {
-	r.failed = append(r.failed, filepath.Base(src))
+func (r *moveRun) fail(it copyPlanItem, err error) {
+	r.stuck = append(r.stuck, it)
+	r.failed = append(r.failed, filepath.Base(it.src))
 	if r.err == nil {
 		r.err = err
 	}
@@ -230,9 +237,7 @@ func moveKeepBothQuestion(renamed []copyPlanItem, destDir string) string {
 		displayPath(destDir), len(renamed), was, now)
 }
 
-// runMove carries out a plan: renames on the spot, and a copy in the
-// background for whatever lives on another disk. A failure doesn't stop the
-// rest (doDeletePaths's rule): the items are independent.
+// runMove carries out a plan.
 func (a *App) runMove(plan movePlan, destDir string, onStart func(*App)) {
 	if onStart != nil {
 		onStart(a)
@@ -240,8 +245,15 @@ func (a *App) runMove(plan movePlan, destDir string, onStart func(*App)) {
 	// Recorded where it RUNS, in display form (startCopyTo's rules).
 	a.recordSearch(history.CopyDestinations, displayPath(destDir))
 	run := &moveRun{into: destDir, already: len(plan.already), missing: len(plan.missing)}
+	a.moveItems(run, plan.items)
+}
+
+// moveItems is the engine under a move and its undo: renames on the spot, and
+// a copy in the background for whatever lives on another disk. A failure
+// doesn't stop the rest (doDeletePaths's rule): the items are independent.
+func (a *App) moveItems(run *moveRun, items []copyPlanItem) {
 	var far []copyPlanItem
-	for _, it := range plan.items {
+	for _, it := range items {
 		err := renameNoClobber(it.src, it.dest)
 		switch {
 		case err == nil:
@@ -250,13 +262,16 @@ func (a *App) runMove(plan movePlan, destDir string, onStart func(*App)) {
 		case errors.Is(err, syscall.EXDEV):
 			far = append(far, it)
 		default:
-			run.fail(it.src, err)
+			run.fail(it, err)
 		}
 	}
 	if len(far) == 0 {
 		a.finishMove(run)
 		return
 	}
+	// The run ends minutes from now. Until then the move before it is no
+	// longer the last one, and undoing it could cross this one's copies.
+	a.lastMove = nil
 	a.flash("Moving to another disk: copying " + copyToWhat(planSources(far)) + "…")
 	scr := a.screen
 	go func() {
@@ -265,7 +280,7 @@ func (a *App) runMove(plan movePlan, destDir string, onStart func(*App)) {
 		for _, it := range far {
 			c, err := transfer.Copy(it.src, it.dest)
 			if err != nil {
-				run.fail(it.src, err)
+				run.fail(it, err)
 				continue
 			}
 			copies = append(copies, c)
@@ -322,31 +337,52 @@ func (a *App) handleMoveCopied(e *moveCopiedEvent) {
 // handleMoveDone lands a cross-disk move.
 func (a *App) handleMoveDone(e *moveDoneEvent) { a.finishMove(e.run) }
 
-// finishMove re-syncs the workspace and flashes the receipt.
+// finishMove re-syncs the workspace, remembers the way back, and flashes the
+// receipt. The key is named only while it really means this move.
 func (a *App) finishMove(run *moveRun) {
 	if len(run.moved) > 0 {
 		a.workspaceChanged()
 	}
-	a.flash(moveReceipt(run))
+	a.noteMoveUndo(run)
+	msg := moveReceipt(run, a.movePlace(run.into))
+	if !run.undo && len(run.moved) > 0 && a.moveClaimsUndo() {
+		msg += " · esc u takes it back"
+	}
+	a.flash(msg)
+}
+
+// movePlace names a folder for a receipt: as the tree shows it when it is in
+// the project, so that the end of the line, where the news is, still fits.
+func (a *App) movePlace(dir string) string {
+	if pathInside(dir, a.copyToRoot()) {
+		return a.relativeFolderLabel(dir)
+	}
+	return displayPath(dir)
 }
 
 // moveReceipt says what moved, where, and everything that didn't go to plan.
 // A move that half worked must read that way: the user's next step is often
-// to unplug the disk.
-func moveReceipt(run *moveRun) string {
-	where := displayPath(run.into)
+// to unplug the disk. An undo says "back", and only that.
+func moveReceipt(run *moveRun, where string) string {
+	to, nothing := "to "+where, "Move failed"
+	if run.undo {
+		to, nothing = "back "+to, "Move not undone"
+		if run.into == "" {
+			to = "back to where they were"
+		}
+	}
 	var b strings.Builder
 	switch len(run.moved) {
 	case 0:
-		return fmt.Sprintf("Move failed: %s: %v", strings.Join(run.failed, ", "), run.err)
+		return fmt.Sprintf("%s: %s: %v", nothing, strings.Join(run.failed, ", "), run.err)
 	case 1:
 		it := run.moved[0]
-		fmt.Fprintf(&b, "Moved %s to %s", filepath.Base(it.src), where)
+		fmt.Fprintf(&b, "Moved %s %s", filepath.Base(it.src), to)
 		if to := filepath.Base(it.dest); to != filepath.Base(it.src) {
 			b.WriteString(" as " + to)
 		}
 	default:
-		fmt.Fprintf(&b, "Moved %d items to %s", len(run.moved), where)
+		fmt.Fprintf(&b, "Moved %d items %s", len(run.moved), to)
 	}
 	if len(run.failed) > 0 {
 		fmt.Fprintf(&b, "; failed: %s (%v)", strings.Join(run.failed, ", "), run.err)

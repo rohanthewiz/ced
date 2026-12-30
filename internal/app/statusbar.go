@@ -65,8 +65,12 @@ type statusSegment struct {
 
 // statusMessage is what the editor has to say right now: a live flash or,
 // failing that, where a link picked with Tab in a preview goes, a browser's
-// status line, which stays as long as the pick (mdlinks.go).
+// status line, which stays as long as the pick (mdlinks.go). Where a dragged
+// tree row would land goes ahead of both: it is about the button being held.
 func (a *App) statusMessage() string {
+	if s := a.treeDragStatus(); s != "" {
+		return s
+	}
 	if a.statusMsg != "" && time.Now().Before(a.statusUntil) {
 		return a.statusMsg
 	}

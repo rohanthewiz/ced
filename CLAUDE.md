@@ -170,6 +170,7 @@ internal/app/
   encoding.go                 Convert-to-UTF-8 question (save/≡/status), diff-line decode
   copypaste.go copyto.go      File clipboard Copy/Paste; Copy to… a typed folder (one engine)
   moveto.go                   Move here (the file clipboard) / Move to… (typed); tabs follow
+  treedrag.go moveundo.go     Drag a tree row onto a folder (asks, then moves); the last move taken back
   extract.go trash.go         Extract an archive beside itself; Move to Trash
   spellcheck.go spellfix.go   Struct-tag spelling: underline source + lazy load; picker
   copyref.go                  Copy reference: `<abs path>:<line>` (editor/tab right-click, ≡ File)
@@ -1857,6 +1858,23 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   the delete) → `RemoveSource` → `moveDoneEvent`. RemoveSource deletes
   only entries still at the version recorded before the copy — never
   `os.RemoveAll`. Tests reach that path through the `moveRename` seam.
+- **Undo move (moveundo.go)**: ONE slot (`App.lastMove`), filed by
+  `finishMove`; the way back is `moveItems` with the pairs turned round.
+  Asks nothing, never overwrites, never "keeps both"; what couldn't go back
+  stays in the slot. Plain undo means the move only while `moveClaimsUndo`
+  (tree focused AND no EditRev moved since), else the text: someone undoing
+  their typing must not reverse an old move. `moveUndoFollow` (from
+  `pathMoved`) keeps both ends true through later renames. Emptied while a
+  cross-disk move runs.
+- **Drag in the tree (treedrag.go)**: a press on a row only ARMS; the click
+  (`sidebarClickNode`) happens on the RELEASE, a drag starts when the pointer
+  reaches another row. `sidebarPress` returns the dragMode, and EVERY press in
+  the tree owns the button until the release (`treeHoldMode`): without one the
+  router reads each held motion as a new press. EVERY DROP ASKS, default No
+  (a taken name's own question replaces it): over SSH the row last seen lit
+  need not be the one under the release. `Tree.DropDir` is set AFTER the tree
+  is drawn, then drawn again if it changed; the status line is derived
+  (`treeDragStatus`), never a flash.
 - **`pathMoved` (fileops.go)** is the ONE place a path change is applied
   (rename file, rename folder, move): tabs, active folder, parked
   bookmarks, and the LSP / Copilot documents closed and re-opened — a
@@ -2149,9 +2167,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   terminal rows spends the above-the-fold budget.
 - **Adding a menu row means updating the pins** — a README menu-reference
   row first, then the layout counts:
-  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 216 group
-  actions + 17 headers (235), 36 splits, height 277, dividers
-  `[2, 5, 274]`; also the Git fold height (37 rows + 8 splits = 45) in
+  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 217 group
+  actions + 17 headers (236), 36 splits, height 278, dividers
+  `[2, 5, 275]`; also the Git fold height (37 rows + 8 splits = 45) in
   `TestMenuLayout_CollapseHidesSectionRows`,
   `TestMenuLayout_WithCustomActions`, the two tall-window heights in
   `TestMenuModalRect_*`, and `TestMenuLayout_TerminalRowsAboveTheFold`.

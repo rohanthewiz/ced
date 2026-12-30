@@ -155,6 +155,16 @@ The goals, in order:
     if the name is taken, ced asks whether to keep both under a new name.
     Moving to another disk copies first and deletes the original after; a
     file that changed meanwhile is kept, and you are told.
+  - **Drag** a row of the tree onto a folder to move it there. A ticked row
+    takes all the ticked ones along. The folder it would go into lights up,
+    dropping on a file means the folder that file is in, and resting on the
+    first or last row scrolls the list. ced asks before it moves anything,
+    since over a slow connection the pointer can be ahead of the screen.
+    `Esc`, or letting go anywhere else, leaves everything where it was.
+  - **Undo move** takes the last move back, however you made it: ≡ **File ▸
+    Undo move of …**, or `Esc u` (`⌘Z`) while the tree has the keyboard and
+    you haven't edited any text since. It never overwrites; if something has
+    taken the old name, ced says so and you can try again once it's free.
   - **Extract** unpacks a `.zip`, `.tar`, `.tar.gz` / `.tgz`, `.tar.bz2`,
     `.gz` or `.bz2` beside itself, into a folder of its own unless the
     archive already holds just one. A damaged archive leaves nothing
@@ -618,7 +628,8 @@ intact and the reason underneath. The file joins **Recent files**, so `⌘E`
 
 Then:
 
-- Click a file in the tree to open it.
+- Click a file in the tree to open it. Drag a file or folder onto another
+  folder to move it (ced asks first).
 - Click a tab to switch, click the `×` to close it. **Right-click a
   tab** for that file's menu:
   - *Reveal in file tree* — expands the folders and selects the file.
@@ -955,6 +966,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Move folder to…` / `Move folder (<folder>) to…` | | Move the active folder into a typed folder; open tabs inside it follow. |
 | `Paste file/folder` / `Paste <name>` | | Paste the file clipboard into the active folder; never overwrites. |
 | `Move file/folder here` / `Move <name> here` | | Move what **Copy** picked up into the active folder, instead of pasting a copy. |
+| `Undo move` / `Undo move of <name>` | | Take the last move back, open tabs and all. Never overwrites. |
 | `Zip file` | | Zip the active file. |
 | `Zip folder` / `Zip folder (<folder>)` | | Zip the active folder (or the project). |
 | `Extract archive…` / `Extract <name>` | | Unpack the archive selected in the tree beside itself, or pick one from the active folder. |
@@ -985,7 +997,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 
 | Row | Key | What it does |
 | --- | --- | --- |
-| `Undo` | `esc u` | Undo. Each tab keeps its last 500 steps (up to 32MB); the first time a tab starts dropping its oldest ones, the status bar says so. |
+| `Undo` | `esc u` | Undo. (Right after a file move, with the tree focused, it takes the move back.) Each tab keeps its last 500 steps (up to 32MB); the first time a tab starts dropping its oldest ones, the status bar says so. |
 | `Redo` | `esc r` | Redo. |
 | `Copy selection` | `cmd+c` | Copy the selection (OSC 52, so it reaches your laptop's clipboard over ssh). |
 | `Cut selection` | | Copy the selection, then delete it. |

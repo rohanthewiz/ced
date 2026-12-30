@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gdamore/tcell/v2"
+
 	"github.com/rohanthewiz/ced/internal/filetree"
 )
 
@@ -107,21 +109,26 @@ func TestTreeMarkPress_GutterTicksWithoutOpening(t *testing.T) {
 }
 
 // TestTreeMarkPress_BodyClickStillOpens pins the other half of that
-// routing: a press anywhere but the gutter falls through to the ordinary
-// click, so the tree's normal behaviour is untouched by the feature.
+// routing: a click anywhere but the gutter falls through to the ordinary
+// one, so the tree's normal behaviour is untouched by the feature. It opens
+// on the RELEASE, since the press may be the start of a drag (treedrag.go).
 func TestTreeMarkPress_BodyClickStillOpens(t *testing.T) {
 	a, idx := markApp(t)
 	node := idx["a.txt"]
 	sx, _, _, _ := a.sidebarRect()
 	y := treeRowY(t, a, node)
 
-	a.sidebarPress(sx+6, y, false)
+	a.handleMouse(tcell.NewEventMouse(sx+6, y, tcell.Button1, 0))
+	if len(a.tabs) != 0 {
+		t.Fatal("the file opened while the button was still down")
+	}
+	a.handleMouse(tcell.NewEventMouse(sx+6, y, tcell.ButtonNone, 0))
 
 	if a.tree.MarkCount() != 0 {
-		t.Fatalf("a body press must not mark, count=%d", a.tree.MarkCount())
+		t.Fatalf("a body click must not mark, count=%d", a.tree.MarkCount())
 	}
 	if len(a.tabs) != 1 || a.tabs[0].Path != node.Path {
-		t.Fatalf("a body press should open the file, tabs=%d", len(a.tabs))
+		t.Fatalf("a body click should open the file, tabs=%d", len(a.tabs))
 	}
 }
 

@@ -186,8 +186,8 @@ func (a *App) doCreateFolder(parent, name string) {
 
 // pathMoved points everything ced keys by path at newPath after a file or
 // folder went there from oldPath: open tabs at or under it, the active
-// folder, and parked bookmarks. Shared by rename and move, which differ only
-// in how far the thing travelled.
+// folder, parked bookmarks, and the last move's way back. Shared by rename
+// and move, which differ only in how far the thing travelled.
 //
 // A folder takes the tabs INSIDE it along: moving /proj/foo must point a tab
 // at /proj/foo/main.go to its new home, or the next save would silently
@@ -233,6 +233,8 @@ func (a *App) pathMoved(oldPath, newPath string, stay func(*editor.Tab) bool) {
 	}
 	// Parked bookmarks are keyed by path; an open tab's ride its Path.
 	a.bookmarksRenamed(oldPath, newPath, true)
+	// So are the two ends of the last move (moveundo.go).
+	a.moveUndoFollow(oldPath, newPath)
 }
 
 // doRenameFile renames oldPath to a sibling whose basename is newName,

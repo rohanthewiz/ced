@@ -304,7 +304,7 @@ func TestMoveReceipt(t *testing.T) {
 		"Moved a to /d; the original couldn't be deleted: permission denied": {into: "/d", moved: one, delErr: syscall.EACCES},
 		"Moved a to /d (2 already there) (1 no longer exist)":                {into: "/d", moved: one, already: 2, missing: 1},
 	} {
-		if got := moveReceipt(run); got != want {
+		if got := moveReceipt(run, run.into); got != want {
 			t.Errorf("got  %q\nwant %q", got, want)
 		}
 	}

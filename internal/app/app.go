@@ -397,6 +397,10 @@ func builtinMenuGroups() []menuGroup {
 			{action: (*App).menuMoveFolderTo, enabled: (*App).hasActiveSubfolder, labelFor: (*App).moveFolderToLabel},
 			{action: (*App).menuPasteItem, enabled: (*App).hasFileClip, labelFor: (*App).pasteItemLabel},
 			{action: (*App).menuMoveHere, enabled: (*App).hasFileClip, labelFor: (*App).moveHereLabel},
+			// The way back for the last move, however it was asked for
+			// (moveundo.go). The row names what would go back, since the
+			// move may be an hour old.
+			{action: (*App).menuUndoMove, enabled: (*App).hasMoveUndo, labelFor: (*App).undoMoveLabel},
 			{label: "Zip file", action: (*App).menuZipFile, enabled: (*App).hasFileTab},
 			{action: (*App).menuZipFolder, enabled: alwaysTrue, labelFor: (*App).zipFolderLabel},
 			// Always live (extract.go): with no archive to hand it says so,
@@ -1646,6 +1650,13 @@ type App struct {
 	// same single-owner model as term.focused and chat.focused, kept
 	// mutually exclusive by the focus and click handlers.
 	treeFocus bool
+
+	// treeDrag is the press or drag in progress on a tree row
+	// (treedrag.go), meaningful only while dragMode says so.
+	treeDrag treeDragState
+	// lastMove is the last finished file move, for taking it back
+	// (moveundo.go). nil when there is none.
+	lastMove *moveUndo
 
 	// findAllPin is the PINNED find-all list (findall.go): the same
 	// modal object moved out of the modal slot so it survives editor
@@ -3548,6 +3559,8 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 		// …and for a semantic symbol highlight (lsphighlight.go), which
 		// otherwise lasts until the next edit.
 		a.clearSymbolUses()
+		// …and for a row being dragged in the file tree (treedrag.go).
+		a.treeDragCancel()
 		// …and for the file tree's type-to-find pattern (treefilter.go),
 		// which has no timeout: Esc is how a user says "done looking".
 		a.clearTreeFilter()
@@ -4352,6 +4365,13 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		return
 	}
 
+	// A press in the file tree: a row being dragged, rows being ticked, or
+	// nothing left to do but wait for the release (treedrag.go).
+	if leftDown && (a.dragMode == treeDragMode || a.dragMode == treeMarkMode || a.dragMode == treeHoldMode) {
+		a.treeDragTo(x, y)
+		return
+	}
+
 	// A line-number double-click holds the button (lineselect.go): held
 	// motion is swallowed, not re-read as a press that would move the
 	// caret and drop the line it just selected. Release ends it below.
@@ -4452,7 +4472,7 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		}
 		switch {
 		case a.sidebarContains(x, y):
-			a.sidebarPress(x, y, ev.Modifiers()&tcell.ModShift != 0)
+			a.dragMode = a.sidebarPress(x, y, ev.Modifiers()&tcell.ModShift != 0)
 		// The contents panel stands where the tree does, so it is tested
 		// where the tree is: before the tab-bar row.
 		case a.bookPanelContains(x, y):
@@ -4607,12 +4627,17 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	if mdRelease {
 		a.mdSelCopy(false)
 	}
+	treeRelease := a.dragMode == treeDragMode
 	a.dragMode, a.dragSplitOffset = "", 0
 	a.stopAutoScroll()
 	// Last, with the gesture fully closed: following a link may switch
-	// tabs (mdlinks.go).
+	// tabs (mdlinks.go), and a row in the tree opens a file or, dropped on a
+	// folder, a question (treedrag.go).
 	if mdRelease {
 		a.mdLinkRelease(x, y)
+	}
+	if treeRelease {
+		a.treeDragRelease(x, y)
 	}
 }
 
@@ -4790,28 +4815,6 @@ func (a *App) tryTreeContextClick(x, y int) bool {
 	return true
 }
 
-// sidebarPress is the sidebar's press entry point: the multi-selection
-// claims the gesture first (a click in a row's mark gutter, or a
-// shift-click extending a range — see treemarks.go), and everything it
-// does not claim falls through to the ordinary open/toggle click.
-//
-// It sits in front of sidebarClick rather than inside it so the marking
-// layer stays entirely in treemarks.go, and so the plain click path — the
-// one every existing test and every other caller uses — keeps its
-// two-argument shape.
-//
-// The shift flag comes from THIS event's modifiers only, deliberately not
-// through the modifierStickyWindow bridge the wheel handlers use: that
-// window exists because terminals strip the modifier off a wheel event,
-// and borrowing it here would make a plain click landing just after a
-// shift+wheel silently extend a range.
-func (a *App) sidebarPress(x, y int, shift bool) {
-	if a.treeMarkPress(x, y, shift) {
-		return
-	}
-	a.sidebarClick(x, y)
-}
-
 // sidebarClick toggles a directory or opens a file when the user clicks a
 // row in the file tree. Either action also updates the editor's "active
 // folder" so the next New File from the main menu defaults to wherever
@@ -4819,6 +4822,9 @@ func (a *App) sidebarPress(x, y int, shift bool) {
 // resets the active folder — it never toggles the root's expansion
 // since the root is always shown and there's no useful "collapsed
 // root" state.
+//
+// The router comes here through sidebarPress and treeDragRelease
+// (treedrag.go), which hold the click back until the button is up.
 func (a *App) sidebarClick(x, y int) {
 	sx, sy, _, _ := a.sidebarRect()
 	// The ★ after the project name is the tree's door to the recent
@@ -4830,10 +4836,13 @@ func (a *App) sidebarClick(x, y int) {
 		a.menuRecentFolders()
 		return
 	}
-	n, ok := a.tree.HitTest(x-sx, y-sy)
-	if !ok {
-		return
+	if n, ok := a.tree.HitTest(x-sx, y-sy); ok {
+		a.sidebarClickNode(n)
 	}
+}
+
+// sidebarClickNode is a click on the row for n.
+func (a *App) sidebarClickNode(n *filetree.Node) {
 	// A click is also a focus gesture (the panels' shared rule) and
 	// moves the keyboard cursor, so a mouse-then-arrows mix just works.
 	a.treeFocus = true
@@ -5067,6 +5076,10 @@ func (a *App) stopAutoScroll() {
 // suggests the user is no longer drag-selecting (button released, menu
 // opened, no active tab).
 func (a *App) handleAutoScroll() {
+	if a.treeDragging() && a.autoScrollDir != 0 && !a.anyModalOpen() {
+		a.treeDragAutoScroll()
+		return
+	}
 	if a.autoScrollDir == 0 || a.dragMode != "editor" || a.anyModalOpen() {
 		a.stopAutoScroll()
 		return
@@ -5783,11 +5796,12 @@ func (a *App) menuMoveLinesDown() {
 	}
 }
 
-// hasUndo reports whether the active tab has anything to undo. Used to
-// enable / disable the Undo row in the action menu.
+// hasUndo reports whether menuUndo has anything to undo: the last file move
+// while that is what it means (moveundo.go), else the active tab's text. Used
+// to enable / disable the Undo row in the action menu.
 func (a *App) hasUndo() bool {
 	t := a.activeTabPtr()
-	return t != nil && t.CanUndo()
+	return a.moveClaimsUndo() || (t != nil && t.CanUndo())
 }
 
 // hasRedo reports whether the active tab has anything to redo.
@@ -5803,9 +5817,15 @@ func (a *App) hasRevert() bool {
 	return t != nil && t.CanRevert()
 }
 
-// menuUndo rolls the active tab back one undo step.
+// menuUndo rolls the active tab back one undo step, or, while the tree has
+// the keyboard and a move is the last thing that happened, takes the move back
+// (moveundo.go).
 func (a *App) menuUndo() {
 	a.closeMenu()
+	if a.moveClaimsUndo() {
+		a.undoMove()
+		return
+	}
 	t := a.activeTabPtr()
 	if t == nil {
 		return
@@ -6205,6 +6225,13 @@ func (a *App) draw() {
 		a.tree.HideLabel = a.toolNeedsHeader(toolProject)
 		sx, sy, sw, sh := a.sidebarRect()
 		a.tree.Render(a.screen, a.theme, sx, sy, sw, sh)
+		// Where a dragged row would land is a question about the rows just
+		// drawn: asked before them, a wheel or edge scroll would light the
+		// folder that was under the pointer a frame ago (treedrag.go).
+		if dir := a.treeDropWash(); dir != a.tree.DropDir {
+			a.tree.DropDir = dir
+			a.tree.Render(a.screen, a.theme, sx, sy, sw, sh)
+		}
 	}
 
 	a.drawTabBar()

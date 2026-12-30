@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-194**
+**Next ID: N-195**
 
 ## Open
 
@@ -294,6 +294,15 @@ and `raised`.
   rather the word kept its syntax colour, as most editors do? In cats
   (2026-12-29, by screenshot) the wave, the dots and the bar all show and read,
   on dark and light themes; a wave under a single comma is one small hook.
+
+- **N-194** · raised `2026-1230-1505-files-between-ceds-and-finder` · value medium
+  **Copy and Paste of files with Finder itself.** Built (`internal/fileclip`,
+  `app/fileclip.go`) and tested between two real ceds, and from a script that
+  puts files on the pasteboard as Finder can; Finder was never on the other end.
+  To do: tick two folders in ced, right-click ▸ Copy, paste them in a Finder
+  window; select several items in Finder, copy, right-click ▸ Paste on a folder
+  in ced; and Move here on a Finder copy. Also from inside tmux, and in a ced
+  reached over ssh on a Mac somebody is logged in to.
 
 ## Roadmap
 

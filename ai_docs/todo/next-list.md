@@ -141,6 +141,11 @@ and `raised`.
   auto) inside real tmux splits a pane in the folder (no tmux on the dev
   machine); a custom command (`open -a Ghostty {{DIR}}`) opens there.
   The cats branch and ced's panel branch DID run in the real binary.
+  2026-12-30 (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): in tmux in
+  the Linux box, by mouse and by the menu row, the split opens in the folder; a
+  command of one's own runs there with `{{DIR}}` filled in; "Open file manager"
+  hands the folder to `xdg-open` (a stand-in). All in `checks.sh`. Left, on the
+  Mac: Finder revealing a file, and `open -a Ghostty {{DIR}}`.
 
 - **N-066** · raised `2026-1015-1640-tree-recent-folders-star` · value low
   The tree's recent-folders star (`⭑`) in macOS Terminal.app: does its overhang
@@ -194,6 +199,13 @@ and `raised`.
   drops it — raised as N-151 ([ Copy link ] uses the same path).
   2026-11-17: N-151 fixed that — an untouched tmux now passes too
   (`tmux load-buffer -w`); `checks.sh` 9/9.
+  2026-12-30 (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): a new
+  branch pushed in real tmux to a remote that answers in GitHub's words. The URL
+  is on one row at 100 columns and the box is still there after 9 seconds;
+  `[ Copy link ]` reaches the outer terminal with either tmux.conf, `[ Open link ]`
+  opens it, a key closes the box and "Show last push output" brings it back; a bad
+  branch name and the "changes come along" hint as described. Left: GitHub itself,
+  over SSH from the Mac, and in cats.
 
 - **N-088** · raised `2026-1025-2017-cmd-up-down-l-g-chords` · value medium
   ⌘↑ / ⌘↓ (top / end of file, ⌘⇧ selecting; the markdown preview's top /
@@ -248,7 +260,11 @@ and `raised`.
   really opening the browser (only the argv is tested), the copy fallback
   over SSH to a Linux box with no desktop, and whether losing
   double-click-to-edit ON a link annoys. File links, Go back and the hover
-  label were seen in the real binary.
+  label were seen in the real binary. 2026-12-30
+  (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): on a Linux box in
+  tmux, with a desktop the link goes to `xdg-open` (a stand-in), without one it is
+  in the outer terminal's clipboard and the status bar says so. Left: a real
+  browser opening, and the question about double-click, which is yours.
 
 - **N-173** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
   Hand check of Move, Extract and Trash. Seen in the real binary on macOS:
@@ -257,8 +273,10 @@ and `raised`.
   trashed (the README promises it), Restore from a Linux desktop's file
   manager, the `~/.Trash` fallback on a macOS older than 15 (tested only
   against a temp folder; the OS may refuse a terminal without Full Disk
-  Access), **Move here** and the taken-name question by mouse, and a large
-  folder moved to a slow USB stick or network share.
+  Access), and a large folder moved to a slow USB stick or network share.
+  2026-12-30 (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): **Move
+  here** by mouse, the taken-name question answered both ways, and an open tab
+  going with its file passed in tmux (`checks.sh`).
 
 - **N-179** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
   A frame sends only the cells that changed (`framescreen.go`): drawing goes to
@@ -274,8 +292,10 @@ and `raised`.
     goes when the pane gets focus back. It used to go at the next key.
   2026-12-29 (`2026-1229-1725-n186-n079-n179-double-esc-tmux-checks`): in real tmux the
   screen, colours included, is as it was after the ≡ menu, after a resize, and
-  after stray text and a change of focus; stray text goes in cats too. Left:
-  the ordinary use, a theme switch, and ssh.
+  after stray text and a change of focus; stray text goes in cats too.
+  2026-12-30 (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): after a
+  theme switch the screen is what drawing it from nothing gives, colours included.
+  Left: the ordinary use, and ssh.
 
 - **N-180** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
   **The wave, the dots and the bar cursor by eye.** Built in

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for a Linux desktop (run.sh's DESKTOP=1): writes down what ced asked
+# it to open, for a check to read.
+printf 'opened %s\n' "$*" >>/work/opened.txt

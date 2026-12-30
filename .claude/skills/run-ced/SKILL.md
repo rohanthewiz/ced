@@ -190,6 +190,11 @@ ONLY='N-16[05]' .claude/skills/run-ced/tmux/checks.sh <scratch-dir>   # just tho
   `COLORTERM`. `-out` through tmux is quantized (gruvbox-dark's
   `#fabd2f` arrives as `#ffaf00`, super-warm's bg `#2a1f1a` as `#262626`)
   — photograph a palette WITHOUT tmux.
+- `DESKTOP=1` gives the box a desktop: `$DISPLAY` is set and a stand-in
+  `xdg-open` writes what it is given to `<project-dir>/opened.txt`. Without it
+  there is none, as over SSH.
+- `checks.sh`'s project has a remote that answers a push the way GitHub does,
+  pull-request link included, in `.git/hub.git`.
 - `tmux.conf` = the recommended settings (mouse, focus-events,
   set-clipboard on, allow-passthrough on); `TMUX_CONF=tmux-default.conf`
   = an untouched tmux (only mouse on, no status line).

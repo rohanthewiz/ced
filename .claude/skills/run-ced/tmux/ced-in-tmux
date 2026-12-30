@@ -4,4 +4,7 @@
 # through tmux exactly as it does for a user in a tmux session.
 # TMUX_CONF selects the config (tmux.conf or tmux-default.conf).
 conf="${TMUX_CONF:-/harness/tmux.conf}"
+if [ -n "${DESKTOP:-}" ]; then # see run.sh
+  export DISPLAY=:0 PATH="/harness/desktop:$PATH"
+fi
 exec tmux -L ced -f "$conf" new-session -s ced "/hbin/ced $*"

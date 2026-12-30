@@ -20,7 +20,10 @@
 # so -text prints tmux's own view of the pane at SNAP, and <out-dir>/raw.bin
 # holds every byte tmux sent to its "terminal" (the driver) — where an
 # OSC 52 copy shows up if tmux forwarded it. TMUX_CONF=tmux-default.conf
-# runs an untouched tmux instead of the recommended settings.
+# runs an untouched tmux instead of the recommended settings. DESKTOP=1 gives the
+# box a desktop to open things on: $DISPLAY is set and desktop/xdg-open writes
+# what it is given to <project-dir>/opened.txt. Without it there is none, as over
+# SSH.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../../.." && pwd)"
@@ -43,7 +46,7 @@ docker image inspect ced-tmux-harness >/dev/null 2>&1 ||
 
 conf="/harness/${TMUX_CONF:-tmux.conf}"
 docker run --rm \
-  -e TMUX_CONF="$conf" \
+  -e TMUX_CONF="$conf" -e DESKTOP="${DESKTOP:-}" \
   -v "$here:/harness:ro" -v "$bin:/hbin:ro" \
   -v "$proj:/work" -v "$out:/out" \
   ced-tmux-harness \

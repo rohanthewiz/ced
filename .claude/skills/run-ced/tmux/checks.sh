@@ -48,13 +48,27 @@ rm -rf "$proj" && mkdir -p "$proj"
   mkdir book && printf '# The Book\n\nA cover.\n\n- [Alpha](a.md)\n- [Beta](b.md)\n' >book/README.md &&
   printf '# Alpha\n\nalpha starts\n\n??? "Answer"\n    hidden words\n' >book/a.md &&
   printf '# Beta\n\nbeta starts\n\nneedle in beta\n' >book/b.md &&
+  # A page with a web link (N-159), and a folder with a one.md of its own to
+  # move the other one into (N-173).
+  printf '# Web\n\nSee [the site](https://example.com/a/page) here.\n' >web.md &&
+  mkdir dst && echo 'the other one' >dst/one.md &&
   # Twenty lines with a changed and a deleted one, and a branch with a commit
   # to pick (N-079, N-084 and the Find-all checks).
   i=1; while [ $i -le 20 ]; do echo "row $i"; i=$((i + 1)); done >diff.txt &&
   git add -A && git -c user.email=h@h -c user.name=h commit -qm init &&
   git checkout -q -b side && sed -e 's/^row 9$/row nine/' -e 's/^row 19$/row nineteen/' diff.txt >d && mv d diff.txt &&
   git -c user.email=h@h -c user.name=h commit -qam 'side change' && git checkout -q - &&
-  sed -e 's/^row 3$/row THREE/' -e '/^row 15$/d' diff.txt >d && mv d diff.txt)
+  sed -e 's/^row 3$/row THREE/' -e '/^row 15$/d' diff.txt >d && mv d diff.txt &&
+  # A remote that answers a push the way GitHub does (N-078). It lives inside
+  # .git to be copied with the project.
+  git init -q --bare .git/hub.git && git remote add origin /work/.git/hub.git)
+cat >"$proj/.git/hub.git/hooks/post-receive" <<'EOF'
+#!/bin/sh
+read -r _ _ ref
+b=${ref#refs/heads/}
+printf '\nCreate a pull request for %s on GitHub by visiting:\n     https://github.com/someone/a-project-with-a-name/pull/new/%s\n\n' "$b" "$b"
+EOF
+chmod +x "$proj/.git/hub.git/hooks/post-receive"
 
 # What every run finds in ~/.config/ced: the recipe, on the key Esc x g.
 seed="$scratch/seed"
@@ -87,7 +101,8 @@ QUIT='400@{esc};300@{esc};300@{esc}q;800@'
 #              · clip (the last copy sent to the outer terminal, its lines
 #                joined with "/")
 #   SNAPCMD, when set, replaces the pane capture at SNAP; PRE is a script to
-#   run first, in a ced of its own on the same project.
+#   run first, in a ced of its own on the same project. CONFIG is ced's
+#   config.json, and DESKTOP=1 gives the box a desktop (run.sh).
 check() {
   echo "$1" | grep -qE -- "${ONLY:-.}" || return 0
   n=$((n + 1))
@@ -103,7 +118,8 @@ one() {
   rm -rf "$out" && mkdir -p "$out"
   cp -R "$proj" "$out/proj" && cp -R "$seed" "$out/seed"
   drive() {
-    TMUX_CONF="$conf" "$here/run.sh" "$out/proj" "$out" -text -cols 100 -rows 30 \
+    TMUX_CONF="$conf" DESKTOP="${DESKTOP:-}" "$here/run.sh" "$out/proj" "$out" -text -cols 100 -rows 30 \
+      -config "${CONFIG:-}" \
       -underlines /out/underlines.txt -seed /out/seed \
       -snapcmd "${SNAPCMD:-tmux -L ced capture-pane -p}" \
       -script "$1" >"$out/screen.txt" 2>"$out/stderr.txt"
@@ -134,6 +150,9 @@ sys.exit(0 if cols and cols[0] >= int(sys.argv[2]) else 1)' "$out/screen.txt" "$
 
 # click X Y: a press and a release there, as SGR reports.
 click() { printf '{esc}[<0{semi}%s{semi}%sM;60@{esc}[<0{semi}%s{semi}%sm' "$1" "$2" "$1" "$2"; }
+
+# right X Y: the same with the right button.
+right() { printf '{esc}[<2{semi}%s{semi}%sM;60@{esc}[<2{semi}%s{semi}%sm' "$1" "$2" "$1" "$2"; }
 
 # drag X1 Y1 X2 Y2: a press, a move in two steps, a release. hold is the
 # same with the button still down.
@@ -408,11 +427,58 @@ check "N-154 a sideways swipe scrolls the pane" has '^ .*TAIL' \
   "$EDIT$LONG;400@{home};600@{esc}[<67{semi}40{semi}25M{esc}[<67{semi}40{semi}25M{esc}[<67{semi}40{semi}25M{esc}[<67{semi}40{semi}25M{esc}[<67{semi}40{semi}25M;900@SNAP;$QUIT"
 
 # N-179 · only changed cells are sent: nothing may be left behind.
-for what in menu resize junk; do
+for what in menu resize junk theme; do
   SNAPCMD="sh /harness/redraw.sh $what"
   check "N-179 $what: the screen is as it was" has '^clean' "$DIFF;5000@SNAP;300@"
 done
 SNAPCMD=
+
+# N-159 · a web link in a preview: opened on a desktop, copied to the outer
+# terminal's clipboard where there is none, as over SSH.
+WEB='3500@;300@{esc}p;900@web;900@{enter};900@{esc}v;900@'
+check "N-159 no desktop: Enter on a web link copies it" clip '^https://example.com/a/page$' "$WEB{tab};500@{enter};900@SNAP;$QUIT"
+check "N-159 no desktop: it says so" has 'No desktop session here' "$WEB$(click 37 5);900@SNAP;$QUIT"
+DESKTOP=1
+check "N-159 a click on a web link opens it" file:opened.txt '^opened https://example.com/a/page$' "$WEB$(click 37 5);900@SNAP;$QUIT"
+
+# N-057 · the tree's right-click on book/: file manager on row 27, terminal on 28.
+check "N-057 Open file manager opens the folder" file:opened.txt '^opened /work/book$' \
+  "2500@$(right 6 3);900@$(click 15 27);1200@SNAP;$QUIT"
+DESKTOP=
+SNAPCMD='tmux -L ced list-panes -F "#{pane_index} #{pane_current_path}"'
+check "N-057 Open in terminal splits a pane in the folder clicked" has '^1 /work/book$' \
+  "2500@$(right 6 3);900@$(click 15 28);1500@SNAP;$QUIT"
+check "N-057 its menu row splits one in the open file's folder" has '^1 /work/book$' \
+  "3500@;300@{esc}p;900@book/a;900@{enter};900@{esc}k;500@Open in terminal;600@{enter};1500@SNAP;$QUIT"
+SNAPCMD=
+CONFIG='{"copilot":"off","autosave":"off","terminal":"echo at {{DIR}} from $PWD >/work/term.txt"}'
+check "N-057 a terminal command of one's own runs in the folder" file:term.txt '^at /work/book from /work/book$' \
+  "2500@$(right 6 3);900@$(click 15 28);1500@SNAP;$QUIT"
+CONFIG=
+
+# N-173 · Move here by mouse: Copy (row 7 of a file's menu) and Move here (row 15
+# of the folder's). one.md is on row 9 of the tree, two.md on 12, dst/ on 4.
+MOVE1="2500@$(right 6 9);900@$(click 12 7);900@$(right 6 4);900@$(click 15 15);1200@"
+check "N-173 a taken name is a question" has 'keep both' "${MOVE1}SNAP;$QUIT"
+check "N-173 Yes keeps both" file:'dst/one copy.md' '^# One$' "$MOVE1$(click 54 17);1200@SNAP;$QUIT"
+check "N-173 No leaves the file where it was" file:one.md '^# One$' "$MOVE1$(click 41 17);1200@SNAP;$QUIT"
+check "N-173 an open tab goes with its file" file:dst/two.md '^Z# Two$' \
+  "2500@;300@{esc}p;500@two.md;700@{enter};900@$(right 6 12);900@$(click 12 7);900@$(right 6 4);900@$(click 15 15);1500@$(click 37 2);500@Z;500@{esc}s;1200@SNAP;$QUIT"
+
+# N-078 · a new branch and its first push. The receipt's buttons are on row 21.
+BRANCH="$DIFF;{esc}k;500@New branch;600@{enter};900@"
+check "N-078 New branch says that changes come along" has 'uncommitted changes come along' "${BRANCH}SNAP;$QUIT"
+check "N-078 a bad branch name shows what git says" has "'a b' is not a valid branch name" "${BRANCH}a b;300@{enter};1200@SNAP;$QUIT"
+PUSH="${BRANCH}my-feature-with-a-long-name;300@{enter};1500@{esc}k;500@Push…;600@{enter};1200@$(click 74 21);2500@"
+URL='https://github.com/someone/a-project-with-a-name/pull/new/my-feature-with-a-long-name'
+check "N-078 the push's link is on one row, and stays" has "│ remote: $URL  *│" "${PUSH};9000@SNAP;$QUIT"
+check "N-078 a click on Copy link (recommended tmux.conf)" clip "^$URL\$" "$PUSH$(click 92 21);1200@SNAP;$QUIT" tmux.conf
+check "N-078 a click on Copy link (untouched tmux)" clip "^$URL\$" "$PUSH$(click 92 21);1200@SNAP;$QUIT" tmux-default.conf
+check "N-078 a key closes the receipt" lacks 'Copy link' "$PUSH{down};900@SNAP;$QUIT"
+check "N-078 Show last push output brings it back" has 'Copy link' "$PUSH{down};600@{esc}k;500@last push;600@{enter};900@SNAP;$QUIT"
+DESKTOP=1
+check "N-078 a click on Open link" file:opened.txt "^opened $URL\$" "$PUSH$(click 76 21);1200@SNAP;$QUIT"
+DESKTOP=
 
 # N-141 · the refresh tick follows focus. focus.sh makes a file beside ced
 # and says how many seconds its tree took to show it.

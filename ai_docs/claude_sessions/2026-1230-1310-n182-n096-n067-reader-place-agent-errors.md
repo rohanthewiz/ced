@@ -38,7 +38,7 @@ need the user.
   and 2 skip, the other 34 packages pass. After it only the wording of the
   missing-part message changed; the `unpack` tests and the app's Extract, menu and
   README tests were run again.
-- CI on `89d3c5d` passes, macOS included.
+- CI passes on `6d7f283`, which holds all of the code above, on Linux and macOS.
 - N-182: 5,000 random edits; the old binary jumps from s17 to s13 when the file is
   rewritten, the new one stays.
 - N-096: Copilot's server 1.526.0. The account's monthly quota was used up, so
@@ -48,12 +48,25 @@ need the user.
   in the archives. A set named the old way (`.r00`) was only built by the test.
 - In the real binary: the picker's one row, a missing part, a whole set.
 
+## Waiting for the user
+
+- **N-182**, before step 3: one tab strip over both panes or one each (plan: one)?
+  Side by side only (plan: yes)? The name "Split editor right"? A key (plan: no)?
+- **N-183**: is ced run in kitty, Ghostty or WezTerm? If not, sharp images can wait.
+- Everything left in Validate is a check by hand: Terminal.app (N-010, N-040,
+  N-047, N-066, N-073), Chrome and the Mac app (N-026, N-088, N-100), Finder
+  (N-057, N-173), GitHub over SSH in cats (N-078), a real browser (N-159), an
+  hour's use and ssh (N-179), by eye in Ghostty or iTerm2 (N-180).
+- N-171 and N-176 stay deferred until someone misses them.
+
 ## Useful later
 
 - `bsdtar --format pax -cf - @-` reads an archive from standard input, several RAR
   parts one after the other included.
 - The first draft of the missing-part message was cut off by the status bar right
   before "is missing". Only the real binary showed it.
+- The Docker image `ced-checks` (the tmux harness plus pgformatter, gvfs, dbus and
+  libarchive-tools) is still on the Mac. It can be deleted.
 - `TestMDPlaces_RandomEdits` with `placeSeeds` at 5000 takes about 22 seconds.
 
 ## Next

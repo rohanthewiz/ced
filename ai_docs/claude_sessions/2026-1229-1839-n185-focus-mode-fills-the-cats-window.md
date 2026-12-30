@@ -51,6 +51,8 @@ README (Focus mode) and CLAUDE.md say so too.
 - A scratch cats with headless Chrome, 22 checks: in and out, quit, SIGTERM, a
   split, coming back, cats' chord, six quick round trips. Five more against a
   catway from before `pane.fill`.
+- CI on `810b67f`: the Linux job passes. The macOS job was still waiting for a
+  runner when this was written.
 - Not checked: Cats.app and desktop Chrome, which need a rebuilt catway (cats
   N-108 has that check). The panic path has a unit test only.
 

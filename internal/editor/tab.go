@@ -124,11 +124,15 @@ type Tab struct {
 	// the top of the preview (MDScrollToLine); 0 is none. MDMeasure caps
 	// the preview's text width, 0 for the pane's (MDLayout). mdFolds are
 	// the collapsible blocks the reader opened or closed, valid for
-	// revision mdFoldsRev (markdownfold.go).
+	// revision mdFoldsRev (markdownfold.go). mdSeen and mdTop are what they
+	// and the scroll are found again by after an edit or a new layout
+	// (markdownplace.go).
 	mdPendingTop int
 	MDMeasure    int
 	mdFolds      map[int]bool
 	mdFoldsRev   int
+	mdSeen       mdSeen
+	mdTop        mdTopMark
 
 	// Find on the preview (markdownfind.go). mdText is the page's texts at
 	// revision mdTextRev, mdTextGen counts their re-readings, and mdFind is

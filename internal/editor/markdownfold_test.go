@@ -92,8 +92,8 @@ func TestFold_InsideAQuote(t *testing.T) {
 }
 
 // TestToggleMDFold pins the tab's half: the summary is a link whose
-// destination toggles it, an edit forgets the state, and any other
-// destination is refused.
+// destination toggles it, rewriting the block forgets the state (what an edit
+// keeps is in markdownplace_test.go), and any other destination is refused.
 func TestToggleMDFold(t *testing.T) {
 	tab := &Tab{Doc: &Doc{Path: "/x/a.md", Buffer: &Buffer{Lines: strings.Split(foldSrc, "\n")}}, mdView: true}
 	shows := func() bool {
@@ -120,9 +120,10 @@ func TestToggleMDFold(t *testing.T) {
 		t.Error("the second toggle should close it")
 	}
 	tab.ToggleMDFold(dest)
-	tab.EditRev++
+	tab.Buffer.Lines[2] = "<summary>Something else</summary>"
+	tab.textChanged()
 	if shows() {
-		t.Error("an edit should forget the reader's folds")
+		t.Error("another block in its place should start closed")
 	}
 	if tab.ToggleMDFold("a.md") || tab.ToggleMDFold(MDFoldPrefix+"x") {
 		t.Error("not a fold's destination")

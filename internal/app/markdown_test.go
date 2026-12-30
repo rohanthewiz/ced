@@ -8,6 +8,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/filetree"
 )
 
@@ -147,6 +149,49 @@ func TestMarkdownView_NavigationKeysScroll(t *testing.T) {
 	if tab.ScrollY != 0 {
 		t.Errorf("ScrollY moved to %d while previewing", tab.ScrollY)
 	}
+}
+
+// TestMarkdownView_ReaderKeepsTheirPlace pins what happens to somebody reading a
+// document that an agent is still writing: it grows above what they are looking
+// at, and neither the page moves nor the block they opened closes. Narrowing the
+// pane, as opening a tool window does, doesn't move it either.
+func TestMarkdownView_ReaderKeepsTheirPlace(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	src := "# Guide\n\n<details>\n<summary>More</summary>\n\nthe hidden part\n\n</details>\n\n"
+	for i := range 80 {
+		src += fmt.Sprintf("s%d %s\n\n", i, strings.Repeat("and some more to read ", 8))
+	}
+	path := openMD(t, a, "guide.md", src)
+	a.toggleMarkdownView()
+	a.draw()
+	tab := a.activeTabPtr()
+	tab.ToggleMDFold(editor.MDFoldPrefix + "2")
+	page := func() string {
+		var b strings.Builder
+		for _, r := range a.markdownRows(tab) {
+			b.WriteString(string(r.Runes) + "\n")
+		}
+		return b.String()
+	}
+	for i, line := range strings.Split(page(), "\n") {
+		if strings.HasPrefix(line, "s40 ") {
+			tab.MDScrollTo(i)
+		}
+	}
+	top := func() string { return string(a.markdownRows(tab)[tab.MDScroll].Runes) }
+	check := func(when string) {
+		t.Helper()
+		a.draw()
+		if !strings.HasPrefix(top(), "s40 ") || !strings.Contains(page(), "the hidden part") {
+			t.Errorf("%s: the top is %q, block open = %v", when, top(), strings.Contains(page(), "the hidden part"))
+		}
+	}
+	check("before")
+	externalWrite(t, path, "New first words.\n\n"+src+"\nand a last line\n", 1)
+	a.reconcileOpenTabsWithDisk()
+	check("after the file was rewritten")
+	a.sidebarWidth += 25
+	check("in a narrower pane")
 }
 
 // TestMarkdownView_EnterLeavesOnTheVisibleLine pins the preview as a

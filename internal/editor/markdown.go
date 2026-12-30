@@ -325,9 +325,15 @@ func (t *Tab) SetMarkdownView(on bool) {
 	t.MDUnpickLink()
 	if !on {
 		t.InvalidateMarkdown()
+		// The blocks the reader opened are open when they come back, even
+		// after the edit they left for, and finding them takes the text they
+		// were opened on. Without any, that text is let go of too.
+		if t.mdTop = (mdTopMark{}); len(t.mdFolds) == 0 {
+			t.mdSeen = mdSeen{}
+		}
 		return
 	}
-	t.MDScroll = 0
+	t.MDScroll, t.mdTop = 0, mdTopMark{}
 	t.mdPendingSync = true
 }
 
@@ -339,6 +345,7 @@ func (t *Tab) InvalidateMarkdown() {
 	if t == nil {
 		return
 	}
+	t.mdMarkTop() // a block opened above the pane must not push the page down
 	t.mdRows = nil
 	t.mdText = nil
 	t.mdValid = false
@@ -353,6 +360,10 @@ func (t *Tab) InvalidateMarkdown() {
 // a second layout pass for those would drift from the one on screen the
 // moment a wrap boundary moved.
 //
+// A miss also scrolls the page so that the text at its top stays there
+// (markdownplace.go), which is why callers ask for the rows before they read
+// MDScroll.
+//
 // A window too narrow to lay out returns nil, and the caller falls back
 // to the source view. Wrapping prose into a six-column column is not a
 // degraded preview, it is an unreadable one.
@@ -363,12 +374,14 @@ func (t *Tab) MarkdownRows(th theme.Theme, width int) []MDRow {
 	if t.mdValid && t.mdWidth == width && t.mdRev == t.EditRev {
 		return t.mdRows
 	}
+	t.mdMarkTop()
 	r := newMDRenderer(t.Buffer.Lines, width, th, t.mdFoldState())
 	t.mdRows = r.render()
 	t.setMDTexts(r.texts)
 	t.mdWidth = width
 	t.mdRev = t.EditRev
 	t.mdValid = true
+	t.mdRestoreTop()
 	return t.mdRows
 }
 

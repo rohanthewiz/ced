@@ -212,6 +212,7 @@ func (r *mdRenderer) admonition(i int) (next int, ok bool) {
 	switch {
 	case a.fold:
 		open = a.open != r.toggled[line]
+		r.fileFold(i, i+1, next)
 		r.foldTitle(i, bar, open, title, r.inline(a.title, title.Underline(true)))
 	case a.title != "":
 		r.emitWrapped(i, bar, bar, r.inline(a.title, title))

@@ -1748,6 +1748,11 @@ A collapsible block (`<details>` with a `<summary>`) is drawn closed, as
 `▸` and its summary. Click it, or pick it with `Tab` and press `Enter`, to
 open or close it.
 
+You can read a document while something else is still writing it, an agent
+for example. When the file changes, the page keeps the text at its top
+where it was, and the blocks you opened stay open. Resizing the pane
+doesn't move the page either.
+
 ### Reading a folder as a book
 
 A folder of markdown files, a chapter in each, can be read as one book.

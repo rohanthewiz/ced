@@ -77,9 +77,11 @@ of; the other one follows like after any edit. That is one shared history, so an
 undo in one view can take back what was typed in the other. Typing in the second
 view starts a step of its own.
 
-Left for the steps below: a markdown PREVIEW beside its source keeps its scroll
-as a row number, and its opened folds only until the next edit, so both need
-carrying across before the pair is pleasant to type in.
+A markdown PREVIEW beside its source keeps its place too (built 2026-12-30,
+`internal/editor/markdownplace.go`): the text at the top stays at the top, the
+blocks the reader opened stay open, and the current find hit stays the current
+one. That also holds with one view, when the file is rewritten on disk or the
+pane is resized.
 
 ## Steps, each one shippable
 

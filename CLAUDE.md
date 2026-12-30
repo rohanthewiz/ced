@@ -62,7 +62,8 @@ internal/editor/
   diskstamp.go                Disk version: (mtime,size,inode) stamp + content sum
   encoding.go                 Non-UTF-8 files held as Windows-1252; control-rune stand-ins
   highlight.go syntax.go      Chroma → CLASS grid (1 byte/rune) + palette; re-lex settle policy + grid patch
-  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, boxes, comments, find, diagrams
+  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, boxes, comments, find, diagrams,
+                              the reader's place across an edit or a new layout (markdownplace.go)
   softwrap.go                 Soft-wrap layout, row-unit scroll/hit-test/Up-Down
   find.go replace.go          The one match scanner; replace current/all
   multiedit.go multicaret.go  Multi-range edit (one undo step); secondary carets
@@ -358,7 +359,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   mutator ends in `t.textChanged()`, called once the buffer holds the new
   text, never a bare `EditRev++` (`TestTextChanged_IsTheOnlyBump`). That is
   where the other views follow, by CONTENT (`lineHunks`), so they are never
-  behind. A view field that is a line or a column must move in `follow`. An
+  behind. A view field that is a line or a column must move in `follow` (the
+  preview's own: markdownplace.go). An
   edit made in two halves holds the first back (`viewsWait`). After touching
   the mapping run `TestViews_RandomEdits` with `viewSeeds` at 100000.
 - **`cursorMoved` (tab.go)**: every cursor mutator sets it; Render
@@ -720,6 +722,12 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   (EditRev, width); theme switch must `InvalidateMarkdown` (via
   `restyleTabs`). `MarkdownRows` is shared by draw and hit-test; every
   row names its source line (-1 = nearest above).
+- The reader's place (editor/markdownplace.go) is a TEXT stamp, not a row: a
+  new layout (edit, reload, resize, block opened) puts the text at the top
+  back there, so `MarkdownRows` may move `MDScroll`; ask for the rows first.
+  Row 0 stays row 0. Caught up when the page is next laid out, not in
+  `follow`. After touching it run `TestMDPlaces_RandomEdits` with
+  `placeSeeds` at 5000.
 - Drag-select (mdselect.go): App.mdSel in DISPLAY-ROW space, stamped
   (tab, EditRev, width) — any mismatch drops it; runs under the editor's
   `dragMode` "editor" + its auto-scroll; copies the RENDERED text on
@@ -787,7 +795,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   (open = carry on into the body, closed = jump past it); the summary is
   a LINK to `MDFoldPrefix` + source line, so click / Tab / Enter / label
   come from the link code. STRICT like `mdLinkDef`: unclosed or odd shapes
-  are drawn as written. Toggles are per EditRev on the tab.
+  are drawn as written. Toggles are per EditRev on the tab; `mdFoldState`
+  carries them over an edit, and only for a block recognised by what it
+  HOLDS (every tag and summary looks alike; opening the wrong one shows an
+  answer).
 - Boxes (editor/markdownadmonition.go): `!!! kind "title"` + a body indented
   4 = the quote's bar around a sub-renderer; `???` / `???+` = the same fold
   link and toggled set as `<details>` (`foldTitle`, `fileOnly`). STRICT: a

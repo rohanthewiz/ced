@@ -38,6 +38,11 @@
 // has to call anyway for the revision to move. A file with one view pays a
 // length check there.
 //
+// A view that shows the markdown PREVIEW is the exception, for the opposite
+// reason: nothing is typed into it, and its places are found on rows that an edit
+// hasn't made yet. They catch up when the page is next laid out
+// (markdownplace.go).
+//
 // The cost with two is one compare per line and edit, by pointer for the lines
 // the edit left alone. That is what a bookmarked file pays already.
 

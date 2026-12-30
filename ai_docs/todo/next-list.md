@@ -64,7 +64,11 @@ plus the LSP work done in the seeding session itself
   (2026-12-30, `2026-1230-0200-n191-n182-doc-out-of-tab`): the text is a `Doc`
   embedded in `Tab`, `Tab.NewView` makes a second view of it, and an edit in one
   moves the other's caret, selection, scroll and find tints with the text.
-  Nothing on the screen has changed. Next is step 3, the panes.
+  Nothing on the screen has changed. The part steps 1 and 2 had left over is
+  built too (2026-12-30, `editor/markdownplace.go`): a preview keeps the text at
+  its top, its opened blocks and its find hit when the text changes under it, or
+  the pane's width does. That shows today, whenever a file being read is
+  rewritten on disk. Next is step 3, the panes.
   **For the user,** before step 3: one tab strip over both panes, or one
   each (plan: one)? Side by side only (plan: yes)? The name beside cats'
   "Open in split →" (plan: "Split editor right")? A key, or ≡ rows and the

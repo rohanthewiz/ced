@@ -71,7 +71,13 @@ type mdText struct {
 // in the list counted from 1, so that 0 can mean "furniture": a bullet, a
 // border, padding. Numbers don't depend on the pane's width or on which
 // blocks are open.
-type mdTexts struct{ list []mdText }
+//
+// folds are its collapsible blocks, open or not, in the order they start: what
+// an opened one is found again by after an edit (markdownplace.go).
+type mdTexts struct {
+	list  []mdText
+	folds []mdFoldSpan
+}
 
 // add files a text and returns its number.
 func (x *mdTexts) add(t mdText) int {
@@ -108,6 +114,7 @@ type mdFind struct {
 	query   string
 	opts    FindOptions
 	gen     int
+	rev     int // the text's revision; a gen is one reading of it
 	hits    []mdHit
 	rows    []int // each hit's display row, -1 in a closed block; nil = not worked out
 	cur     int
@@ -141,6 +148,7 @@ func mdPlainTexts(lines []string, toggled map[int]bool) *mdTexts {
 // filed, or a plain reading when none has happened since the page changed.
 func (t *Tab) mdPageTexts() *mdTexts {
 	if t.mdText == nil || t.mdTextRev != t.EditRev {
+		t.mdMarkTop()
 		t.setMDTexts(mdPlainTexts(t.Buffer.Lines, t.mdFoldState()))
 	}
 	return t.mdText
@@ -148,6 +156,7 @@ func (t *Tab) mdPageTexts() *mdTexts {
 
 // setMDTexts installs the texts read from the buffer as it is now.
 func (t *Tab) setMDTexts(x *mdTexts) {
+	t.mdPlacesFollow(x)
 	t.mdText, t.mdTextRev = x, t.EditRev
 	t.mdTextGen++
 }
@@ -181,12 +190,13 @@ func (t *Tab) mdFinder() *mdFind {
 		return f
 	}
 	m, _ := NewMatcher(t.FindQuery, t.FindOpts) // a bad pattern matches nothing
-	cur := f.cur
-	*f = mdFind{valid: true, query: t.FindQuery, opts: t.FindOpts, gen: t.mdTextGen,
+	cur, rev := f.cur, f.rev
+	*f = mdFind{valid: true, query: t.FindQuery, opts: t.FindOpts, gen: t.mdTextGen, rev: t.mdTextRev,
 		hits: mdSearch(texts, m), from: f.from, fromSet: f.fromSet}
 	// A new layout of the same page (a resize, a block opened) has the same
-	// hits, and the current one stays current.
-	if same && cur < len(f.hits) {
+	// hits, and the current one stays current. After an edit they may not be the
+	// same ones, and from says where it was (mdPlacesFollow).
+	if same && rev == t.mdTextRev && cur < len(f.hits) {
 		f.cur = cur
 		return f
 	}
@@ -214,14 +224,8 @@ func (t *Tab) mdTopAt() mdAt {
 	if !t.mdValid || t.mdRev != t.EditRev {
 		return mdAt{}
 	}
-	for i := max(t.MDScroll, 0); i < len(t.mdRows); i++ {
-		for _, at := range t.mdRows[i].at {
-			if at.text != 0 {
-				return at
-			}
-		}
-	}
-	return mdAt{}
+	at, _ := mdFirstAt(t.mdRows, t.MDScroll)
+	return at
 }
 
 // MDFindFrom makes the search start at a cell of the page, a display row
@@ -457,9 +461,13 @@ func (t *Tab) mdSettleReveal(rows []MDRow, h int) {
 // MDPlace is where a reader is on a preview: the scroll, and which blocks
 // are open. The find surfaces take one before they move the page, beside
 // the caret and scroll of the source view. The zero value restores nothing.
+//
+// top is the text the scroll means, since the row number is only good for the
+// layout it was read from: a list docked beside the page makes it narrower.
 type MDPlace struct {
 	set    bool
 	scroll int
+	top    mdTopMark
 	folds  map[int]bool
 	rev    int
 	jumps  int
@@ -470,7 +478,8 @@ func (t *Tab) MDPlace() MDPlace {
 	if t == nil || !t.mdView {
 		return MDPlace{}
 	}
-	return MDPlace{set: true, scroll: t.MDScroll, folds: maps.Clone(t.mdFoldState()), rev: t.EditRev, jumps: t.mdJumps}
+	t.mdMarkTop()
+	return MDPlace{set: true, scroll: t.MDScroll, top: t.mdTop, folds: maps.Clone(t.mdFoldState()), rev: t.EditRev, jumps: t.mdJumps}
 }
 
 // MDJumpedFrom reports whether a search or a jump has moved the page since
@@ -491,6 +500,13 @@ func (t *Tab) MDReturnTo(p MDPlace) {
 	}
 	t.mdReveal = mdRevealNone
 	t.MDScrollTo(p.scroll)
+	if p.rev != t.EditRev || !p.top.set || t.mdSeen.rev != p.rev {
+		return
+	}
+	t.mdTop = p.top
+	if t.mdValid {
+		t.mdRestoreTop() // else the next layout does
+	}
 }
 
 // ---------------------------------------------------------------------

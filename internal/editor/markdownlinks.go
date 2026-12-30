@@ -300,7 +300,7 @@ func (t *Tab) MDScrollTo(row int) {
 		return
 	}
 	t.mdPendingSync, t.mdPendingTop, t.mdReveal = false, 0, mdRevealNone
-	t.MDScroll = max(row, 0)
+	t.MDScroll, t.mdTop = max(row, 0), mdTopMark{}
 }
 
 // MDScrollToLine is MDScrollTo for a SOURCE line. It takes effect at the

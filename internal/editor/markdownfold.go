@@ -147,6 +147,7 @@ func (r *mdRenderer) fold(i int) (next int, ok bool) {
 	}
 	line := i + r.srcBase
 	open := f.open != r.toggled[line]
+	r.fileFold(i, f.body, f.end+1)
 	r.blank()
 	r.foldTitle(i, nil, open, r.pal.bullet, r.inline(f.label, r.pal.link))
 	r.blank()
@@ -191,12 +192,21 @@ func (r *mdRenderer) fileOnly(line int) {
 	r.walk(0)
 }
 
+// fileFold files the block opening at line i, open or not. The collecting walk
+// is not asked: it goes over the same blocks a second time.
+func (r *mdRenderer) fileFold(i, body, end int) {
+	if !r.collect {
+		r.texts.folds = append(r.texts.folds, mdFoldSpan{line: i + r.srcBase, body: body + r.srcBase, end: end + r.srcBase})
+	}
+}
+
 // ToggleMDFold opens or closes the fold a link destination names, and
 // reports whether it named one.
 //
 // The set holds the folds NOT in their author's state, by source line, and
 // belongs to one revision of the text: after an edit the lines are other
-// lines, and starting over beats opening the wrong block.
+// lines. mdFoldState takes the set along, dropping every block it isn't sure
+// of, since starting over beats opening the wrong one (markdownplace.go).
 func (t *Tab) ToggleMDFold(dest string) bool {
 	num, ok := strings.CutPrefix(dest, MDFoldPrefix)
 	if !ok {
@@ -212,8 +222,8 @@ func (t *Tab) ToggleMDFold(dest string) bool {
 
 // toggleMDFold opens or closes the fold whose tag is on a source line.
 func (t *Tab) toggleMDFold(line int) {
-	if t.mdFolds == nil || t.mdFoldsRev != t.EditRev {
-		t.mdFolds, t.mdFoldsRev = map[int]bool{}, t.EditRev
+	if t.mdFoldState() == nil {
+		t.mdFolds = map[int]bool{}
 	}
 	if t.mdFolds[line] = !t.mdFolds[line]; !t.mdFolds[line] {
 		delete(t.mdFolds, line) // so equal states are equal maps (MDReturnTo)
@@ -224,7 +234,7 @@ func (t *Tab) toggleMDFold(line int) {
 // mdFoldState is the toggled set for the text as it is now.
 func (t *Tab) mdFoldState() map[int]bool {
 	if t.mdFoldsRev != t.EditRev {
-		return nil
+		t.mdFolds, t.mdFoldsRev = t.mdCarryFolds(), t.EditRev
 	}
 	return t.mdFolds
 }

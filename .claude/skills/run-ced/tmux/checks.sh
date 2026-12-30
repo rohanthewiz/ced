@@ -187,6 +187,10 @@ check "N-070 click on the quit button asks first" has 'Close the editor' \
 check "N-070 click on the menu button opens the menu" has 'Quit editor' \
   "$OPEN;{esc}[<0{semi}36{semi}1M;60@{esc}[<0{semi}36{semi}1m;900@SNAP;$QUIT"
 
+# N-066 · the star after the project's name (column 7 of " work ⭑")
+check "N-066 click on the star asks for Recent folders (none in a fresh home)" has 'No other recent folders' \
+  "2500@$(click 7 2);900@SNAP;300@{esc};$QUIT"
+
 # N-073 · resting the pointer on ≡ (a motion report, button 35) shows its
 # label after ~½s — tmux forwards motion only to an app that asked for it.
 check "N-073 hover label on the menu button" has 'Action menu' \
@@ -225,6 +229,9 @@ check "N-145 spelling underline reaches the outer terminal (untouched tmux)" ul 
 # plain line with the ink still there. And the cursor is a bar (CSI 5 q), which
 # tmux passes on with no setting.
 OPEN_BAD='2500@;300@{esc}p;500@bad.json;700@{enter};1500@'
+# N-010 · the pointer resting on the underlined comma (motion, no button)
+check "N-010 resting on an underline shows the problem" has '│ ✗ trailing comma.*(ced)' \
+  "${OPEN_BAD}{esc}[<35{semi}60{semi}12M;200@{esc}[<35{semi}45{semi}2M;900@SNAP;$QUIT"
 check "N-180 a problem's wave and colour reach the outer terminal (recommended tmux.conf)" ul '"," ul=3 fg=.* ulc=[^-]' \
   "$OPEN_BAD;SNAP;$QUIT" tmux.conf
 check "N-180 a problem is a plain line in an untouched tmux" ul '"," ul=1 fg=.* ulc=-' \
@@ -419,5 +426,5 @@ SNAPCMD=
 
 wait
 cat "$results"/*
-echo "$(grep -c ^PASS "$results"/* | awk -F: '{t+=$2} END {print t}') passed, $(grep -l ^FAIL "$results"/* | wc -l | tr -d ' ') failed"
+echo "$(cat "$results"/* | grep -c ^PASS) passed, $(cat "$results"/* | grep -c ^FAIL) failed"
 ! grep -q ^FAIL "$results"/*

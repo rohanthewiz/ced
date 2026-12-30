@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-190**
+**Next ID: N-191**
 
 ## Open
 
@@ -104,13 +104,12 @@ as a new Open item. Split out of Open on 2026-10-07; each item kept its ID
 and `raised`.
 
 - **N-010** · raised `2026-0921-0801-lsp-diagnostic-messages` · value low
-  Try the diagnostic pointer tooltip in a REAL terminal (plain tmux, cats,
-  macOS Terminal.app): do motion events reach it, does 250ms feel right.
-  `run-ced` CAN send motion (SGR button 35, `{esc}[<35{semi}X{semi}YM`)
-  and the tooltip opens on the underline in the real binary
-  (2026-09-30); what stays is a person's hand check. Value lowered from
-  medium: the caret-line note (`diagnote.go`) now answers in a terminal
-  with no motion at all, so the tooltip is no longer the only mouse door.
+  The diagnostic pointer tooltip in macOS Terminal.app: do motion events reach
+  it, and does 250ms feel right? 2026-12-29
+  (`2026-1229-1807-n189-n190-star-click-conflict-gutter`): it opens
+  in cats (0.3 s after the pointer stops) and through tmux (`checks.sh`), and
+  closes when the pointer leaves. The caret-line note (`diagnote.go`) answers
+  in a terminal with no motion at all.
 
 - **N-026** · raised `2026-0921-0932-next-list-run` · value low
   cats-side: `"KeyA"` is now in `CMD_TO_PANE` (cats `bd18905`,
@@ -120,6 +119,10 @@ and `raised`.
   app, the lesson ⌘E taught (`ed4962c`; Chrome resolved its ⌘E as a menu
   item and never dispatched it). Both are expected to deliver it; close
   on confirmation.
+  2026-12-29
+  (`2026-1229-1807-n189-n190-star-click-conflict-gutter`): with real key events in headless Chrome
+  the page hands ⌘A to ced and ced acts on it. A headless browser has no menu
+  bar to take a chord first, so real Chrome and the mac app are still to try.
 
 - **N-040** · raised `2026-0930-2025-tab-groups` · value low
   Tab groups in macOS Terminal.app: does the plain line under a group's tabs
@@ -129,16 +132,13 @@ and `raised`.
   themes.
 
 - **N-047** · raised `2026-1003-2042-cherry-pick-and-conflicts-ui` · value low
-  The conflict UI has only been driven through `run-ced`'s emulator. Hand
-  check in tmux, cats and macOS Terminal.app: the side washes' contrast
-  (light themes especially), a real mouse click on the `<<<<<<<` lens,
-  and the cats "blocked" badge firing on a stop (`conflictPanel.unseen`).
-  Since `2026-1017-2208-conflict-side-names` also: the side names
-  (conflictsides.go) on a real `git rebase` stop — "yours" on the lower
-  side, the `=======` label's ▲/▼ colours readable on the grey wash
-  (pinned at 4.5:1 in tests; drawn correctly by the run-ced PTY capture
-  on a real rebase stop, but never seen in tmux, cats or Terminal.app),
-  and a conflicted `stash pop` keeping the plain current / incoming words.
+  The conflict UI in macOS Terminal.app: the washes and the lens by eye.
+  2026-12-29
+  (`2026-1229-1807-n189-n190-star-click-conflict-gutter`): in cats the washes and the ▲/▼ names read
+  on Tokyo Night and both light themes (the line numbers didn't: N-190), a
+  click on the lens resolves the block, and the "blocked" badge comes up when
+  ced's own cherry-pick stops and goes at the next click. A real `git rebase`
+  stop names yours below, and a `stash pop` keeps current / incoming.
 
 - **N-057** · raised `2026-1008-1724-tree-open-finder-terminal-shell-cmd` · value low
   The new tree rows' host branches have only run behind the `hostRun`
@@ -149,15 +149,12 @@ and `raised`.
   The cats branch and ced's panel branch DID run in the real binary.
 
 - **N-066** · raised `2026-1015-1640-tree-recent-folders-star` · value low
-  The tree's recent-folders star has only been seen through run-ced's
-  emulator, which doesn't measure glyph width. It went `★` (muted, too
-  faint) → emoji `⭐` (two cells, too big) → `★` bold gold (a little
-  small) → `⭑` (U+2B51, NEUTRAL width) bold gold, one cell. Size seen
-  and approved in cats on 2026-10-16. In SF Mono's fallback ⭑ is a few
-  pixels wider than its cell. Still to hand check in macOS Terminal.app,
-  tmux and cats: the overhang doesn't clip or smear into the splitter
-  when a narrow panel pins it to the last column, and a real click on it
-  opens Recent folders.
+  The tree's recent-folders star (`⭑`) in macOS Terminal.app: does its overhang
+  clip or smear into the splitter when a long project name pins it to the last
+  column? 2026-12-29
+  (`2026-1229-1807-n189-n190-star-click-conflict-gutter`): in cats it does neither, and a
+  click opens Recent folders there too, once N-189 was fixed. tmux passes the
+  click on (`checks.sh`).
 
 - **N-067** · raised `2026-1016-1651-postgres-sql-formatting` · value low
   PostgreSQL formatting's external rung has only run with stubbed
@@ -178,21 +175,6 @@ and `raised`.
   a four-space-indented lower-case .sql file (argv `pg_format -i --tabs
   | --spaces N --keyword-case 1|2`), and a root `.pg_format` (`-c`)
   winning.
-
-- **N-070** · raised `2026-1016-1849-tree-star-find-files-quit-button` · value low
-  The ✕ quit button left of ≡ (quitbutton.go) has only run in tests and
-  run-ced's emulator. Hand check in cats and tmux: a real click on any
-  of its three cells opens "Close the editor?" (dirty tabs → Save /
-  Discard / Cancel), the red ✕ reads as distinct from the tree header's
-  muted ✕ a few cells left, and the ≡ beside it still opens the menu.
-  Since `2026-1018-2005-quit-button-tweaks-0.6.1` (ced 0.6.1) the ✕ is a
-  DESATURATED red and the clean-tabs confirm opens on Yes: also check the
-  dusty red still reads as "close the editor" (not as muted chrome) in a
-  couple of themes, and that click + Enter quits.
-  2026-11-17 (`2026-1117-2326-n139-n151-tmux-harness-clipboard`, N-139 harness, tmux 3.5a): a scripted click on
-  ✕ through tmux's mouse forwarding opens "Close the editor?", and a click
-  on ≡ opens the menu — PASS. Still by hand: the dusty red by eye, cats,
-  click + Enter quitting.
 
 - **N-073** · raised `2026-1017-2044-button-hover-labels` · value medium
   Button hover labels in macOS Terminal + tmux: resting on a button shows its
@@ -231,6 +213,10 @@ and `raised`.
   Chrome may resolve it natively the way it does ⌘E (`ed4962c`). If it
   does, note it in metakeys.go / 20-keys.js like ⌘E; Esc j stays the way
   in.
+  2026-12-29
+  (`2026-1229-1807-n189-n190-star-click-conflict-gutter`): with real key events in headless Chrome
+  the page hands all four, and ⌘⇧↓, to ced and ced acts on it. A headless browser has no menu
+  bar to take a chord first, so real Chrome and the mac app are still to try.
 
 - **N-096** · raised `2026-1027-1312-ai-draft-queued-claim` · value medium
   **First-use ✦ drafts with a real agent.** Fixed in `2026-1027-1312-ai-draft-queued-claim`: the commit
@@ -258,46 +244,10 @@ and `raised`.
   relaunch) and Chrome too. Chrome's own File > Open is the doubtful
   one; if Chrome keeps the chord, give ⌘O the help row's `†` and note it
   in metakeys.go / 20-keys.js as ⌘E is.
-
-- **N-104** · raised `2026-1028-1801-tab-bar-red-tint` · value low
-  **The red-tinted tab strip by eye.** `tabbar-bg` (sidebar-bg + 8% err)
-  was seen only through run-ced's PTY capture on Darcula (`#352929`), and
-  on the other themes only as numbers in tests. Look at it in a real
-  terminal on a dark theme and on both light themes, where it comes out
-  pinkish beige (`#edd9c8` solarized-light, `#efe5e7` corporate): does it
-  read as a tint rather than a stain, and does the active tab still lift
-  out of the strip? If it is wrong, the knob is `tabBarTint` in
-  theme/palette.go.
-
-- **N-105** · raised `2026-1030-1649-markdown-preview-contrast` · value low
-  **The lifted markdown preview colours by eye.** Body text is now lifted
-  to 9:1 and the other text roles to 7:1 (`mdBodyContrast`, `mdInkContrast`
-  → `inkFloor`), and prose takes no syntax hue: inline code is the slab's
-  neutral ink, headings / rules / bullets the one accent
-  (`2026-1108-2028-markdown-preview-contrast`). Fenced syntax colours get
-  back what the code slab took (`slabInk`). Seen only through run-ced's
-  PTY capture on Darcula (inline code `#cbd4dd`, 7.24:1) and a seeded
-  Cats green palette, and as numbers for the other built-ins. Look at a
-  real document in a real terminal on Darcula, Cats green, a Solarized
-  and a light theme: does inline code still read as code with only the
-  slab marking it, do h2 and h3 stay distinct with one accent, is
-  Solarized's lifted body text acceptable, and do fenced comments stay
-  quieter than the code? The two constants, then lift step granularity
-  (tenths, up to one step of overshoot), are the knobs if a colour lands
-  too pale.
-
-- **N-106** · raised `2026-1031-0200-menu-search-box-splitters` · value low
-  **The ≡ menu's search box and splits by eye.** Seen only through
-  run-ced's PTY capture (Tokyo Night and the cats host theme). In a real
-  terminal, inside tmux and in cats, check three things. First, the
-  terminal caret really shows in the box while the menu is up (`drawMenu`
-  ends with `ShowCursor` now, not `HideCursor`). Second, the field reads
-  as a box: its fill (BG) stands off the menu (LineHL) by only 1.06:1 on
-  Tokyo Night, the same as the palette's input always has. Third, typing
-  turns the menu into the palette without a visible jump. Also look at
-  the dotted splits on both light themes. If the box is too faint, the
-  fill is in `drawMenuSearchBox`; if the splits are too loud or too
-  faint, the knob is `menuSplitContrast`.
+  2026-12-29
+  (`2026-1229-1807-n189-n190-star-click-conflict-gutter`): with real key events in headless Chrome
+  the page hands ⌘O to ced and ced acts on it. A headless browser has no menu
+  bar to take a chord first, so real Chrome and the mac app are still to try.
 
 - **N-159** · raised `2026-1222-1503-markdown-preview-links` · value low
   Hand check of preview links in a real terminal: an `https://` link
@@ -434,6 +384,32 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1807-n189-n190-star-click-conflict-gutter` —
+  **N-106** The ≡ menu in cats: the caret stands in the search box, the box reads as
+  one, typing turns the menu into the palette in the same frame, and the dotted
+  splits read on both light themes. In tmux only the text was checked.
+
+- closed 2026-12-29, `2026-1229-1807-n189-n190-star-click-conflict-gutter` —
+  **N-105** The preview's colours in cats, by screenshot on Darcula, cats-green,
+  solarized-dark and corporate: inline code reads as code by its slab, h2 (ruled)
+  and h3 stay apart, body text is easy to read. Fenced comments are quieter than
+  the code on all but cats-green, whose own comment grey is that bright.
+
+- closed 2026-12-29, `2026-1229-1807-n189-n190-star-click-conflict-gutter` —
+  **N-104** The red-tinted tab strip in cats, by screenshot on five dark and both
+  light themes: a tint, and the active tab lifts out. On solarized-dark it comes
+  out grey rather than red.
+
+- closed 2026-12-29, `2026-1229-1807-n189-n190-star-click-conflict-gutter` —
+  **N-070** The ✕ beside ≡ in cats: each of its three cells asks, with unsaved edits
+  it offers Save / Discard / Cancel, ≡ still opens the menu, and a click then
+  Enter quits. The dusty red reads on eight themes. tmux passed on 2026-11-17.
+
+- closed 2026-12-29, `2026-1229-1807-n189-n190-star-click-conflict-gutter` —
+  **N-190** Raised and closed: line numbers on a conflict's washed rows were nearly
+  gone (1.15:1 on cool-blue, 1.25:1 on Tokyo Night). `washedNumberInk` gives
+  back the contrast the wash took. Pinned on every built-in theme, seen in cats.
 
 - closed 2026-12-29, `2026-1229-1807-n189-n190-star-click-conflict-gutter` —
   **N-189** Raised and closed: a click on the tree's star did nothing when the

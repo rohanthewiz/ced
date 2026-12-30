@@ -2064,6 +2064,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   Picker keeps the current theme. ≡ View rows.
 - `Theme.Subtle` never inks WORDS (N-187): a control that is off takes `offInk`,
   quiet text `liftToContrast(th.Muted, bg)`.
+- Text on a WASHED row is measured against the wash, not the page
+  (`washedNumberInk`, N-190): a wash gives back the contrast it takes.
 - When adding a color, check it against the background AND its
   neighbours — "ambient, keep it quiet" ships invisible colors.
   `conflict-incoming` is CHOSEN, not aliased (`conflictIncomingHue`): the

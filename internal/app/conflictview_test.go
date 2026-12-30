@@ -15,6 +15,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/rohanthewiz/ced/internal/editor"
+	"github.com/rohanthewiz/ced/internal/theme"
 )
 
 // conflictText is one two-way block between ordinary lines.
@@ -288,5 +289,45 @@ func TestRender_ConflictRowsAreWashed(t *testing.T) {
 	}
 	if bgAt(0) == a.theme.ConflictCurrent {
 		t.Error("a line outside the block is washed")
+	}
+}
+
+// TestRender_LineNumbersReadOnAWash pins N-190 on every built-in: a line
+// number on a conflict row stands off its wash at least as far as numbers
+// stand off the page. Tokyo Night's were left at 1.25:1, cool-blue's at 1.15.
+func TestRender_LineNumbersReadOnAWash(t *testing.T) {
+	a, _ := conflictTestApp(t, "a.go")
+	tab := a.activeTabPtr()
+	tab.Cursor = editor.Position{Line: 6} // off the block: a caret's number has its own ink
+	for _, spec := range theme.Builtins() {
+		th, err := spec.Resolve()
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.theme = th
+		a.draw()
+		ex, ey, _, _ := a.editorRect()
+		page := theme.ContrastRatio(th.Muted, th.BG)
+		washed := 0
+		for line := 0; line < 6; line++ {
+			// The last digit of the number, wherever the gutter ends.
+			for x := ex; x < ex+8; x++ {
+				r, _, st, _ := a.screen.GetContent(x, ey+line)
+				if r != rune('1'+line) {
+					continue
+				}
+				fg, bg, _ := st.Decompose()
+				if bg != th.BG {
+					washed++
+				}
+				if got := theme.ContrastRatio(fg, bg); got < page {
+					t.Errorf("%s line %d: number at %.2f:1, want the page's %.2f", spec.Name, line+1, got, page)
+				}
+				break
+			}
+		}
+		if washed < 5 {
+			t.Errorf("%s: only %d washed rows seen; the fixture proves nothing", spec.Name, washed)
+		}
 	}
 }

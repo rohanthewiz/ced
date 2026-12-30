@@ -1529,6 +1529,9 @@ func (t *Tab) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 				// Gutter / line number, right-aligned with one trailing space.
 				numStr := fmt.Sprintf("%*d", gutterWidth-1, lineIdx+1)
 				gutterStyle := tcell.StyleDefault.Background(lineBg).Foreground(th.Muted)
+				if _, washed := washes[lineIdx]; washed {
+					gutterStyle = gutterStyle.Foreground(washedNumberInk(th, lineBg))
+				}
 				if caretLines[lineIdx] {
 					// A caret's line number takes the BODY text color, bolded.
 					// Not AccentSoft (what this used to be): that is a hue,

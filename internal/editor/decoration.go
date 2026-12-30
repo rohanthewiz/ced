@@ -199,6 +199,14 @@ type LineWashSource interface {
 	LineWashes(t *Tab, th theme.Theme, firstLine, lastLine int) map[int]tcell.Color
 }
 
+// washedNumberInk is the line number's ink on a washed row: Muted, moved
+// until it stands off the wash as far as it stands off the page. A conflict
+// wash takes most of that distance (1.15:1 was left on cool-blue, N-190), and
+// a wash is meant to colour the row, not to hide where in the file it is.
+func washedNumberInk(th theme.Theme, wash tcell.Color) tcell.Color {
+	return theme.LiftToContrast(th.Muted, wash, theme.ContrastRatio(th.Muted, th.BG))
+}
+
 // collectLineWashes gathers the row tints for the visible window. nil
 // when no source washes anything, which is every tab not mid-conflict.
 func (t *Tab) collectLineWashes(th theme.Theme, firstLine, lastLine int) map[int]tcell.Color {

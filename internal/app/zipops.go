@@ -51,6 +51,7 @@ type zipDoneEvent struct {
 	when time.Time
 	dest string
 	err  error
+	job  *fileJob
 }
 
 // When satisfies the tcell.Event interface.
@@ -284,11 +285,11 @@ func (a *App) startZip(src string) {
 		return
 	}
 	a.flash("Zipping " + filepath.Base(src) + "…")
-	scr := a.screen
+	scr, job := a.screen, a.fileJobBegin("zipping "+filepath.Base(src))
 	go func() {
 		defer crash.Recover()
 		err := createZip(src, dest)
-		postResult(scr, &zipDoneEvent{when: time.Now(), dest: dest, err: err})
+		postResult(scr, &zipDoneEvent{when: time.Now(), dest: dest, err: err, job: job})
 	}()
 }
 
@@ -324,12 +325,12 @@ func (a *App) startZipSet(srcs []string) {
 		return
 	}
 	a.flash(fmt.Sprintf("Zipping %d items…", len(srcs)))
-	scr := a.screen
+	scr, job := a.screen, a.fileJobBegin(fmt.Sprintf("zipping %d items", len(srcs)))
 	paths := append([]string(nil), srcs...)
 	go func() {
 		defer crash.Recover()
 		err := createZipMulti(paths, base, dest)
-		postResult(scr, &zipDoneEvent{when: time.Now(), dest: dest, err: err})
+		postResult(scr, &zipDoneEvent{when: time.Now(), dest: dest, err: err, job: job})
 	}()
 }
 
@@ -373,6 +374,7 @@ func (a *App) handleZipDone(e *zipDoneEvent) {
 	if e == nil {
 		return
 	}
+	a.fileJobEnd(e.job)
 	if e.err != nil {
 		a.flash("Zip failed: " + e.err.Error())
 		return

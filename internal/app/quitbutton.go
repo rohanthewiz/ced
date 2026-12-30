@@ -76,9 +76,10 @@ func (a *App) drawQuitButton() {
 // requestQuitFromButton is the ✕ click: confirm, then quit through
 // menuQuit. With unsaved tabs menuQuit's own Save/Discard/Cancel modal is
 // the confirmation, so it is opened directly rather than stacking a
-// second question in front of it.
+// second question in front of it. So is its question about a file job that is
+// still running (filejobs.go).
 func (a *App) requestQuitFromButton() {
-	if a.dirtyTabCount() > 0 {
+	if a.dirtyTabCount() > 0 || len(a.fileJobs) > 0 {
 		a.menuQuit()
 		return
 	}

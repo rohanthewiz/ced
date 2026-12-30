@@ -163,8 +163,10 @@ The goals, in order:
     to…), or with **Copy** and then **Move here** on the destination in the
     tree. Open tabs follow, unsaved edits included. Nothing is overwritten:
     if the name is taken, ced asks whether to keep both under a new name.
-    Moving to another disk copies first and deletes the original after; a
-    file that changed meanwhile is kept, and you are told.
+    Moving to another disk copies first, waits until the copy is really on
+    that disk, and deletes the original after; a file that changed meanwhile
+    is kept, and you are told. While files are still being copied, moved,
+    zipped or extracted, quitting asks first.
   - **Drag** a row of the tree onto a folder to move it there. A ticked row
     takes all the ticked ones along. The folder it would go into lights up,
     dropping on a file means the folder that file is in, and resting on the

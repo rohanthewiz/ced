@@ -102,6 +102,7 @@ type pasteDoneEvent struct {
 	// buffered counts files written from an open tab's unsaved buffer
 	// rather than from disk (copyTreeWith), so the flash can say so.
 	buffered int
+	job      *fileJob
 }
 
 // When satisfies the tcell.Event interface.
@@ -637,7 +638,11 @@ func (a *App) dirtyBufferOverlay(srcs []string) (map[string][]byte, error) {
 // overlay is read by the goroutine only; the caller built it on the main
 // loop and never touches it again, so no lock is needed.
 func (a *App) runCopyPlan(plan []copyPlanItem, overlay map[string][]byte, into string) {
-	scr := a.screen
+	what := "copying " + copyToWhat(planSources(plan))
+	if into != "" {
+		what += " to " + displayPath(into)
+	}
+	scr, job := a.screen, a.fileJobBegin(what)
 	go func() {
 		defer crash.Recover()
 		var err error
@@ -666,7 +671,7 @@ func (a *App) runCopyPlan(plan []copyPlanItem, overlay map[string][]byte, into s
 		}
 		postResult(scr, &pasteDoneEvent{
 			when: time.Now(), dest: last, count: done, err: err,
-			into: into, src: lastSrc, buffered: buffered,
+			into: into, src: lastSrc, buffered: buffered, job: job,
 		})
 	}()
 }
@@ -678,6 +683,7 @@ func (a *App) handlePasteDone(e *pasteDoneEvent) {
 	if e == nil {
 		return
 	}
+	a.fileJobEnd(e.job)
 	if e.into != "" {
 		// A Copy to… run: its receipt names the destination (copyto.go).
 		a.handleCopyToDone(e)

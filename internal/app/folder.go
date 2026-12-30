@@ -373,7 +373,8 @@ func (a *App) restoreSession() {
 // requestOpenFolder validates a folder path and asks the process to
 // restart rooted there. Dirty buffers gate the switch through the same
 // unsaved-changes modal quitting uses — a folder switch discards the
-// whole workspace, so it owes the user exactly the warning an exit does.
+// whole workspace, so it owes the user exactly the warning an exit does. The
+// same goes for file work still running (filejobs.go).
 func (a *App) requestOpenFolder(path string) {
 	root, err := a.resolveFolder(path)
 	if err != nil {
@@ -387,6 +388,12 @@ func (a *App) requestOpenFolder(path string) {
 		a.flash("Already in " + displayPath(root))
 		return
 	}
+	a.afterFileJobs(func(app *App) { app.openFolderAskingToSave(root) })
+}
+
+// openFolderAskingToSave restarts rooted at root, by way of the unsaved-changes
+// dialog when a tab needs it.
+func (a *App) openFolderAskingToSave(root string) {
 	switchTo := func(app *App) {
 		app.nextRoot = root
 		app.quit = true

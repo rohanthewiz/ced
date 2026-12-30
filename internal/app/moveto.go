@@ -77,6 +77,7 @@ type moveRun struct {
 	missing int      // items that no longer exist
 	kept    []string // originals left because they changed during the copy
 	delErr  error    // the copy arrived but its original wouldn't delete
+	job     *fileJob // the background half, on another disk
 }
 
 // fail records an item that didn't move.
@@ -272,7 +273,9 @@ func (a *App) moveItems(run *moveRun, items []copyPlanItem) {
 	// The run ends minutes from now. Until then the move before it is no
 	// longer the last one, and undoing it could cross this one's copies.
 	a.lastMove = nil
-	a.flash("Moving to another disk: copying " + copyToWhat(planSources(far)) + "…")
+	what := copyToWhat(planSources(far))
+	a.flash("Moving to another disk: copying " + what + "…")
+	run.job = a.fileJobBegin("moving " + what + " to another disk")
 	scr := a.screen
 	go func() {
 		defer crash.Recover()
@@ -335,7 +338,10 @@ func (a *App) handleMoveCopied(e *moveCopiedEvent) {
 }
 
 // handleMoveDone lands a cross-disk move.
-func (a *App) handleMoveDone(e *moveDoneEvent) { a.finishMove(e.run) }
+func (a *App) handleMoveDone(e *moveDoneEvent) {
+	a.fileJobEnd(e.run.job)
+	a.finishMove(e.run)
+}
 
 // finishMove re-syncs the workspace, remembers the way back, and flashes the
 // receipt. The key is named only while it really means this move.

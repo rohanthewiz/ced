@@ -174,6 +174,7 @@ internal/app/
   copypaste.go copyto.go      File clipboard Copy/Paste; Copy to… a typed folder (one engine)
   fileclip.go                 The file clipboard shared with Finder and other ceds: hand over on Copy, ask on Paste
   moveto.go                   Move here (the file clipboard) / Move to… (typed); tabs follow
+  filejobs.go                 Background file work on a list; quitting or switching folders asks while there is any
   treedrag.go moveundo.go     Drag a tree row onto a folder (asks, then moves); the last move taken back
   extract.go trash.go         Extract an archive beside itself; Move to Trash
   spellcheck.go spellfix.go   Struct-tag spelling: underline source + lazy load; picker
@@ -1880,6 +1881,13 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   the delete) → `RemoveSource` → `moveDoneEvent`. RemoveSource deletes
   only entries still at the version recorded before the copy — never
   `os.RemoveAll`. Tests reach that path through the `moveRename` seam.
+- **A copy is on the disk before its original goes (transfer/flush.go,
+  N-197)**: `transfer.Copy` ends in one `syncfs` (Linux) or an fsync per file
+  and one full sync (macOS). Without it an APFS disk held nothing of the copy
+  when the receipt said "Moved".
+- **File work in the background is on a list (filejobs.go, N-198)**:
+  `fileJobBegin` at the start, `fileJobEnd` in the handler of its done event.
+  Quitting, ✕ and opening a folder go through `afterFileJobs`, which asks.
 - **Undo move (moveundo.go)**: ONE slot (`App.lastMove`), filed by
   `finishMove`; the way back is `moveItems` with the pairs turned round.
   Asks nothing, never overwrites, never "keeps both"; what couldn't go back

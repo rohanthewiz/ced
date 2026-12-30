@@ -1663,6 +1663,10 @@ type App struct {
 	// (moveundo.go). nil when there is none.
 	lastMove *moveUndo
 
+	// fileJobs is the file work running in the background, asked about before
+	// a quit (filejobs.go).
+	fileJobs []*fileJob
+
 	// findAllPin is the PINNED find-all list (findall.go): the same
 	// modal object moved out of the modal slot so it survives editor
 	// clicks and edits like the git panels do. nil when no list is
@@ -6158,6 +6162,12 @@ func (a *App) sidebarToggleLabel() string {
 // away.
 func (a *App) menuQuit() {
 	a.closeMenu()
+	a.afterFileJobs((*App).quitAskingToSave)
+}
+
+// quitAskingToSave quits, by way of the unsaved-changes dialog when a tab needs
+// it.
+func (a *App) quitAskingToSave() {
 	dirty := a.dirtyTabCount()
 	if dirty == 0 {
 		a.quit = true

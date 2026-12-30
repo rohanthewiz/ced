@@ -60,6 +60,7 @@ type extractDoneEvent struct {
 	when    time.Time
 	runs    []extracted
 	waiting []extracted
+	job     *fileJob
 }
 
 // When satisfies the tcell.Event interface.
@@ -92,9 +93,10 @@ func (a *App) startExtract(paths []string) {
 func (a *App) runExtract(paths []string, password string, waiting []extracted) {
 	a.flash("Extracting " + fileClipLabel(paths) + "…")
 	scr, srcs := a.screen, append([]string(nil), paths...)
+	job := a.fileJobBegin("extracting " + fileClipLabel(paths))
 	go func() {
 		defer crash.Recover()
-		done := &extractDoneEvent{waiting: waiting}
+		done := &extractDoneEvent{waiting: waiting, job: job}
 		for _, src := range srcs {
 			res, err := unpack.ExtractLocked(src, password, func(base string, isDir bool) string {
 				return uniquePastePath(filepath.Dir(src), base, isDir)
@@ -109,6 +111,7 @@ func (a *App) runExtract(paths []string, password string, waiting []extracted) {
 // handleExtractDone shows the result in the tree, flashes the receipt, and asks
 // for the password of the first archive that needs one.
 func (a *App) handleExtractDone(e *extractDoneEvent) {
+	a.fileJobEnd(e.job)
 	a.workspaceChanged()
 	if a.modal != nil || a.menuOpen {
 		a.flash(extractReceipt(append(e.runs, e.waiting...)))

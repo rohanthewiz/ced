@@ -81,17 +81,6 @@ plus the LSP work done in the seeding session itself
   before cats can show it, that is, do you run ced in one of those three?
   Step 5 of the UI plan.
 
-- **N-193** · raised `2026-1230-1447-n171-undo-move-and-tree-drag` · value medium
-  **A rare data race in a cats run test turns CI red.** The Linux job for
-  `8b2beff` failed on `TestCatsRunWillNotTypeIntoAnAgentsPane` alone.
-  `catsRun`'s goroutine reads the package variable `catsRunScrollGuard`
-  (`catsrun.go`), and `noRunGuard`'s cleanup writes it back when the test ends,
-  which can be sooner. Older than that commit: 1 run in 800 raced on `7141a1f`
-  too. ced never changes the variable, so nothing is wrong for users. The fix:
-  in `catsRun`, `guard := catsRunScrollGuard` before the `go func()`, and
-  `time.Sleep(guard)` inside it. Tried in a clone, not applied; 800 runs came
-  out clean, which for a race this rare proves little by itself.
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -390,6 +379,13 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-1612-n193-cats-run-guard-race` —
+  **N-193** `catsRun` reads `catsRunScrollGuard` before it starts its goroutine, so nothing in there touches the variable a test writes
+  back. `TestCatsRunTakesItsGuardAtLaunch` pins it without waiting for the race:
+  it holds the goroutine at `pane.split` while the variable changes, and failed 3
+  times out of 3 before the fix. The test that turned CI red then ran 1,500 times
+  clean under the race detector, on macOS.
 
 - closed 2026-12-30, `2026-1230-1310-n182-n096-n067-reader-place-agent-errors` —
   **N-192** Extract on 23 `.rar` files from libarchive's public test set, on

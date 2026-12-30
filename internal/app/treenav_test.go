@@ -199,3 +199,74 @@ func TestTreeClickFocusesAndSelects(t *testing.T) {
 		t.Fatalf("clicking should move the cursor to the clicked row, got %+v", a.tree.Selected)
 	}
 }
+
+// TestTreeYieldsToTheFileTheUserWentTo is N-196: with the keyboard in the tree,
+// going to a file, or to a place in the open one, by any other door leaves it in
+// the editor, so that what is typed next lands in the text.
+func TestTreeYieldsToTheFileTheUserWentTo(t *testing.T) {
+	root := t.TempDir()
+	one, two := filepath.Join(root, "one.txt"), filepath.Join(root, "two.txt")
+	for _, p := range []string{one, two} {
+		if err := os.WriteFile(p, []byte("first\nsecond\nthird\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, goThere := range map[string]func(a *App){
+		"open a file":           func(a *App) { a.openFile(filepath.Join(root, "two.txt")) },
+		"open one that is open": func(a *App) { a.openFile(two) },
+		"switch tabs":           func(a *App) { a.menuNextTab() },
+		"go to line": func(a *App) {
+			a.menuGoToLine()
+			for _, k := range []*tcell.EventKey{
+				tcell.NewEventKey(tcell.KeyRune, '3', tcell.ModNone), tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone),
+			} {
+				a.handleEvent(k)
+			}
+		},
+		"find": func(a *App) {
+			a.openFind()
+			for _, r := range "third" {
+				a.handleEvent(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
+			}
+			a.handleEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newTestApp(t, root)
+			a.openFile(one)
+			if name != "open a file" {
+				a.openFile(two)
+				a.switchToTab(0)
+			}
+			a.draw()
+			a.focusTree()
+			a.draw()
+			if !a.treeFocus {
+				t.Fatal("setup: the tree lost the keyboard by itself")
+			}
+			goThere(a)
+			a.draw()
+			if a.treeFocus {
+				t.Error("the tree still has the keyboard")
+			}
+		})
+	}
+}
+
+// TestTreeClickOnAFileKeepsTheKeyboard is the exception to it: the click was in
+// the tree, so arrows go on from the row, for a file already open too.
+func TestTreeClickOnAFileKeepsTheKeyboard(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "one.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestApp(t, root)
+	a.draw()
+	for range 2 {
+		a.sidebarClickNode(a.tree.VisibleNodes()[0])
+		a.draw()
+		if len(a.tabs) != 1 || !a.treeFocus {
+			t.Fatalf("%d tabs, tree focus %v; want the file open and the keyboard in the tree", len(a.tabs), a.treeFocus)
+		}
+	}
+}

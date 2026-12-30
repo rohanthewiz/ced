@@ -66,6 +66,11 @@ func (t *Tab) MarkJump() {
 	}
 }
 
+// JumpPending reports whether a jump (MarkJump) waits for the next Render to
+// show it. The app asks before that frame, to give the keyboard to the text the
+// user has just been taken to (app/treenav.go).
+func (t *Tab) JumpPending() bool { return t.jumpReveal }
+
 // jumpMarginFor is the margin a viewH-row view can afford: JumpMargin,
 // shrunk to a quarter of the view so a short pane keeps room for the
 // caret's row and some freedom between the two margins.

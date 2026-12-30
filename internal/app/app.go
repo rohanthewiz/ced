@@ -4875,6 +4875,7 @@ func (a *App) sidebarClickNode(n *filetree.Node) {
 	}
 	a.setActiveFolder(filepath.Dir(n.Path))
 	a.openFile(n.Path)
+	a.treeFocus = true // opening gave it to the editor; the click was in here
 }
 
 // setActiveFolder records path as the editor's current working folder and
@@ -5267,6 +5268,7 @@ func (a *App) openFile(path string) {
 				a.recordNav(from)
 			}
 			a.activeTab = i
+			a.treeFocus = false // see treenav.go's focus rules
 			a.touchRecentFile(path)
 			return
 		}
@@ -5282,6 +5284,7 @@ func (a *App) openFile(path string) {
 	a.wireTab(t)
 	a.tabs = append(a.tabs, t)
 	a.activeTab = len(a.tabs) - 1
+	a.treeFocus = false // see treenav.go's focus rules
 	// After the tab exists, so the ring only ever names files the editor
 	// actually got open — a NewTab that failed above returned already.
 	a.touchRecentFile(path)
@@ -6220,6 +6223,7 @@ func (a *App) draw() {
 		} else {
 			a.tree.ActiveFile = ""
 		}
+		a.treeYieldsToJump()
 		// Same re-sync for the keyboard-focus flag: the render is the
 		// only consumer, and pushing it here beats chasing every place
 		// treeFocus flips.

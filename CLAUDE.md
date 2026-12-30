@@ -1829,6 +1829,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   only Space and `*` on an empty pattern. Tab/Shift-Tab cycle. Scope =
   expanded active folder else project, captured on first rune. Visible
   rows only. Paint = `FindMatch` + bold after the row.
+- **Keyboard focus (treenav.go, N-196)**: whatever takes the user to a file or
+  to a place in the open one gives the keyboard to the editor (`openFile`,
+  `switchToTab`, `treeYieldsToJump` for anything that ends in `MarkJump`). Only
+  a click on a file's row keeps it in the tree.
 - **Marks (treemarks.go)**: the tick borrows the row's leading blank cell
   (`TestMarks_TickCostsNoWidth`); keyed by PATH; `MarkedNodes` walks the
   loaded tree in order. Bulk marking only over visible rows;

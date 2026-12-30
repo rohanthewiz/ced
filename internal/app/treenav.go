@@ -33,9 +33,15 @@
 // gesture keeps working from inside the tree (Esc-s still saves,
 // Esc-Esc still opens the menu). All OTHER keys are claimed while the
 // tree has focus — a keystroke aimed at the tree must never leak into
-// the buffer as an edit. Clicking anywhere outside the sidebar (or
-// opening a file) hands focus back to the editor, the same
-// click-where-you-want-to-type model the other panels follow.
+// the buffer as an edit.
+//
+// Whatever takes the user to a file hands the focus back to the editor: a
+// click outside the sidebar, opening a file or switching to one from anywhere
+// (openFile, switchToTab), and a jump inside the one that is open, such as Go to
+// line or a find hit (treeYieldsToJump). Typing is meant for the text then, and
+// before N-196 it was taken for a search in the tree. The one exception is a
+// click on a file's row: it opens the file and keeps the keyboard here, so that
+// arrows go on from there.
 
 package app
 
@@ -60,6 +66,22 @@ func (a *App) menuFocusTree() {
 		a.showTool(toolProject)
 	}
 	a.focusTree()
+}
+
+// treeYieldsToJump gives the keyboard to the editor when the caret has just been
+// taken somewhere there. Every jump ends in Tab.MarkJump and is shown by the
+// frame after it, so the frame is the one place that sees them all.
+func (a *App) treeYieldsToJump() {
+	if !a.treeFocus {
+		return
+	}
+	// Without rows no frame will show the jump, and it would be pending, and
+	// take the focus, forever.
+	if tab := a.activeTabPtr(); tab != nil && tab.JumpPending() {
+		if _, _, _, h := a.editorRect(); h > 0 {
+			a.treeFocus = false
+		}
+	}
 }
 
 // focusTree gives the tree the keyboard and makes sure the cursor

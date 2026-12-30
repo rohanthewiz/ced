@@ -471,6 +471,7 @@ func (a *App) switchToTab(idx int) {
 	// switcher, the overflow button — gets it for free. See autosave.go.
 	a.autoSaveDepartingTab(a.activeTab)
 	a.activeTab = idx
+	a.treeFocus = false // the user went to a file (treenav.go's focus rules)
 	// Being the one funnel is also why the recent-files ring is touched
 	// here rather than in each surface: a tab switched to by ANY means is
 	// a file visited, and the ring's head has to stay the file on screen

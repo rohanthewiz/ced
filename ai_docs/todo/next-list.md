@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-196**
+**Next ID: N-197**
 
 ## Open
 
@@ -155,30 +155,6 @@ and `raised`.
   ◇ show, crossing `Actions ▾` doesn't flicker, and a key closes the label and
   still counts. In tmux ≡ and ▼.
 
-- **N-078** · raised `2026-1020-1857-push-receipt-pr-link` · value medium
-  The push receipt rework (ced 0.6.5) has run only in unit tests on a
-  simulated screen. Hand check a REAL first push of a new branch to
-  GitHub from the Push dialog, in tmux and in cats: the whole output is
-  shown, the `pull/new/<branch>` URL sits on one row (terminal
-  Cmd/Shift-click opens it), `[ Copy link ]` lands it on the Mac
-  clipboard over SSH (OSC 52 through tmux), `[ Open link ]` opens the
-  browser locally, the box stays until a key or click (no timer since
-  2026-12-17), and ≡ Git "Show last push output" brings it back. Also
-  try ≡ Git "New branch…" (bad name → git's refusal modal; dirty tree →
-  the "changes come along" hint).
-  2026-11-17 (`2026-1117-2326-n139-n151-tmux-harness-clipboard`, N-139 harness): OSC 52 through tmux reaches the
-  outer terminal ONLY with `allow-passthrough on`; an untouched tmux 3.5a
-  drops it — raised as N-151 ([ Copy link ] uses the same path).
-  2026-11-17: N-151 fixed that — an untouched tmux now passes too
-  (`tmux load-buffer -w`); `checks.sh` 9/9.
-  2026-12-30 (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): a new
-  branch pushed in real tmux to a remote that answers in GitHub's words. The URL
-  is on one row at 100 columns and the box is still there after 9 seconds;
-  `[ Copy link ]` reaches the outer terminal with either tmux.conf, `[ Open link ]`
-  opens it, a key closes the box and "Show last push output" brings it back; a bad
-  branch name and the "changes come along" hint as described. Left: GitHub itself,
-  over SSH from the Mac, and in cats.
-
 - **N-088** · raised `2026-1025-2017-cmd-up-down-l-g-chords` · value medium
   ⌘↑ / ⌘↓ (top / end of file, ⌘⇧ selecting; the markdown preview's top /
   bottom), ⌘L (Go to line, moved from ⌘G) and ⌘G (git panel toggle) ran
@@ -221,8 +197,10 @@ and `raised`.
   label were seen in the real binary. 2026-12-30
   (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): on a Linux box in
   tmux, with a desktop the link goes to `xdg-open` (a stand-in), without one it is
-  in the outer terminal's clipboard and the status bar says so. Left: a real
-  browser opening, and the question about double-click, which is yours.
+  in the outer terminal's clipboard and the status bar says so. 2026-12-30
+  (`2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc`): on the Mac a click on a link in the real binary opened it in Chrome (a
+  small local server saw the browser ask for the page). Left: the question about
+  double-click, which is yours.
 
 - **N-171** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
   Undo a move, and drag a tree row onto a folder. Both are built
@@ -232,6 +210,13 @@ and `raised`.
   seen by hand: a drag over a **slow SSH link**, which the question on every drop
   is there for (is it enough, and is it in the way when the link is fast?); a
   drag with a **trackpad**; and `⌘Z` in the tree in a host that sends it.
+  2026-12-30 (`2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc`): the slow link, by script. Over a real ssh with 400 ms there
+  and back, then with uneven delays and 3% of the packets lost, the question names
+  the row pressed and the folder under the release, also when everything arrives in
+  one clump; an Enter sent blind moves nothing; Yes and `Esc u` work; a list that
+  scrolls on at the edge asks about the folder it stopped at. Esc was lost when the
+  release came right behind it, which was N-195. Left: the trackpad, `⌘Z`, and
+  whether the question is in the way on a fast link, which is yours.
 
 - **N-173** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
   Hand check of Move, Extract and Trash. Seen in the real binary on macOS:
@@ -267,7 +252,12 @@ and `raised`.
   after stray text and a change of focus; stray text goes in cats too.
   2026-12-30 (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): after a
   theme switch the screen is what drawing it from nothing gives, colours included.
-  Left: the ordinary use, and ssh.
+  2026-12-30 (`2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc`): over a real ssh to a Linux box, 200×60, typing. A key is 290
+  bytes where it was 89,000 before the change (in tmux 110 and 41,000). On a link
+  of 200 ms there and back and 1 Mbit/s, 40 keys at ten a second were all on the
+  screen 0.4 s after the last, against 10.9 s before (in tmux 0.1 and 3.9). After
+  the ≡ menu, the finder and the palette the screen is cell for cell, colours
+  included, what it is without them. Left: the hour's ordinary use.
 
 - **N-180** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
   **The wave, the dots and the bar cursor by eye.** Built in
@@ -379,6 +369,27 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` —
+  **N-078** The push receipt with GitHub itself: a new branch of this repository
+  pushed from the Push dialog, once in a plain terminal on the Mac and once in
+  cats, by real keys and clicks (a scratch cats, headless Chrome). GitHub's whole
+  answer is shown with the `pull/new/…` link on one row, the box is there 9 and
+  16 seconds later, `[ Copy link ]` hands over the link, a key closes the box and
+  "Show last push output" brings it back. Both branches are deleted again. A copy
+  gets out of an ssh session, with an untouched tmux at the far end and without
+  one, and a link does open the browser (N-159). The rest passed in tmux before.
+
+- closed 2026-12-30, `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` —
+  **N-196** · raised `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` · value medium —
+  **After a click in the file tree, what was typed went on searching the tree**,
+  even when a file had been opened by the finder since, or the caret sent somewhere
+  by Go to line or Find. The rule was written down (`treenav.go`: opening a file
+  hands the keyboard back) and kept only by Enter in the tree. `openFile` and
+  `switchToTab` keep it now, and any jump inside the open file does
+  (`treeYieldsToJump`). A click on a file's row still leaves the keyboard in the
+  tree. The terminal and the chat keep it as before: there, opening a file to look
+  at while typing on is a use of its own.
 
 - closed 2026-12-30, `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` —
   **N-195** · raised `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` · value high —

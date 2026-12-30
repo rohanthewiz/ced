@@ -662,10 +662,11 @@ func (a *App) chatCommitSuggestDone(e *chatTurnDoneEvent) {
 		return
 	}
 	a.chat.commitSuggest = nil
-	if e.err != nil || e.stopReason == "cancelled" {
-		return // handleChatTurnDone already wrote the reason
+	text, ok := a.chatDraftText(e, req.mark, "commit message")
+	if !ok {
+		return
 	}
-	subject := commitSubject(a.chatAgentTextSince(req.mark))
+	subject := commitSubject(text)
 	if subject == "" {
 		a.flash("No commit message suggested")
 		return
@@ -680,6 +681,50 @@ func (a *App) chatCommitSuggestDone(e *chatTurnDoneEvent) {
 	// Reopened through the scope, not openCommitPromptDraft's file form,
 	// so a commit-all request comes back as a commit-all prompt.
 	a.openCommitPromptWith(commitScope{files: req.files, all: req.all}, subject, true, req.trailer)
+}
+
+// chatDraftText is the answer to a turn that asked for a draft, or false when
+// the turn didn't give one. what names the draft for the flash that says so.
+//
+// A failure has to be told from an answer here, because what comes back goes into
+// a field one Enter away from being committed, or saved as a note. The protocol
+// doesn't always help: Copilot's server ends a turn it could not run (a used-up
+// quota, say) like any other, with "Error: You have exceeded your monthly quota"
+// as the agent's words.
+func (a *App) chatDraftText(e *chatTurnDoneEvent, mark int, what string) (string, bool) {
+	if e.err != nil || e.stopReason == "cancelled" {
+		return "", false // handleChatTurnDone already wrote the reason
+	}
+	if e.stopReason == "refusal" {
+		a.flash("No " + what + " — " + a.chatAgent().name + " declined, see the chat panel")
+		return "", false
+	}
+	text := a.chatAgentTextSince(mark)
+	if why := agentErrorText(text); why != "" {
+		a.flash("No " + what + " — " + a.chatAgent().name + ": " + why)
+		return "", false
+	}
+	return text, true
+}
+
+// agentErrorText is the reason in an answer that is an error message instead of
+// an answer, "" for any other. Only the two spellings agents are known to use at
+// the very start of one: a draft is asked for in the imperative ("Fix the
+// error"), so it doesn't begin with either.
+func agentErrorText(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	why, ok := strings.CutPrefix(line, "Error:")
+	if !ok {
+		if why, ok = strings.CutPrefix(line, "API Error:"); !ok {
+			return ""
+		}
+	}
+	// The request's number is for a support ticket; the transcript has it.
+	why, _, _ = strings.Cut(why, " (Request ID")
+	if why = strings.TrimSpace(why); why == "" {
+		return "an error, see the chat panel"
+	}
+	return why
 }
 
 // chatAgentTextSince returns the agent prose written after transcript

@@ -1529,7 +1529,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   late changes), so nothing outside the project is committed or
   unstaged. The prompt is the confirmation; no ⌘ chord (⌘K is cats').
 - Agent-drafted messages: a visible chat turn claimed by generation +
-  transcript mark (`commitSuggestReq`); draft only pre-fills. The
+  transcript mark (`commitSuggestReq`); draft only pre-fills. An agent's
+  FAILURE can come as the words of a turn that ended well (Copilot:
+  `Error: You have exceeded…`), so both drafts read their answer through
+  `chatDraftText`, which flashes the reason and opens no prompt. The
   start-up queue holds ONE prompt: a draft ask (✦ commit / ✦ note title /
   Summarize) REFUSES over a queued message (`chatQueueBusyReason`), and
   the composer refuses to append to a queued claimed draft

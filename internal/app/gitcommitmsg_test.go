@@ -371,6 +371,45 @@ func TestChatCommitSuggestDone_DropsStaleAndCancelled(t *testing.T) {
 	}
 }
 
+// TestChatDrafts_AnErrorIsNotADraft pins what must never be put in the commit or
+// the note prompt: an agent's failure, which Copilot's server sends as the words
+// of a turn that ended well. The reason goes to the status bar instead.
+func TestChatDrafts_AnErrorIsNotADraft(t *testing.T) {
+	const quota = "Error: You have exceeded your monthly quota (Request ID: 2FC1:35618F)"
+	cases := []struct{ name, text, stop, flash string }{
+		{"quota", quota, "end_turn", "You have exceeded your monthly quota"},
+		{"api error", "API Error: 529 overloaded\nTry again", "end_turn", "529 overloaded"},
+		{"bare", "Error:", "end_turn", "see the chat panel"},
+		{"refusal", "I can't help with that", "refusal", "declined"},
+	}
+	for _, c := range cases {
+		for _, what := range []string{"commit message", "note title"} {
+			t.Run(c.name+", "+what, func(t *testing.T) {
+				a := newTestApp(t, t.TempDir())
+				mark := len(a.chat.msgs)
+				if what == "commit message" {
+					a.chat.commitSuggest = &commitSuggestReq{seq: a.chat.connSeq, mark: mark}
+				} else {
+					a.chat.noteTitle = &noteTitleReq{seq: a.chat.connSeq, mark: mark}
+				}
+				a.chatAppendMsg(chatMsg{role: chatRoleAgent, text: c.text})
+				a.handleChatTurnDone(&chatTurnDoneEvent{when: time.Now(), seq: a.chat.connSeq, stopReason: c.stop})
+				if a.modal != nil {
+					t.Fatalf("a prompt opened over %q", c.text)
+				}
+				if !strings.Contains(a.statusMsg, c.flash) || !strings.Contains(a.statusMsg, what) || strings.Contains(a.statusMsg, "Request ID") {
+					t.Errorf("flash = %q, want the reason", a.statusMsg)
+				}
+			})
+		}
+	}
+	for _, draft := range []string{"Fix the Error: prefix", "Errors carry their file", ""} {
+		if why := agentErrorText(draft); why != "" {
+			t.Errorf("%q was taken for an error (%q)", draft, why)
+		}
+	}
+}
+
 // TestChatDisconnect_ClearsCommitSuggest pins the teardown rule: a
 // pending draft dies with its connection, so the next agent's first
 // answer is never mistaken for it.

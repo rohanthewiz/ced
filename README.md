@@ -3332,6 +3332,9 @@ a `Co-Authored-By:` line naming it. A message you typed never gets one.
 The commit prompt's `[trailer: on]` chip, beside the ✦ button, overrides
 the setting for a single commit without changing it.
 
+If the agent answers a draft request with an error, such as a used-up
+quota, the status bar shows the reason and no prompt opens.
+
 MCP servers live in their own file (`~/.config/ced/mcp.json`) — delete an
 entry, or give it `"disabled": true`, to take it out of play.
 

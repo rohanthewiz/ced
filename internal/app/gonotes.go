@@ -436,10 +436,11 @@ func (a *App) chatNoteTitleDone(e *chatTurnDoneEvent) {
 		return
 	}
 	a.chat.noteTitle = nil
-	if e.err != nil || e.stopReason == "cancelled" {
-		return // handleChatTurnDone already wrote the reason
+	text, ok := a.chatDraftText(e, req.mark, "note title") // gitcommitmsg.go
+	if !ok {
+		return
 	}
-	title := agentOneLine(a.chatAgentTextSince(req.mark), "title:", "note title:")
+	title := agentOneLine(text, "title:", "note title:")
 	if title == "" {
 		a.flash("No title suggested")
 		return

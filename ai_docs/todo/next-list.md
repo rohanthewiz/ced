@@ -153,26 +153,6 @@ and `raised`.
   click opens Recent folders there too, once N-189 was fixed. tmux passes the
   click on (`checks.sh`).
 
-- **N-067** · raised `2026-1016-1651-postgres-sql-formatting` · value low
-  PostgreSQL formatting's external rung has only run with stubbed
-  binaries. 2026-11-04 (`2026-1104-1610-n067-sql-formatter-real-run`):
-  **sql-formatter 15.9.0 and the in-process rung are checked.**
-  sql-formatter (npm, scratchpad) takes ced's argv as built: `--fix -c
-  '<inline JSON>'` rewrites in place and keeps lower case with tabs
-  (`useTabs`) or 4 spaces (`tabWidth`); a root `.sql-formatter.json`
-  handed over with `-c <path>` wins (upper case, 3 spaces, on a
-  lower-case file). Through the real binary (run-ced, sql-formatter on
-  PATH, ≡ File "Format file" via the palette) a lower-case 4-space file
-  came back clause-per-line, lower case, 4 spaces, on disk and in the
-  tab. With nothing on PATH the in-process rung formatted the same way,
-  and ONE `Esc u` put the original line back. **Still unchecked:
-  pg_format** — fetching pgFormatter's release tarball was refused by
-  the session's auto-mode check, so it needs installing by hand
-  (`brew install pgformatter`), then: ≡ File → Format file on a tab- and
-  a four-space-indented lower-case .sql file (argv `pg_format -i --tabs
-  | --spaces N --keyword-case 1|2`), and a root `.pg_format` (`-c`)
-  winning.
-
 - **N-073** · raised `2026-1017-2044-button-hover-labels` · value medium
   Button hover labels in macOS Terminal + tmux: resting on a button shows its
   label after ~½s, or, where no motion is reported, nothing appears and
@@ -221,20 +201,6 @@ and `raised`.
   (`2026-1229-1807-n189-n190-star-click-conflict-gutter`): with real key events in headless Chrome
   the page hands all four, and ⌘⇧↓, to ced and ced acts on it. A headless browser has no menu
   bar to take a chord first, so real Chrome and the mac app are still to try.
-
-- **N-096** · raised `2026-1027-1312-ai-draft-queued-claim` · value medium
-  **First-use ✦ drafts with a real agent.** Fixed in `2026-1027-1312-ai-draft-queued-claim`: the commit
-  prompt's ✦ AI and the GoNotes ✦ title asks now claim their answer when
-  they queue behind the agent's start, so the FIRST press after launch
-  reopens the prompt pre-filled instead of leaving the answer only in the
-  chat transcript. Pinned by
-  `TestHandleGitCommitDiff_QueuedBehindStartReopensPrompt` and
-  `TestNoteSuggestTitle_QueuedBehindStartReopensPrompt` (fake connection).
-  Unseen in the real binary: this machine's configured agent
-  (`"chatagent": "claude"`) has no `claude-code-acp` on PATH, so ✦ only
-  flashes the install hint here. Check with an installed agent: launch
-  ced, press ✦ in the commit prompt before the chat has ever started,
-  and confirm the prompt comes back with the draft; same for GoNotes.
 
 - **N-100** · raised `2026-1028-1242-open-file-anywhere-cmd-o` · value low
   **⌘O / Open file… by hand.** The ≡ row, the prompt and Tab completion
@@ -402,6 +368,26 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-1310-n182-n096-n067-reader-place-agent-errors` —
+  **N-067** `pg_format` run for real: version 5.6, Debian's package, in a Linux
+  container (nothing was installed on the Mac). Through the real binary, ≡ File
+  "Format file" on lower-case SQL gives `-i --tabs --keyword-case 1` for a file
+  indented with tabs, `--spaces 4` for one with spaces, and with a root
+  `.pg_format` it gives `-c` and that file wins (upper case, 3 spaces). The result
+  is on disk and in the tab each time. sql-formatter and the in-process rung were
+  checked in `2026-1104-1610-n067-sql-formatter-real-run`.
+
+- closed 2026-12-30, `2026-1230-1310-n182-n096-n067-reader-place-agent-errors` —
+  **N-096** First-use ✦ drafts, with `copilot-language-server` 1.526.0, signed in:
+  pressed before the chat had ever started, both the commit prompt and the GoNotes
+  title prompt come back by themselves with the agent's words in them. Those words
+  were "Error: You have exceeded your monthly quota", which the account's quota
+  made of every request, so a real draft wasn't seen. It was a defect all the same:
+  one Enter from being committed. The server sends such an error as ordinary text
+  in a turn that ends well, so ced now tells it by its start (`agentErrorText`),
+  shows the reason in the status bar and opens no prompt; a turn that ended in a
+  refusal likewise. Checked by test and in the real binary.
 
 - closed 2026-12-30, `2026-1230-0245-n057-n078-n172-harness-checks-archives` —
   **N-172** Extract reads `.7z`, `.rar`, `.tar.xz` / `.txz`, `.xz` and password-protected

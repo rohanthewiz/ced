@@ -19,6 +19,9 @@
 // build) can write to it meanwhile. A file that changed is newer than its
 // copy, so deleting it would lose the change; it is KEPT and named instead.
 //
+// Copy ends with the copy on the disk, not in the system's memory (flush.go):
+// after RemoveSource there is no other.
+//
 // Copy refuses anything it can't reproduce (sockets, devices, pipes) before
 // writing a byte: skipping one, as a plain copy may, would here mean the
 // original is deleted with no copy of it anywhere.
@@ -47,8 +50,9 @@ type Copied struct {
 	entries  []entry // parents before children (WalkDir order)
 }
 
-// Copy copies src to dst, which must not exist. A failed copy removes
-// whatever it had created and leaves src alone.
+// Copy copies src to dst, which must not exist, and returns once the copy is
+// safe on its disk. A failed copy removes whatever it had created and leaves src
+// alone.
 func Copy(src, dst string) (*Copied, error) {
 	c := &Copied{Src: src, Dst: dst}
 	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
@@ -89,11 +93,16 @@ func Copy(src, dst string) (*Copied, error) {
 			to := filepath.Join(dst, e.rel)
 			if d, err := os.Open(to); err == nil {
 				KeepAttrs(e.path, d)
+				_ = flushEntry(d) // the names in it; flushAll has the last word
 				d.Close()
 			}
 			_ = os.Chtimes(to, e.info.ModTime(), e.info.ModTime())
 			_ = os.Chmod(to, e.info.Mode().Perm())
 		}
+	}
+	if err := flushAll(dst); err != nil {
+		_ = os.RemoveAll(dst)
+		return nil, err
 	}
 	return c, nil
 }
@@ -137,6 +146,7 @@ func copyEntry(e entry, to string) error {
 	_, err = io.Copy(out, in)
 	if err == nil {
 		KeepAttrs(e.path, out)
+		err = flushEntry(out)
 	}
 	// Close is where a network share or a full disk reports a failed write,
 	// and the original is about to be deleted on the strength of it.

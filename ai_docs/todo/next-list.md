@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-197**
+**Next ID: N-199**
 
 ## Open
 
@@ -232,8 +232,13 @@ and `raised`.
   2026-12-30 (`2026-1230-1310-n182-n096-n067-reader-place-agent-errors`): Restore passed with
   the desktop's own tool. `gio trash` (gvfs, Debian, in a container) lists four
   things ced trashed at their old places, a folder and `my nötes #1 100%.txt`
-  among them, and puts them back with their content. Left: Put Back in Finder,
-  the fallback before macOS 15, slow disks.
+  among them, and puts them back with their content. 2026-12-30
+  (`2026-1230-1650-n173-n197-n198-moves-to-other-disks`): folders moved to disks that are not like the Mac's own, in the real
+  binary. 1,500 files, a 20 MB one, a link, tags and dates to FAT32 and exFAT
+  images, all there by checksum. 162 files to a network share (sshfs, 10 ms and 40
+  Mbit/s away): all there, ced usable meanwhile; the connection cut halfway leaves
+  the original whole and says so; a file changed during the copy is kept. That
+  found N-197 and N-198. Left: Put Back in Finder, the fallback before macOS 15.
 
 - **N-179** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
   A frame sends only the cells that changed (`framescreen.go`): drawing goes to
@@ -369,6 +374,27 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-1650-n173-n197-n198-moves-to-other-disks` —
+  **N-198** · raised `2026-1230-1650-n173-n197-n198-moves-to-other-disks` · value low —
+  **Quitting while files were being copied said nothing**, and on the stick or the
+  share stayed a folder that looked like the whole thing. Background file work
+  (paste, copy to, a move to another disk, zip, extract) is on a list now, and
+  quitting, ✕ and opening another folder ask while there is any (`filejobs.go`).
+  Seen in the real binary with a move to a slow network share: No lets it finish,
+  Yes leaves the part copied so far and the whole original. A signal can't ask and
+  leaves what a killed `cp` would.
+
+- closed 2026-12-30, `2026-1230-1650-n173-n197-n198-moves-to-other-disks` —
+  **N-197** · raised `2026-1230-1650-n173-n197-n198-moves-to-other-disks` · value high —
+  **A move to another disk deleted the original before the copy was on that
+  disk.** A finished write is in the system's memory first, and unplugging the
+  drive is what comes after "Moved". A disk image cloned at that moment held none
+  of the 1,500 files on APFS; FAT32 and exFAT on macOS held them all. `Copy` now
+  writes the copy out before it returns (`transfer/flush.go`: one `syncfs` on
+  Linux, an fsync per file and one full sync on macOS), and a failure there is a
+  failed copy: the original stays. The same APFS image then holds all 1,500, and
+  the copy takes 185 ms instead of 140.
 
 - closed 2026-12-30, `2026-1230-1645-n078-n195-n196-ssh-checks-lost-esc` —
   **N-078** The push receipt with GitHub itself: a new branch of this repository

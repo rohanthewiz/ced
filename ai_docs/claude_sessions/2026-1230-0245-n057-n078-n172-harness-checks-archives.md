@@ -44,6 +44,8 @@ zips.
   passwords, some of which get past ZipCrypto's check byte and fail on the sum.
   22,000 fuzzer inputs. The package's tests on Linux with bsdtar installed.
 - In the real binary: a wrong password, the right one, a `.7z`, an `.xz`.
+- CI on `b304623`: the Linux job passes. The macOS job was still waiting for a
+  runner when this was written.
 - Not checked: a `.rar` from the wild (N-192).
 
 ## Useful later
@@ -53,7 +55,7 @@ zips.
   GitHub's words.
 - `go test -fuzz` at 0 execs/sec is minimising an input:
   `-fuzzminimizetime 1x`.
-- `checks.sh` takes about four minutes with `SLOTS=14`.
+- `checks.sh` took 2 minutes 20 with `SLOTS=14`.
 
 ## Next
 

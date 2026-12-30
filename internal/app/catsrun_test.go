@@ -207,6 +207,31 @@ func TestCatsRunWillNotTypeIntoAnAgentsPane(t *testing.T) {
 	waitForCall(t, s, cats.MethodPaneSplit) // it split rather than reusing
 }
 
+// A run waits by the guard that was set when it was LAUNCHED (N-193). Its
+// goroutine outlives the call, and in this file often the test too, so a read
+// of the package variable from in there races with noRunGuard's cleanup
+// writing it back: about one run in 800 under the race detector, enough to
+// turn CI red now and then.
+//
+// The detector can't be counted on to see that, so this pins what rules the
+// race out. The spy answers under its mutex; holding that parks the
+// goroutine at pane.split, short of its sleep, while the variable changes. A
+// run that reads it late sleeps for an hour and never types.
+func TestCatsRunTakesItsGuardAtLaunch(t *testing.T) {
+	noRunGuard(t)
+	a := newTestApp(t, t.TempDir())
+	s := withCtlSpy(t, a)
+	s.waitMatched = true
+	openTestFileTab(t, a, "main.go")
+
+	s.mu.Lock()
+	a.catsRun("make")
+	catsRunScrollGuard = time.Hour // noRunGuard's cleanup puts it back
+	s.mu.Unlock()
+
+	waitForCall(t, s, cats.MethodPaneSendIn)
+}
+
 // One run at a time, because the pane is reused: a second command typed at a
 // pane already running something goes into that program's stdin.
 func TestCatsRunRefusesASecondRun(t *testing.T) {

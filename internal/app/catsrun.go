@@ -297,6 +297,9 @@ func (a *App) catsRun(cmd string) {
 	client, scr := a.cats.client, a.screen
 	self := a.catsSelfPane()
 	reuse, reuseOK := a.cats.runPane, a.cats.runPaneOK
+	// Read here, not in the goroutine: a test sets the variable back when it
+	// ends, and nothing makes it wait for this goroutine first (N-193).
+	guard := catsRunScrollGuard
 	go func() {
 		defer crash.Recover()
 		pane, err := catsRunPane(client, self, reuse, reuseOK)
@@ -305,7 +308,7 @@ func (a *App) catsRun(cmd string) {
 			return
 		}
 		// The pane exists but its shell may not have read its first byte yet.
-		time.Sleep(catsRunScrollGuard)
+		time.Sleep(guard)
 		if err := client.PaneSendInput(pane, "sh -c "+catsShellQuote(script)+"\n", true); err != nil {
 			catsPostRunDone(scr, "Run failed: "+err.Error(), false, pane, true)
 			return

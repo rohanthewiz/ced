@@ -11,7 +11,8 @@
 //
 //	here        .zip · .tar · .tar.gz .tgz · .tar.bz2 .tbz2 .tbz
 //	            · .gz · .bz2 (one file each)
-//	by a tool   .7z · .rar · .tar.xz .txz · .xz (one file)
+//	by a tool   .7z · .rar, in several parts too (rar.go) · .tar.xz .txz
+//	            · .xz (one file)
 //
 // A zip can be password-protected (locked.go).
 //
@@ -141,6 +142,15 @@ func ExtractLocked(src, password string, place func(base string, isDir bool) str
 	if format == None {
 		return res, fmt.Errorf("not an archive ced can read (%s)", Formats)
 	}
+	parts := []string{src}
+	if format == Rar { // rar.go
+		if parts, err = rarParts(src); err != nil {
+			return res, err
+		}
+		if whole, ok := rarStem(filepath.Base(src)); ok && len(parts) > 1 {
+			stem = whole
+		}
+	}
 	stage, err := os.MkdirTemp(filepath.Dir(src), ".ced-extract-")
 	if err != nil {
 		return res, err
@@ -163,7 +173,7 @@ func ExtractLocked(src, password string, place func(base string, isDir bool) str
 	defer root.Close()
 
 	w := &writer{root: root, password: password, written: map[string]bool{}}
-	if err := w.unpack(src, stem, format); err != nil {
+	if err := w.unpack(src, parts, stem, format); err != nil {
 		return res, err
 	}
 	w.finish()
@@ -215,8 +225,9 @@ type dirTime struct {
 	mod  time.Time
 }
 
-// unpack opens src and dispatches on its format.
-func (w *writer) unpack(src, stem string, format Format) error {
+// unpack opens src and dispatches on its format. parts are the files the archive
+// is in: src alone, unless it is a .rar in several.
+func (w *writer) unpack(src string, parts []string, stem string, format Format) error {
 	if format == Zip {
 		zr, err := zip.OpenReader(src)
 		if err != nil {
@@ -240,7 +251,7 @@ func (w *writer) unpack(src, stem string, format Format) error {
 		return w.writeFile(stem, r, info.Mode().Perm(), info.ModTime(), false)
 	}
 	if len(tools[format]) > 0 {
-		return throughTool(src, format, func(r io.Reader) error {
+		return throughTool(src, parts, format, func(r io.Reader) error {
 			if format == Xz {
 				return single(r)
 			}

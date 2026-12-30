@@ -46,7 +46,7 @@ type tool struct {
 
 var (
 	// bsdtar -c with an @archive operand copies that archive's entries into
-	// the new one, whatever format it is in. pax, since the older tar formats
+	// the new one, whatever format it is in; @- is standard input. pax, since the older tar formats
 	// have no room for a long name or one that isn't ASCII.
 	bsdtar = tool{"bsdtar", func(src string) []string {
 		return []string{"--format", "pax", "-cf", "-", "@" + src}
@@ -68,14 +68,22 @@ var lookPath = exec.LookPath
 
 // throughTool runs read over what a tool makes of src. The tool has the last
 // word: if it fails, its message is the error, and not whatever read made of a
-// stream that broke off.
-func throughTool(src string, format Format, read func(io.Reader) error) error {
+// stream that broke off. An archive in several parts is given as all of them, src
+// being the one that was asked for.
+func throughTool(src string, parts []string, format Format, read func(io.Reader) error) error {
 	var cmd *exec.Cmd
+	named := src // what the tool calls the archive
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel() // read gave up: the tool has nobody to write for
 	for _, t := range tools[format] {
 		if bin, err := lookPath(t.name); err == nil {
-			cmd = exec.CommandContext(ctx, bin, t.args(src)...)
+			if len(parts) > 1 {
+				named = "-"
+				cmd = exec.CommandContext(ctx, bin, t.args(named)...)
+				cmd.Stdin = joinParts(parts)
+			} else {
+				cmd = exec.CommandContext(ctx, bin, t.args(src)...)
+			}
 			break
 		}
 	}
@@ -107,7 +115,7 @@ func throughTool(src string, format Format, read func(io.Reader) error) error {
 	// Exited says it failed by itself, and wasn't stopped by the cancel above.
 	var failed *exec.ExitError
 	if errors.As(waitErr, &failed) && failed.Exited() {
-		return fmt.Errorf("%s: %s", filepath.Base(cmd.Path), stderr.reason(src, waitErr))
+		return fmt.Errorf("%s: %s", filepath.Base(cmd.Path), stderr.reason(named, waitErr))
 	}
 	if readErr != nil {
 		return readErr
@@ -153,17 +161,22 @@ func (h *headBuffer) Write(p []byte) (int, error) {
 }
 
 // reason is the first line of what the tool said, without its own name and the
-// archive's path in front, which the message it goes into has already.
+// archive's, which the message it goes into has already. src is the archive's name
+// as the tool knows it.
 func (h *headBuffer) reason(src string, exit error) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(h.b.String()), "\n")
 	line = strings.TrimSpace(line)
 	if _, after, ok := strings.Cut(line, ": "); ok {
 		line = after
 	}
-	line = strings.TrimSpace(strings.ReplaceAll(line, src+":", ""))
+	line = strings.ReplaceAll(line, " "+src+": ", ": ") // "Error reading archive x: why"
+	line = strings.TrimSpace(strings.TrimPrefix(line, src+":"))
 	line = strings.TrimSpace(strings.TrimSuffix(line, src))
-	if line == "" {
+	switch line {
+	case "":
 		return exit.Error()
+	case "(null)": // bsdtar's words for "no message"
+		return "the archive is damaged, or of a kind it can't read"
 	}
 	return line
 }

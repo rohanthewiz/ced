@@ -107,7 +107,8 @@ internal/userconfig/          ~/.config/ced/config.json + other config paths
 internal/transfer/            Cross-disk move: copy with a version manifest, then delete only what is unchanged
 internal/trash/               Move to Trash: /usr/bin/trash (macOS 15+), ~/.Trash, freedesktop spec
 internal/unpack/              Archive extraction (zip, tar, gz, bz2): staged, confined by os.Root;
-                              tools.go (7z, rar, xz through bsdtar / xz), locked.go (encrypted zips)
+                              tools.go (7z, rar, xz through bsdtar / xz), rar.go (a .rar's parts, and
+                              whether it is all there), locked.go (encrypted zips)
 internal/crash/               Goroutine panic guard (Recover/SetHandler); rescue folders
 internal/cells/               Text in terminal cells: width, cut, clip, wrap, draw; the filler form
 internal/child/               Detached children: Setsid, group kill on ctx, WaitDelay; GitEnv
@@ -1869,6 +1870,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   - 7z / rar / xz: a TOOL TRANSLATES, it never extracts (tools.go): its
     stdout is a tar stream our own reader unpacks, so every guarantee above
     holds. Its failure outranks what the reader made of the broken stream.
+  - A `.rar` is checked first (rar.go, N-192): bsdtar reports SUCCESS for one
+    whose other parts it wasn't given (their content as zeroes) or that was cut
+    off between two files. The walk reads headers only; the parts go to bsdtar
+    joined, on stdin, with `rarPadding` behind them. `FuzzReadRar`.
   - Encrypted zips are decrypted in Go (locked.go), stdlib only, reading
     only; the password never leaves ced. The app asks (`openPasswordPrompt`,
     `textField.secret`) when a run comes back with ErrEncrypted / ErrPassword.

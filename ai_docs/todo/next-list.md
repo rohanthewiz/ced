@@ -241,6 +241,11 @@ and `raised`.
   2026-12-30 (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): **Move
   here** by mouse, the taken-name question answered both ways, and an open tab
   going with its file passed in tmux (`checks.sh`).
+  2026-12-30 (`2026-1230-1310-n182-n096-n067-reader-place-agent-errors`): Restore passed with
+  the desktop's own tool. `gio trash` (gvfs, Debian, in a container) lists four
+  things ced trashed at their old places, a folder and `my nötes #1 100%.txt`
+  among them, and puts them back with their content. Left: Put Back in Finder,
+  the fallback before macOS 15, slow disks.
 
 - **N-179** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
   A frame sends only the cells that changed (`framescreen.go`): drawing goes to
@@ -275,12 +280,6 @@ and `raised`.
   rather the word kept its syntax colour, as most editors do? In cats
   (2026-12-29, by screenshot) the wave, the dots and the bar all show and read,
   on dark and light themes; a wave under a single comma is one small hook.
-
-- **N-192** · raised `2026-1230-0245-n057-n078-n172-harness-checks-archives` · value low
-  **Extract on a `.rar` from the wild.** The one it was tested with is built by
-  the test: RAR 4, one stored file, since nothing free writes the format. Try a
-  compressed RAR 5, and one in several parts, which bsdtar may refuse: does the
-  message say why?
 
 ## Roadmap
 
@@ -368,6 +367,19 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-1310-n182-n096-n067-reader-place-agent-errors` —
+  **N-192** Extract on 23 `.rar` files from libarchive's public test set, on
+  macOS and in Linux: compressed, solid, with links, with Japanese names, RAR 4
+  and 5. All single ones came out. Sets in several parts did worse than fail:
+  given the first part only, bsdtar writes what the others hold as zeroes and
+  reports success, and ced said "Extracted". It also passes an archive cut off
+  between two files as whole. ced now reads a `.rar`'s headers first (`rar.go`),
+  joins the parts itself, and extracts the set from any of them; a missing, cut
+  off or password-protected one is named. The unpacked files match the checksums
+  in the archives, and the one-row picker, a missing part and a whole set were
+  seen in the real binary. Not tried: a real set named the old way (`.r00`), only
+  one built by the test.
 
 - closed 2026-12-30, `2026-1230-1310-n182-n096-n067-reader-place-agent-errors` —
   **N-067** `pg_format` run for real: version 5.6, Debian's package, in a Linux

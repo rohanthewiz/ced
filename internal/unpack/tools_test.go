@@ -164,6 +164,25 @@ func TestExtract_ToolFailure(t *testing.T) {
 	}
 }
 
+// TestHeadBuffer_Reason pins what is left of a tool's complaint, in bsdtar's own
+// words from real damaged archives.
+func TestHeadBuffer_Reason(t *testing.T) {
+	for _, c := range []struct{ said, src, want string }{
+		{"bsdtar: Error reading archive /d/x.rar: Header CRC error\nbsdtar: more\n", "/d/x.rar", "Error reading archive: Header CRC error"},
+		{"bsdtar: Error reading archive -: Truncated input file\n", "-", "Error reading archive: Truncated input file"},
+		{"xz: /d/x.xz: File format not recognized\n", "/d/x.xz", "File format not recognized"},
+		{"bsdtar: Damaged 7-Zip archive\n", "/d/x.7z", "Damaged 7-Zip archive"},
+		{"bsdtar: (null)\n", "/d/x.rar", "the archive is damaged, or of a kind it can't read"},
+		{"", "/d/x.rar", "exit status 1"},
+	} {
+		h := &headBuffer{max: 4096}
+		h.Write([]byte(c.said))
+		if got := h.reason(c.src, errors.New("exit status 1")); got != c.want {
+			t.Errorf("%q: %q, want %q", c.said, got, c.want)
+		}
+	}
+}
+
 // TestExtract_ToolRealFailure: what bsdtar itself says about a damaged file is
 // told without the path that the caller names anyway.
 func TestExtract_ToolRealFailure(t *testing.T) {

@@ -65,7 +65,8 @@ type extractDoneEvent struct {
 // When satisfies the tcell.Event interface.
 func (e *extractDoneEvent) When() time.Time { return e.when }
 
-// archivesIn filters paths down to the ones Extract handles.
+// archivesIn filters paths down to the ones Extract handles. Of a .rar in several
+// parts one is enough: any of them brings out the whole.
 func archivesIn(paths []string) []string {
 	var out []string
 	for _, p := range paths {
@@ -73,7 +74,7 @@ func archivesIn(paths []string) []string {
 			out = append(out, p)
 		}
 	}
-	return out
+	return unpack.OnePerSet(out)
 }
 
 // startExtract unpacks the archives in the background, one after another:
@@ -200,11 +201,15 @@ func (a *App) menuExtract() {
 		a.flash("Extract failed: " + err.Error())
 		return
 	}
-	var items []paletteItem
+	var files []string
 	for _, e := range entries {
-		if p := filepath.Join(dir, e.Name()); !e.IsDir() && unpack.IsArchive(p) {
-			items = append(items, paletteItem{label: e.Name(), run: func(app *App) { app.startExtract([]string{p}) }})
+		if !e.IsDir() {
+			files = append(files, filepath.Join(dir, e.Name()))
 		}
+	}
+	var items []paletteItem
+	for _, p := range archivesIn(files) {
+		items = append(items, paletteItem{label: filepath.Base(p), run: func(app *App) { app.startExtract([]string{p}) }})
 	}
 	if len(items) == 0 {
 		a.flash("No archives in " + where + " — ced extracts " + unpack.Formats)

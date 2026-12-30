@@ -162,7 +162,9 @@ The goals, in order:
     A password-protected zip asks for its password. `.7z`, `.rar` and
     `.tar.xz` are read with `bsdtar`, which macOS has (on Debian and Ubuntu:
     `apt install libarchive-tools`), and a single `.xz` with `xz`; ced can't
-    open a password-protected `.7z` or `.rar`.
+    open a password-protected `.7z` or `.rar`. A `.rar` in several parts
+    comes out whole from any of them (from the `.rar` itself when the others
+    are named `.r00`, `.r01`, …), and a missing part is named.
   - **Move to Trash** is the delete you can take back (Finder's **Put
     Back** works on macOS 15 and later; Linux uses the desktop's Trash). Unsaved edits are
     saved first, so they go with the file. **Delete** is still permanent,

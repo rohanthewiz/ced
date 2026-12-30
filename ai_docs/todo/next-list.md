@@ -198,7 +198,7 @@ and `raised`.
   (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): on a Linux box in
   tmux, with a desktop the link goes to `xdg-open` (a stand-in), without one it is
   in the outer terminal's clipboard and the status bar says so. 2026-12-30
-  (`2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc`): on the Mac a click on a link in the real binary opened it in Chrome (a
+  (`2026-1230-1645-n078-n195-n196-ssh-checks-lost-esc`): on the Mac a click on a link in the real binary opened it in Chrome (a
   small local server saw the browser ask for the page). Left: the question about
   double-click, which is yours.
 
@@ -210,7 +210,7 @@ and `raised`.
   seen by hand: a drag over a **slow SSH link**, which the question on every drop
   is there for (is it enough, and is it in the way when the link is fast?); a
   drag with a **trackpad**; and `⌘Z` in the tree in a host that sends it.
-  2026-12-30 (`2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc`): the slow link, by script. Over a real ssh with 400 ms there
+  2026-12-30 (`2026-1230-1645-n078-n195-n196-ssh-checks-lost-esc`): the slow link, by script. Over a real ssh with 400 ms there
   and back, then with uneven delays and 3% of the packets lost, the question names
   the row pressed and the folder under the release, also when everything arrives in
   one clump; an Enter sent blind moves nothing; Yes and `Esc u` work; a list that
@@ -252,7 +252,7 @@ and `raised`.
   after stray text and a change of focus; stray text goes in cats too.
   2026-12-30 (`2026-1230-0245-n057-n078-n172-harness-checks-archives`): after a
   theme switch the screen is what drawing it from nothing gives, colours included.
-  2026-12-30 (`2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc`): over a real ssh to a Linux box, 200×60, typing. A key is 290
+  2026-12-30 (`2026-1230-1645-n078-n195-n196-ssh-checks-lost-esc`): over a real ssh to a Linux box, 200×60, typing. A key is 290
   bytes where it was 89,000 before the change (in tmux 110 and 41,000). On a link
   of 200 ms there and back and 1 Mbit/s, 40 keys at ten a second were all on the
   screen 0.4 s after the last, against 10.9 s before (in tmux 0.1 and 3.9). After
@@ -370,7 +370,7 @@ Wanted, but not next. Parked, not declined.
 
 Newest first. Closures before 2026-09-21 live in the session docs.
 
-- closed 2026-12-30, `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` —
+- closed 2026-12-30, `2026-1230-1645-n078-n195-n196-ssh-checks-lost-esc` —
   **N-078** The push receipt with GitHub itself: a new branch of this repository
   pushed from the Push dialog, once in a plain terminal on the Mac and once in
   cats, by real keys and clicks (a scratch cats, headless Chrome). GitHub's whole
@@ -380,8 +380,8 @@ Newest first. Closures before 2026-09-21 live in the session docs.
   gets out of an ssh session, with an untouched tmux at the far end and without
   one, and a link does open the browser (N-159). The rest passed in tmux before.
 
-- closed 2026-12-30, `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` —
-  **N-196** · raised `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` · value medium —
+- closed 2026-12-30, `2026-1230-1645-n078-n195-n196-ssh-checks-lost-esc` —
+  **N-196** · raised `2026-1230-1645-n078-n195-n196-ssh-checks-lost-esc` · value medium —
   **After a click in the file tree, what was typed went on searching the tree**,
   even when a file had been opened by the finder since, or the caret sent somewhere
   by Go to line or Find. The rule was written down (`treenav.go`: opening a file
@@ -391,8 +391,8 @@ Newest first. Closures before 2026-09-21 live in the session docs.
   tree. The terminal and the chat keep it as before: there, opening a file to look
   at while typing on is a use of its own.
 
-- closed 2026-12-30, `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` —
-  **N-195** · raised `2026-1230-1700-n078-n195-n196-ssh-checks-lost-esc` · value high —
+- closed 2026-12-30, `2026-1230-1645-n078-n195-n196-ssh-checks-lost-esc` —
+  **N-195** · raised `2026-1230-1645-n078-n195-n196-ssh-checks-lost-esc` · value high —
   **An Esc pressed while the mouse moved was lost**, everywhere but in cats and
   other kitty-protocol terminals: a dialog stayed open, a drag in the tree went on
   to its drop, and "Esc s" typed an s. ced asks for every movement of the mouse, a

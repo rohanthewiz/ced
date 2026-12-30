@@ -218,11 +218,13 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   and its `testdata/fuzz` entry committed. A perf fix adds a loose
   budget test beside its benchmark. `newTestApp` takes `testing.TB`.
 - `make test` (race detector) / `make coverage`. Run tests locally before a
-  push: CI (test.yml) runs on every push to `main` since 2026-12-29 and is
-  the only Linux run there is, so look at it after anything a Linux could
-  answer differently (`gh run list`; another branch:
-  `gh workflow run test.yml --ref …`). Its macOS job can wait long for a
-  runner, and the next push cancels a run that is still going. It uses the NEWEST Go, not go.mod's; to match it here,
+  push: CI (test.yml) runs on every push to `main` since 2026-12-29, on
+  LINUX ONLY, and is the only Linux run there is, so look at it after
+  anything a Linux could answer differently (`gh run list`; another branch:
+  `gh workflow run test.yml --ref …`). **macOS CI runs only for an official
+  release** (a pushed `v*` tag), the user's decision of 2026-12-30: macOS is
+  tested locally, as much as wanted. Don't add it back to pushes. The next
+  push cancels a run that is still going. CI uses the NEWEST Go, not go.mod's; to match it here,
   `GOTOOLCHAIN=go1.x.y go test ./...`. Tests must not count on macOS (`sh`
   is dash there, MIME types come from the system), and nothing may match a
   standard library error by one release's wording (jsonexplain.go).
@@ -2217,9 +2219,10 @@ A release is a hand bump and a tag on `main`:
    `version =` to the same `x.y.z` (`TestVersion_MatchesCatsManifest`).
 2. `make test`, commit `Release ced x.y.z` on `main`.
 3. `git tag -a vx.y.z -m "ced x.y.z"` and `git push origin main vx.y.z`.
+   The tag starts the one CI run that includes macOS: look at it.
 
 Pick a number past the LATEST TAG, not just `version.go`. Nothing else
-ships: no workflow, no GitHub Release, no binaries. The cats plugin builds
+ships: no publishing workflow, no GitHub Release, no binaries. The cats plugin builds
 from source. The `release` branch and the GitHub Releases page (stuck at
 0.2.0) are leftovers of the retired pipeline.
 

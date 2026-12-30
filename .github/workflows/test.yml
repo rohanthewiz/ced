@@ -6,8 +6,10 @@
 # =============================================================================
 #
 # Test pipeline for ced. Runs `go test ./...` with the race detector
-# on every push and every pull request, on Linux + macOS so we catch
-# platform-specific flakes before they ship. A red test job is meant to
+# on every push and every pull request, on Linux. macOS joins in only for
+# a release (a pushed v* tag): development happens on a Mac, where the
+# suite is run before a push anyway, and a macOS runner can take long to
+# get. Linux has no such local run. A red test job is meant to
 # block merges via the PR's required-checks setting (configure that on
 # GitHub once the first run is green). There is no release workflow:
 # releases are a hand-made commit and tag (see README's Releases).
@@ -17,6 +19,9 @@ name: Test
 on:
   push:
     branches: [main]
+    # The release tag. `git push origin main vx.y.z` starts two runs, one
+    # for the branch and one for the tag, and only the tag's has macOS.
+    tags: ['v*']
   pull_request:
     branches: [main]
   # By hand (Actions tab → Test → Run workflow, or `gh workflow run test.yml`).
@@ -35,7 +40,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # An expression, not an `if:` on the job: a job's `if:` is read
+        # before the matrix exists, so it can't leave out one system.
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/tags/v') && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout

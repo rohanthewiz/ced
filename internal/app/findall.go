@@ -1245,7 +1245,7 @@ func (a *App) findAllSeamX() int {
 	if _, _, mw, mh := m.rect(a); mw < findAllMinDrawWidth || mh < findAllMinHeight {
 		return -1
 	}
-	ex, _, ew, _ := a.editorRect()
+	ex, _, ew, _ := a.editorArea()
 	return ex + ew
 }
 
@@ -1417,7 +1417,7 @@ func (m *findAllModal) visibleRows(a *App) int {
 // editorRect has already subtracted the column's width — and that edge
 // is the SEAM's column (findAllSeamX), so the frame starts one further
 // right and is one narrower. width() counts the seam, the way a tool
-// window's width includes its splitter, so editorRect's subtraction
+// window's width includes its splitter, so editorArea's subtraction
 // stays one number.
 //
 //	editor band ─────────────────────────────────────────────┐
@@ -1426,7 +1426,7 @@ func (m *findAllModal) visibleRows(a *App) int {
 //	                         ex+ew ─┘└─ rect: x = ex+ew+1,
 //	                                    w = width - 1
 func (m *findAllModal) rect(a *App) (x, y, w, h int) {
-	ex, _, ew, _ := a.editorRect()
+	ex, _, ew, _ := a.editorArea()
 	y = a.tabBarRows()
 	if a.findAllDockRight {
 		return ex + ew + findAllSeamW, y, max(m.width(a)-findAllSeamW, 0), m.height(a)

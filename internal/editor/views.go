@@ -99,6 +99,26 @@ func (t *Tab) CloseView() {
 	t.views = rest
 }
 
+// SwapViews exchanges what t and o, two views of one file, show: caret,
+// selection, scroll, find, everything a Tab holds and its Doc doesn't. The app
+// keeps one *Tab per file for as long as the file is open, and much of it holds
+// on to that pointer (tab groups, a list's origin, a disk conflict). So when the
+// user goes from one view to the other it isn't the pointer that changes but what
+// is behind it, and the file's Tab is always the view being worked in.
+func (t *Tab) SwapViews(o *Tab) {
+	if t == o || t.Doc != o.Doc {
+		return
+	}
+	*t, *o = *o, *t
+	// The one place that remembers a view by pointer means the caret in it.
+	switch t.undoOpenBy {
+	case t:
+		t.undoOpenBy = o
+	case o:
+		t.undoOpenBy = t
+	}
+}
+
 // ViewCount is how many views t's file has, t included.
 func (t *Tab) ViewCount() int {
 	return max(len(t.views), 1)

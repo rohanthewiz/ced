@@ -253,7 +253,11 @@ func (t *Tab) collectDecorations(th theme.Theme, firstLine, lastLine int) ([]Spa
 	// points at, where the wash marks everything that merely shares a
 	// name. (They cannot actually collide — a bracket is not a word
 	// rune — but the order should say what we would want if they could.)
-	sources = append(sources, wordHighlightSource{}, symbolUseSource{}, bracketSource{}, selectionSource{}, findSource{})
+	if t.idle { // see RenderIdle
+		sources = append(sources, symbolUseSource{}, selectionSource{}, findSource{})
+	} else {
+		sources = append(sources, wordHighlightSource{}, symbolUseSource{}, bracketSource{}, selectionSource{}, findSource{})
+	}
 	for _, src := range sources {
 		s, m := src.Decorations(t, th, firstLine, lastLine)
 		spans = append(spans, s...)

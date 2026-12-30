@@ -258,7 +258,7 @@ func (a *App) handleCaretBlink() {
 // renders, but the others are stamped too so a tab switch mid-blink
 // can't show a stale phase for a frame.
 func (a *App) applyCaretBlink() {
-	for _, t := range a.tabs {
+	for _, t := range a.tabViews() {
 		t.CaretsHidden = a.caretBlinkOff
 	}
 }

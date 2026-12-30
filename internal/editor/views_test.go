@@ -692,3 +692,104 @@ func BenchmarkViews_Type(b *testing.B) {
 		})
 	}
 }
+
+// TestSwapViews: the two Tabs exchange their places in the file and nothing of
+// the file itself, edits made after it are followed as before, and an undo step
+// one of them has open still belongs to the caret that opened it.
+func TestSwapViews(t *testing.T) {
+	a, b := twoViews(t, "one\ntwo|", "|one\ntwo")
+	a.SetSoftWrap(true)
+	b.ScrollY = 1
+	a.InsertRune('x') // a step a has open
+	doc := a.Doc
+
+	a.SwapViews(b)
+	if got, other := withCaret(a), withCaret(b); got != "|one\ntwox" || other != "one\ntwox|" {
+		t.Fatalf("after the swap: %q and %q", got, other)
+	}
+	if a.ScrollY != 1 || a.IsSoftWrap() || !b.IsSoftWrap() || a.Doc != doc || b.Doc != doc || a.ViewCount() != 2 {
+		t.Error("scroll and wrap must change hands, the file must not")
+	}
+	a.InsertString("new\n")
+	if got := withCaret(b); got != "new\none\ntwox|" {
+		t.Errorf("an edit after the swap: the other view is at %q", got)
+	}
+	a.Undo()
+	a.Undo()
+	a.Redo()
+	if got := withCaret(a); got != "one\ntwox|" {
+		t.Errorf("redo of the step opened before the swap: %q", got)
+	}
+
+	c := newScratchTab("another file")
+	a.SwapViews(c)
+	a.SwapViews(a)
+	if a.Doc != doc || c.Buffer.String() != "another file" {
+		t.Error("views of two files were exchanged")
+	}
+}
+
+// TestRenderIdle: a view nobody types into shows no caret, nor anything that says
+// where it is, keeps its selection, and leaves the cursor to the view that has it.
+func TestRenderIdle(t *testing.T) {
+	scr := tcell.NewSimulationScreen("UTF-8")
+	if err := scr.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer scr.Fini()
+	scr.SetSize(60, 4)
+	th := theme.Default()
+	v := newScratchTab("word (x)\nword word\nplain")
+	v.WordHighlight = true
+	v.MoveCursorTo(Position{Line: 0, Col: 1}, false)
+	v.AddCaretAt(Position{Line: 2, Col: 1})
+	v.SetCaretNote(v.Cursor.Line, "a problem", th.Error)
+
+	// shot is every cell with its style; cursor is hidden where nobody showed it.
+	shot := func(draw func(tcell.Screen, theme.Theme, int, int, int, int)) (cells []tcell.SimCell, cursor bool) {
+		scr.Clear()
+		scr.HideCursor()
+		draw(scr, th, 0, 0, 60, 4)
+		scr.Show()
+		c, _, _ := scr.GetContents()
+		_, _, cursor = scr.GetCursor()
+		return slices.Clone(c), cursor
+	}
+	busy, cursor := shot(v.Render)
+	if !cursor {
+		t.Fatal("setup: the view being worked in shows no cursor")
+	}
+	idle, cursor := shot(v.RenderIdle)
+	if cursor {
+		t.Error("the idle view placed the cursor")
+	}
+	if v.idle {
+		t.Error("the view stayed idle after the frame")
+	}
+	// Nothing marks a line or a word, so every row is on the page's ground.
+	for i, c := range idle {
+		if _, bg, _ := c.Style.Decompose(); bg != th.BG {
+			t.Fatalf("cell %d,%d (%q) of the idle view is marked", i%60, i/60, string(c.Runes))
+		}
+	}
+	if slices.EqualFunc(busy, idle, func(a, b tcell.SimCell) bool { return a.Style == b.Style }) {
+		t.Fatal("setup: the busy view marks nothing either")
+	}
+	if strings.Contains(rowString(scr, 0, 0, 60), "a problem") {
+		t.Error("the note on the caret's line is there")
+	}
+
+	v.ClearCarets()
+	v.MoveCursorTo(Position{Line: 2}, false)
+	v.MoveCursorTo(Position{Line: 2, Col: 5}, true)
+	idle, _ = shot(v.RenderIdle)
+	if _, bg, _ := idle[2*60+gutterWidth+1].Style.Decompose(); bg == th.BG {
+		t.Error("the selection is gone from the idle view")
+	}
+	scr.ShowCursor(3, 3)
+	v.RenderIdle(scr, th, 0, 0, 60, 4)
+	scr.Show()
+	if x, y, _ := scr.GetCursor(); x != 3 || y != 3 {
+		t.Errorf("the idle view moved the cursor to %d,%d", x, y)
+	}
+}

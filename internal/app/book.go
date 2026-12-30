@@ -313,7 +313,8 @@ func (a *App) bookPutAwayTab(next *editor.Tab) {
 	old := a.book.tab
 	a.book.tab = nil
 	idx := a.tabIndexOf(old)
-	if old == nil || old == next || idx < 0 || !bookMayClose(old) {
+	// A page that is up in the pane beside is being read there.
+	if old == nil || old == next || idx < 0 || old == a.split.view || !bookMayClose(old) {
 		return
 	}
 	// A page just opened is at the end of the strip; moved beside the old
@@ -475,7 +476,7 @@ func (a *App) bookAfterEvent() {
 // bookStampTabs sets the reading measure on the open book's pages and takes
 // it off every other tab.
 func (a *App) bookStampTabs() {
-	for _, t := range a.tabs {
+	for _, t := range a.tabViews() {
 		if t.MDMeasure = 0; a.book.book.PageIndex(t.Path) >= 0 {
 			t.MDMeasure = bookMeasure
 		}

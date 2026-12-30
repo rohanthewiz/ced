@@ -1,0 +1,392 @@
+// =============================================================================
+// File: internal/app/panes.go
+// Author: Rohan Allison <rohanthewiz@gmail.com>
+// Created: 2026-12-30
+// Copyright: 2026 Rohan Allison. All rights reserved.
+// =============================================================================
+
+// panes.go puts two editors side by side on ONE tab list (N-182): two files, or
+// two places in one.
+//
+//	┌ tab bar: one, over both ───────────────────────┐
+//	│ left pane            ┃ right pane              │   editorArea
+//	│ (worked in: cursor)  ┃ (beside it: split.view) │
+//	└──────────────────────┸─────────────────────────┘
+//
+// # One pane is THE editor
+//
+// Some 250 places ask activeTabPtr for "the file the user is working in" and 60
+// ask editorRect where it is. Both answer for the pane that has the keyboard, and
+// nearly all of those places never learn that there is another. The pane beside it
+// needs three things of its own, and gets them by being the active one for the
+// length of a call (withOtherPane): to be drawn, to be scrolled by the wheel, and
+// to be handed the keyboard by a press.
+//
+// # What a pane shows
+//
+//	a.tabs[i]     one *Tab per open file, for as long as it is open
+//	a.activeTab   what the pane being worked in shows
+//	split.view    what the other one shows: another file's Tab, out of a.tabs, or
+//	              a second view of the active file, which is in no list
+//
+// The *Tab in a.tabs is the file's identity all over the app: tab groups, a disk
+// conflict, the origin of a list, a book's page all hold on to the pointer. So it
+// never changes. Going from one view of a file to the other exchanges what the two
+// Tabs hold (editor.SwapViews), and the file's own Tab is again the view being
+// worked in.
+//
+// settleSplit restores that picture after a tab was opened, switched or closed:
+//
+//	both panes want one *Tab      the one beside gets a second view, at the
+//	                              same place, so nothing moves on the screen
+//	a second view whose file the  it moves into the file's own Tab, and the
+//	other pane has left           view that nobody shows any more is closed
+//
+// # Which pane a tab goes to
+//
+// The one being worked in; that is all a single strip can mean. Closing a file
+// closes it in both. The pane being worked in goes on with the next tab, and the
+// split ends when there is none but the one beside, or when the file beside is
+// the one that was closed.
+//
+// The left pane's width is kept as a share of the area, so the window, the tree or
+// a docked panel can change size without one pane paying for it alone. When there
+// is no room for two (paneMinCols each), only the one being worked in is shown,
+// and the other is back when there is.
+
+package app
+
+import (
+	"math"
+
+	"github.com/rohanthewiz/ced/internal/editor"
+)
+
+const (
+	// paneMinCols is the least a pane is given: the gutter and some twenty
+	// characters. 80 columns with the tree open just hold two.
+	paneMinCols = 24
+	// paneSeamW is the rule between them.
+	paneSeamW = 1
+	// paneSeamDragMode is App.dragMode while that rule is dragged.
+	paneSeamDragMode = "panesplit"
+)
+
+// editorSplit is the second pane; the zero value is a window with one.
+type editorSplit struct {
+	view  *editor.Tab // what the pane NOT being worked in shows; nil = one pane
+	right bool        // the pane being worked in is the right one
+	share float64     // the left pane's part of the text columns; 0 = half
+}
+
+// -----------------------------------------------------------------------------
+// Geometry
+// -----------------------------------------------------------------------------
+
+// editorArea is all the room there is for editing, whether one pane fills it or
+// two share it: the column band between the docked side blocks, between the tab
+// bar and the status bar, minus whatever the strips around it claimed.
+//
+// The Find-all popup is the only one that costs the editor rows off the
+// TOP or columns off the RIGHT (its two dock modes — see findall.go):
+// it displaces the editor rather than floating over it, so the
+// shortened viewport still scrolls the line it's previewing into view.
+func (a *App) editorArea() (x, y, w, h int) {
+	top := a.findAllPanelHeight()
+	return a.leftBlockW(), a.tabBarRows() + top,
+		a.editorBandCols() - a.findAllPanelWidth(), a.editorBandRows() - top
+}
+
+// leftPaneCols is the left pane's width in an area w wide; ok is false when there
+// is one pane, or no room for two.
+func (a *App) leftPaneCols(w int) (cols int, ok bool) {
+	text := w - paneSeamW
+	if a.split.view == nil || text < 2*paneMinCols {
+		return 0, false
+	}
+	share := a.split.share
+	if share == 0 {
+		share = 0.5
+	}
+	return clampInt(int(math.Round(share*float64(text))), paneMinCols, text-paneMinCols), true
+}
+
+// splitShown reports whether two panes are on the screen.
+func (a *App) splitShown() bool {
+	_, _, w, _ := a.editorArea()
+	_, ok := a.leftPaneCols(w)
+	return ok
+}
+
+// paneRect is the rectangle of the left or the right pane, a book page's footer
+// included. Without a second pane on the screen either one is the whole area.
+func (a *App) paneRect(right bool) (x, y, w, h int) {
+	x, y, w, h = a.editorArea()
+	left, ok := a.leftPaneCols(w)
+	switch {
+	case !ok:
+		return x, y, w, h
+	case right:
+		return x + left + paneSeamW, y, w - left - paneSeamW, h
+	}
+	return x, y, left, h
+}
+
+// otherPaneContains reports whether (x, y) is in the pane that is not being
+// worked in.
+func (a *App) otherPaneContains(x, y int) bool {
+	if !a.splitShown() {
+		return false
+	}
+	px, py, pw, ph := a.paneRect(!a.split.right)
+	return x >= px && x < px+pw && y >= py && y < py+ph
+}
+
+// paneSeamX is the column of the rule between the panes, -1 without one.
+func (a *App) paneSeamX() int {
+	x, _, w, _ := a.editorArea()
+	left, ok := a.leftPaneCols(w)
+	if !ok {
+		return -1
+	}
+	return x + left
+}
+
+// paneSeamHit reports whether a press at (x, y) takes hold of the rule. The zone
+// is the house's: the rule and the column on its left (splitter.go). Here that is
+// the left pane's last column of text, where a press has little else to do. The
+// overflow marker that can stand there is asked before the seam.
+func (a *App) paneSeamHit(x, y int) bool {
+	_, ay, _, ah := a.editorArea()
+	return y >= ay && y < ay+ah && splitterHit(a.paneSeamX(), x)
+}
+
+// dragPaneSeamTo puts the rule at the pointer, less where in the zone it was
+// taken hold of, as far as both panes keep their minimum.
+func (a *App) dragPaneSeamTo(x int) {
+	ax, _, aw, _ := a.editorArea()
+	if _, ok := a.leftPaneCols(aw); !ok {
+		return
+	}
+	text := aw - paneSeamW
+	left := clampInt(x-a.dragSplitOffset-ax, paneMinCols, text-paneMinCols)
+	a.split.share = float64(left) / float64(text)
+}
+
+// -----------------------------------------------------------------------------
+// What the panes show
+// -----------------------------------------------------------------------------
+
+// splitEditor opens a second pane at the right, on the file and at the place the
+// user is at, and moves there. It reports false, saying why, when it can't.
+func (a *App) splitEditor() bool {
+	if a.activeTabPtr() == nil || a.split.view != nil {
+		return false
+	}
+	if _, _, w, _ := a.editorArea(); w < 2*paneMinCols+paneSeamW {
+		a.flash("No room for two editors side by side")
+		return false
+	}
+	a.split = editorSplit{view: a.activeTabPtr(), share: a.split.share}
+	a.settleSplit()
+	a.focusOtherPane()
+	return true
+}
+
+// closeSplit goes back to one pane, the one being worked in.
+func (a *App) closeSplit() {
+	if v := a.split.view; v != nil && a.isSecondView(v) {
+		v.CloseView()
+	}
+	// The share stays: a split opened again is divided as it was.
+	a.split = editorSplit{share: a.split.share}
+}
+
+// isSecondView reports whether t is a view beside its file's own Tab, not that
+// Tab itself.
+func (a *App) isSecondView(t *editor.Tab) bool { return a.tabIndexOf(t) < 0 }
+
+// fileTab is the Tab in a.tabs that stands for t's file, nil once it is closed.
+// It is t itself unless t is a second view.
+func (a *App) fileTab(t *editor.Tab) *editor.Tab {
+	for _, f := range a.tabs {
+		if f.Doc == t.Doc {
+			return f
+		}
+	}
+	return nil
+}
+
+// settleSplit makes split.view right again after the active tab changed or a tab
+// was closed; the header says how. Whatever sets activeTab calls it at once, not
+// at the next frame: a jump that opens a file moves its caret right after, and
+// that must not be the caret of the pane beside.
+func (a *App) settleSplit() {
+	v := a.split.view
+	if v == nil {
+		return
+	}
+	file, cur := a.fileTab(v), a.activeTabPtr()
+	if file == nil || cur == nil {
+		a.closeSplit()
+		return
+	}
+	if v != file && file != cur {
+		file.SwapViews(v)
+		v.CloseView()
+		a.split.view, v = file, file
+	}
+	if v == cur {
+		a.split.view = cur.NewView()
+		a.wireView(a.split.view)
+	}
+}
+
+// splitForgetTab ends the split when the pane beside shows t's file, which is
+// about to be closed. Before t leaves a.tabs.
+func (a *App) splitForgetTab(t *editor.Tab) {
+	if v := a.split.view; v != nil && v.Doc == t.Doc {
+		a.closeSplit()
+	}
+}
+
+// splitAfterClose gives the pane being worked in a file of its own when closing
+// its tab left it with the one beside: the next to the right, as ever, else to the
+// left. When there is no other file left, neither is there a reason for two panes.
+func (a *App) splitAfterClose() {
+	if a.split.view == nil || a.split.view != a.activeTabPtr() {
+		return
+	}
+	switch {
+	case a.activeTab+1 < len(a.tabs):
+		a.activeTab++
+	case a.activeTab > 0:
+		a.activeTab--
+	default:
+		a.closeSplit()
+	}
+}
+
+// tabOnScreen reports whether tab i is shown in either pane.
+func (a *App) tabOnScreen(i int) bool {
+	if i == a.activeTab {
+		return true
+	}
+	return i >= 0 && i < len(a.tabs) && a.tabs[i] == a.split.view && a.splitShown()
+}
+
+// tabsOnScreen lists the open files that are shown, the active one first. A file
+// shown twice is there once.
+func (a *App) tabsOnScreen() []*editor.Tab {
+	var out []*editor.Tab
+	if t := a.activeTabPtr(); t != nil {
+		out = append(out, t)
+	}
+	if v := a.split.view; v != nil && !a.isSecondView(v) && a.splitShown() {
+		out = append(out, v)
+	}
+	return out
+}
+
+// tabViews is every view there is: each file's Tab, and the second view when
+// there is one. For what is stamped on a view and not on its file.
+func (a *App) tabViews() []*editor.Tab {
+	if v := a.split.view; v != nil && a.isSecondView(v) {
+		return append(a.tabs[:len(a.tabs):len(a.tabs)], v)
+	}
+	return a.tabs
+}
+
+// -----------------------------------------------------------------------------
+// Going from one to the other
+// -----------------------------------------------------------------------------
+
+// swapPanes makes the other pane the active one, and nothing else: its own
+// inverse, and free of side effects.
+func (a *App) swapPanes() {
+	v, cur := a.split.view, a.activeTabPtr()
+	if v == nil || cur == nil {
+		return
+	}
+	if v.Doc == cur.Doc {
+		cur.SwapViews(v)
+	} else {
+		a.activeTab, a.split.view = a.tabIndexOf(v), cur
+	}
+	a.split.right = !a.split.right
+}
+
+// withOtherPane runs fn with the other pane as the active one.
+func (a *App) withOtherPane(fn func()) {
+	a.swapPanes()
+	defer a.swapPanes()
+	fn()
+}
+
+// focusOtherPane gives the other pane the keyboard. What belongs to the caret of
+// the pane being left goes: a completion list, ghost text, the selection dragged
+// over a preview, the place the find bar's Esc would go back to.
+//
+// An open find bar comes along: it searches the pane being worked in, so it takes
+// its tints off the one and looks for the same in the other. The caret there is
+// left where it is, since the user has just put it there, or is about to.
+//
+// It isn't a step in the navigation history. Go back would then open the file of
+// the pane just left in this one.
+func (a *App) focusOtherPane() {
+	from := a.activeTabPtr()
+	if a.split.view == nil || from == nil {
+		return
+	}
+	if a.completion.open {
+		a.completionClose()
+	}
+	a.copilotClearGhost()
+	a.mdSelClear()
+	a.findFrom = viewMark{}
+	if a.findOpen {
+		from.ClearFind()
+	}
+	was := from.Path
+	a.swapPanes()
+	a.treeFocus = false
+	to := a.activeTabPtr()
+	if to.Path != was {
+		a.touchRecentFile(to.Path)
+	}
+	switch {
+	case !a.findOpen:
+	case to.IsImage():
+		a.closeFind()
+	default:
+		a.applyFindOptions()
+		to.SetFindQuery(a.findField.String())
+	}
+}
+
+// focusPaneAt is a press at (x, y): in the pane beside, it goes there first, so
+// that everything after it answers for the pane under the pointer.
+func (a *App) focusPaneAt(x, y int) {
+	if !a.paneSeamHit(x, y) && a.otherPaneContains(x, y) {
+		a.focusOtherPane()
+	}
+}
+
+// -----------------------------------------------------------------------------
+// Drawing
+// -----------------------------------------------------------------------------
+
+// drawOtherPane paints the pane that is not being worked in, and the rule between
+// the two. Before the active one, whose cursor is then the last word.
+func (a *App) drawOtherPane() {
+	if !a.splitShown() {
+		return
+	}
+	a.withOtherPane(func() {
+		x, y, w, h := a.editorRect()
+		a.activeTabPtr().RenderIdle(a.screen, a.theme, x, y, w, h)
+		a.drawBookFooter()
+	})
+	_, y, _, h := a.editorArea()
+	a.drawVSplitterSpan(a.paneSeamX(), y, h, a.dragMode == paneSeamDragMode)
+}

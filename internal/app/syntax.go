@@ -60,23 +60,24 @@ type syntaxSettleEvent struct {
 func (e *syntaxSettleEvent) When() time.Time { return e.when }
 
 // syntaxAfterEvent runs after every event dispatch (the same slot as
-// lspAfterEvent) and arms the settle timer when the active tab is
+// lspAfterEvent) and arms the settle timer when a tab on the screen is
 // painting from a deferred style grid.
 //
-// Only the ACTIVE tab is consulted: it's the only one being rendered, and
-// a background tab's staleness resolves on the render that follows the
-// switch to it. Nothing is armed when the wait is zero — either nothing
-// is pending, or it's already due and the redraw that follows this
-// dispatch will handle it.
+// Only what is SHOWN is consulted, one tab or two (panes.go): a background
+// tab's staleness resolves on the render that follows the switch to it.
+// Nothing is armed when the wait is zero — either nothing is pending, or
+// it's already due and the redraw that follows this dispatch will handle it.
 func (a *App) syntaxAfterEvent() {
-	tab := a.activeTabPtr()
-	if tab == nil {
-		return
+	var wait time.Duration // the sooner of the two; the event asks both again
+	for _, tab := range a.tabsOnScreen() {
+		if d := tab.SyntaxSettleWait(); d > 0 && (wait == 0 || d < wait) {
+			wait = d
+		}
+		a.syntaxLexAsync(tab)
 	}
-	if d := tab.SyntaxSettleWait(); d > 0 {
-		a.armSyntaxSettle(d)
+	if wait > 0 {
+		a.armSyntaxSettle(wait)
 	}
-	a.syntaxLexAsync(tab)
 }
 
 // syntaxLexedEvent carries an off-loop lex's grid back to the main loop,
@@ -117,19 +118,14 @@ func (a *App) syntaxLexAsync(tab *editor.Tab) {
 }
 
 // handleSyntaxLexed adopts an off-loop lex if its tab still holds the
-// text it lexed, and asks again for the active tab either way — a stale
+// text it lexed, and asks again for what is shown either way — a stale
 // answer means the buffer moved, and BeginAsyncLex knows whether another
 // pass is due yet (it waits out the settle window like Render does, and
 // the lex throttle, whose hold this landing has just started — the timer
 // armed from SyntaxSettleWait comes back for it).
 func (a *App) handleSyntaxLexed(e *syntaxLexedEvent) {
 	e.tab.AdoptClasses(e.rev, e.grid, e.took)
-	if tab := a.activeTabPtr(); tab != nil {
-		if d := tab.SyntaxSettleWait(); d > 0 {
-			a.armSyntaxSettle(d)
-		}
-		a.syntaxLexAsync(tab)
-	}
+	a.syntaxAfterEvent()
 }
 
 // armSyntaxSettle (re)starts the countdown. Restarting on every further

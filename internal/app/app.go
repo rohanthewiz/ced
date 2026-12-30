@@ -1421,9 +1421,11 @@ type App struct {
 	// which must never overrule a choice somebody actually made.
 	themePinned bool
 
-	rootDir   string
-	tree      *filetree.Tree
-	tabs      []*editor.Tab
+	rootDir string
+	tree    *filetree.Tree
+	tabs    []*editor.Tab
+	// split is the second editor pane, if there is one (panes.go).
+	split     editorSplit
 	activeTab int
 
 	// activeFolder is the directory the editor is currently "working
@@ -3252,24 +3254,19 @@ func (a *App) editorBandCols() int {
 	return a.width - a.leftBlockW() - a.rightBlockW()
 }
 
-// editorRect returns the editor body's screen rectangle — the column
-// band between the docked side blocks, between the tab bar and the
-// status bar, minus whatever the strips around it claimed.
+// editorRect returns the screen rectangle of the editor body the user is
+// working in: all of editorArea, or with two panes the one that has the
+// keyboard (panes.go).
 //
-// The Find-all popup is the only one that costs the editor rows off the
-// TOP or columns off the RIGHT (its two dock modes — see findall.go):
-// it displaces the editor rather than floating over it, so the
-// shortened viewport still scrolls the line it's previewing into view.
 // Everything that positions itself inside the editor reads the x/y
-// returned here, so the offsets cost those call sites nothing.
+// returned here, so neither the strips around it nor a pane beside it
+// cost those call sites anything. What lies along the editor's EDGE (the
+// Find-all list) asks editorArea.
 func (a *App) editorRect() (x, y, w, h int) {
-	lw := a.leftBlockW()
-	top := a.findAllPanelHeight()
-	h = a.editorBandRows() - top
-	w = a.editorBandCols() - a.findAllPanelWidth()
+	x, y, w, h = a.paneRect(a.split.right)
 	// A book's page has a footer under it (book.go).
 	h -= a.bookFooterRows(h)
-	return lw, a.tabBarRows() + top, w, h
+	return x, y, w, h
 }
 
 // statusRect returns the status bar's screen rectangle (full-width bottom
@@ -4167,6 +4164,13 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		}
 	}
 
+	// With two panes a press goes to the one under it, before anything
+	// below asks what is there. After the boxes above, which can hang over
+	// into the pane beside and have taken what landed on them (panes.go).
+	if btn&(tcell.Button1|tcell.Button2|tcell.Button3) != 0 && a.dragMode == "" {
+		a.focusPaneAt(x, y)
+	}
+
 	// A press ON a marker is the marker's own gesture — page that way,
 	// or run to the end of the document on a double — so it is claimed
 	// here rather than falling through to the code, the tree row or the
@@ -4302,6 +4306,12 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			a.dragDockTo(side, pos)
 			return
 		}
+	}
+
+	// The rule between two editor panes, the same gesture (panes.go).
+	if leftDown && a.dragMode == paneSeamDragMode {
+		a.dragPaneSeamTo(x)
+		return
 	}
 
 	// Chat transcript drag-select: the panel captures the mouse, so the
@@ -4487,6 +4497,11 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		// mimics, before any panel or editor case can read the press.
 		if a.findAllPin != nil && a.findAllSeamHit(x, y) {
 			a.dragMode, a.dragSplitOffset = findAllColsDragMode, x-a.findAllSeamX()
+			return
+		}
+		// So is the rule between two editor panes: it is part of neither.
+		if a.paneSeamHit(x, y) {
+			a.dragMode, a.dragSplitOffset = paneSeamDragMode, x-a.paneSeamX()
 			return
 		}
 		switch {
@@ -4704,6 +4719,12 @@ func (a *App) wheelOutsideModal(x, y int, btn tcell.ButtonMask) {
 
 // scrollAt scrolls whichever panel the (x, y) cursor is over.
 func (a *App) scrollAt(x, y, delta int) {
+	// The wheel turns what is under the pointer and gives nobody the
+	// keyboard, so the pane beside answers for the length of the call.
+	if a.otherPaneContains(x, y) {
+		a.withOtherPane(func() { a.scrollAt(x, y, delta) })
+		return
+	}
 	// A rect test, not a column one: the file tree is a tool window now
 	// and can be docked at the BOTTOM, where a column test would claim
 	// the whole width of the editor above it.
@@ -4787,6 +4808,10 @@ func (a *App) scrollAt(x, y, delta int) {
 // underneath it. That is the "no call site may assume the editor starts
 // at row 1 or runs to the right edge of its band" rule; this one did.
 func (a *App) scrollAtH(x, y, delta int) {
+	if a.otherPaneContains(x, y) { // see scrollAt
+		a.withOtherPane(func() { a.scrollAtH(x, y, delta) })
+		return
+	}
 	// An edited diff pane scrolls its text sideways (diffedit.go); every
 	// other pane has nothing to its sides.
 	if a.diffEditScrollH(x, y, delta) {
@@ -5272,6 +5297,7 @@ func (a *App) openFile(path string) {
 				a.recordNav(from)
 			}
 			a.activeTab = i
+			a.settleSplit()
 			a.treeFocus = false // see treenav.go's focus rules
 			a.touchRecentFile(path)
 			return
@@ -5288,6 +5314,7 @@ func (a *App) openFile(path string) {
 	a.wireTab(t)
 	a.tabs = append(a.tabs, t)
 	a.activeTab = len(a.tabs) - 1
+	a.settleSplit()
 	a.treeFocus = false // see treenav.go's focus rules
 	// After the tab exists, so the ring only ever names files the editor
 	// actually got open — a NewTab that failed above returned already.
@@ -5313,6 +5340,32 @@ func (a *App) openFile(path string) {
 func (a *App) wireTab(t *editor.Tab) {
 	// Wire the diff gutter in and kick off the first diff so marks
 	// appear as soon as the async result lands, not at the next tick.
+	a.wireView(t)
+	// The conflict scan's marker length rides along too: a file whose
+	// gitattributes set conflict-marker-size, opened mid-conflict, must
+	// scan at that length from its first frame (conflictview.go).
+	t.SetConflictMarkerSize(a.conflictMarkerSizeFor(t.Path))
+	// Parse it once now so a file that is already broken opens with its
+	// mark showing. The debounce only ever fires after an EDIT, so
+	// without this a user could open a malformed config, read it, and
+	// never be told — the one case the feature exists for.
+	a.validateTab(t)
+	// Hand back the bookmarks parked for this file when it was last
+	// closed (or loaded from the session), re-anchored against it as it
+	// reads now (bookmarks.go).
+	a.adoptBookmarks(t)
+	a.requestFileDiff(t.Path)
+	// Blame the newly opened file too, but only while the layer is on —
+	// this is a fork per file, unlike the diff, and nobody has asked to
+	// see authorship until they switch it on.
+	if a.blameOn {
+		a.requestFileBlame(t)
+	}
+}
+
+// wireView is the part of wireTab that belongs to a view and not to its
+// file: a second view of an open file needs it as well (panes.go).
+func (a *App) wireView(t *editor.Tab) {
 	// The diagnostics source registers after git so on a line that is
 	// both changed and broken, the diagnostic dot wins the mark cell.
 	// Precedence in the single gutter cell runs git < plugin < LSP: a
@@ -5340,29 +5393,9 @@ func (a *App) wireTab(t *editor.Tab) {
 		// nobody else, and its marker-row span should sit over the
 		// diagnostics a compiler raises about the marker itself.
 		conflictSource{app: a})
-	// The conflict scan's marker length rides along too: a file whose
-	// gitattributes set conflict-marker-size, opened mid-conflict, must
-	// scan at that length from its first frame (conflictview.go).
-	t.SetConflictMarkerSize(a.conflictMarkerSizeFor(t.Path))
 	// The matching-word highlight is a built-in source gated by a per-tab
 	// flag, so the preference has to ride along at open time (wordhl.go).
 	t.WordHighlight = a.wordHLEnabled
-	// Parse it once now so a file that is already broken opens with its
-	// mark showing. The debounce only ever fires after an EDIT, so
-	// without this a user could open a malformed config, read it, and
-	// never be told — the one case the feature exists for.
-	a.validateTab(t)
-	// Hand back the bookmarks parked for this file when it was last
-	// closed (or loaded from the session), re-anchored against it as it
-	// reads now (bookmarks.go).
-	a.adoptBookmarks(t)
-	a.requestFileDiff(t.Path)
-	// Blame the newly opened file too, but only while the layer is on —
-	// this is a fork per file, unlike the diff, and nobody has asked to
-	// see authorship until they switch it on.
-	if a.blameOn {
-		a.requestFileBlame(t)
-	}
 }
 
 // announceTab tells the integrations a document is now open. The other
@@ -5590,6 +5623,9 @@ func (a *App) closeTab(idx int) {
 	if a.completion.open && a.completion.path == a.tabs[idx].Path {
 		a.completionClose()
 	}
+	// A pane beside this one that shows the file loses it too, and with it
+	// its reason to be there (panes.go).
+	a.splitForgetTab(a.tabs[idx])
 	a.tabs = append(a.tabs[:idx], a.tabs[idx+1:]...)
 	// A tab closed to the LEFT of the active one shifts it down a slot;
 	// without following it, the view jumped to the active tab's right
@@ -5605,6 +5641,7 @@ func (a *App) closeTab(idx int) {
 	if a.activeTab < 0 {
 		a.activeTab = 0
 	}
+	a.splitAfterClose()
 }
 
 // copySelection puts the active tab's selection on the system clipboard
@@ -6263,9 +6300,13 @@ func (a *App) draw() {
 		}
 	}
 
+	// Everything that changes the active tab settles the panes itself; this
+	// is for a way of doing it that doesn't yet.
+	a.settleSplit()
 	a.drawTabBar()
 
 	if tab := a.activeTabPtr(); tab != nil {
+		a.drawOtherPane()
 		ex, ey, ew, eh := a.editorRect()
 		// Per frame, like the decoration merge: the caret and the
 		// diagnostic cache both move without telling anyone. diagnote.go.

@@ -57,7 +57,7 @@ internal/version/version.go   const Version — single line
 internal/editor/
   buffer.go                   Position/Buffer ([]string)
   document.go tab.go          Doc: the file (text, history, disk version, grid, bookmarks); Tab: a view of it (caret, scroll, wrap, find), Doc embedded
-  views.go                    Several views of one Doc: NewView / CloseView, how a view follows another's edit
+  views.go                    Several views of one Doc: NewView / CloseView / SwapViews, how a view follows another's edit
   undo.go                     Snapshot stack: coalescing, byte budget
   fileio.go                   Open guards, line-ending/BOM round-trip, atomic save
   savebatch.go                SaveAll: many tabs written as one batch, one drive flush
@@ -138,6 +138,7 @@ internal/app/
   cursorstyle.go              The terminal cursor's shape (a bar; a block beside painted carets)
   focusmode.go                Focus mode: panels and bars away, the same layout back; messages over the text
   toolwindow.go tooladapt.go toolheader.go toollayout.go toolmenu.go  Tool windows
+  panes.go                    One or two editor panes on one tab list: geometry, what each shows, focus, seam
   splitter.go treeautofit.go treefilter.go treemarks.go overflow.go
   find.go findall.go findalllive.go projectsearch.go goto.go bracket.go
   markdown.go softwrap.go wordhl.go multicaret.go
@@ -364,7 +365,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   disagree about it? Yes → Tab, no → Doc; never the same name on both
   (`TestDoc_NoFieldIsOnBothSides`). A Tab always has a Doc: a literal is
   `&Tab{Doc: &Doc{…}}`.
-- **Two views of a file (views.go; no pane shows a second one yet)**: a
+- **Two views of a file (views.go)**: a
   mutator ends in `t.textChanged()`, called once the buffer holds the new
   text, never a bare `EditRev++` (`TestTextChanged_IsTheOnlyBump`). That is
   where the other views follow, by CONTENT (`lineHunks`), so they are never
@@ -372,6 +373,16 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   preview's own: markdownplace.go). An
   edit made in two halves holds the first back (`viewsWait`). After touching
   the mapping run `TestViews_RandomEdits` with `viewSeeds` at 100000.
+- **Two editor panes (app/panes.go, N-182 step 3; no row or key opens the
+  second one before step 4)**: `activeTabPtr` and `editorRect` answer for the
+  pane that has the keyboard; ask `editorArea` only for what lies along the
+  editor's edge (the Find-all list). `a.tabs` holds ONE `*Tab` per file, whose
+  pointer never changes: focusing the other view of a file exchanges what the
+  two Tabs hold. Whatever sets `activeTab` calls `settleSplit` at once. The pane
+  beside is drawn and wheeled through `withOtherPane`, never by a second code
+  path. A stamp on a VIEW loops over `tabViews()`, work for what is SHOWN over
+  `tabsOnScreen()`; the rest stays on `a.tabs`. After touching it run
+  `TestPanes_RandomSessions` with `paneSeeds` at 1000.
 - **`cursorMoved` (tab.go)**: every cursor mutator sets it; Render
   consumes it. Never call `EnsureVisible` unconditionally. Restores
   (`RestoreView`, `CenterOnCursor`) must CLEAR it.

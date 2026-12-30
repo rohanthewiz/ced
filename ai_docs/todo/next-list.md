@@ -53,20 +53,17 @@ plus the LSP work done in the seeding session itself
   **Two editor views in one ced.** "Open in split" starts a second ced in a
   cats pane, so the two have separate undo and don't see each other's unsaved
   text, and outside cats there is no split at all. Wanted: two views on the
-  tab list, including two places in one buffer. **Planned** 2026-12-29 in
-  `ai_docs/editor-views-plan.md`, seven steps. **Steps 1 and 2 are built**
-  (2026-12-30, `2026-1230-0200-n191-n182-doc-out-of-tab`): the text is a `Doc`
-  embedded in `Tab`, `Tab.NewView` makes a second view of it, and an edit in one
-  moves the other's caret, selection, scroll and find tints with the text.
-  Nothing on the screen has changed. The part steps 1 and 2 had left over is
-  built too (2026-12-30, `editor/markdownplace.go`): a preview keeps the text at
-  its top, its opened blocks and its find hit when the text changes under it, or
-  the pane's width does. That shows today, whenever a file being read is
-  rewritten on disk. Next is step 3, the panes.
-  **For the user,** before step 3: one tab strip over both panes, or one
-  each (plan: one)? Side by side only (plan: yes)? The name beside cats'
-  "Open in split →" (plan: "Split editor right")? A key, or ≡ rows and the
-  palette only (plan: no key)? Step 4 of the UI plan.
+  tab list, including two places in one buffer. **Planned** in
+  `ai_docs/editor-views-plan.md`, seven steps, and the plan's four questions are
+  answered (2026-12-30: one tab strip, side by side, "Split editor right", no
+  key). **Steps 1 to 3 are built**: the text is a `Doc` embedded in `Tab`, a file
+  can have two views that keep in step, and the app shows two panes (`panes.go`,
+  `2026-1230-1729-n182-step-3-two-editor-panes`).
+  A press goes to the pane under it, the wheel turns it without that, the rule
+  between them drags, and closing a file closes it in both. **Nothing opens the
+  second pane yet.** Next is step 4, the rows: ≡ View "Split editor right",
+  "Focus other view", "Close split", and their right-click twins. Then what draws
+  over the editor (5) and the session (6); most of 7 came with step 3.
 
 - **N-183** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
   **Sharp images, by the kitty graphics protocol.** Half of what was raised

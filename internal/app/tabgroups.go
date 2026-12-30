@@ -316,11 +316,11 @@ func (a *App) tabChipText(g *tabGroup) string {
 }
 
 // tabGroupHiddenCount is how many of g's tabs a fold hides: all members
-// but the active tab.
+// but the ones on the screen.
 func (a *App) tabGroupHiddenCount(g *tabGroup) int {
 	n := 0
 	for i, t := range a.tabs {
-		if i != a.activeTab && a.tabGroupOf(t) == g {
+		if !a.tabOnScreen(i) && a.tabGroupOf(t) == g {
 			n++
 		}
 	}
@@ -328,9 +328,9 @@ func (a *App) tabGroupHiddenCount(g *tabGroup) int {
 }
 
 // tabHiddenByGroup reports whether tab i's body is folded away: it is in
-// a collapsed group and is not the active tab.
+// a collapsed group and is not shown, in either pane.
 func (a *App) tabHiddenByGroup(i int) bool {
-	if len(a.tabGroups) == 0 || i == a.activeTab || i < 0 || i >= len(a.tabs) {
+	if len(a.tabGroups) == 0 || i < 0 || i >= len(a.tabs) || a.tabOnScreen(i) {
 		return false
 	}
 	g := a.tabGroupOf(a.tabs[i])

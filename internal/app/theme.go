@@ -123,7 +123,7 @@ func (a *App) setTheme(th theme.Theme, name string) {
 // What remains is the markdown preview's rows, which carry resolved
 // tcell.Styles and so must be rebuilt.
 func (a *App) restyleTabs() {
-	for _, t := range a.tabs {
+	for _, t := range a.tabViews() {
 		t.InvalidateMarkdown()
 	}
 }

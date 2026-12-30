@@ -268,7 +268,9 @@ func (a *App) drawTabBar() {
 		active := r.Index == a.activeTab
 		bg := a.theme.TabBarBG
 		fg := a.theme.Muted
-		if active {
+		// Both files on the screen stand on the page's ground; the one
+		// being worked in is the bold one (panes.go).
+		if active || a.tabOnScreen(r.Index) {
 			bg = a.theme.BG
 			fg = a.theme.Text
 		}
@@ -471,6 +473,7 @@ func (a *App) switchToTab(idx int) {
 	// switcher, the overflow button — gets it for free. See autosave.go.
 	a.autoSaveDepartingTab(a.activeTab)
 	a.activeTab = idx
+	a.settleSplit()     // shown in the pane being worked in (panes.go)
 	a.treeFocus = false // the user went to a file (treenav.go's focus rules)
 	// Being the one funnel is also why the recent-files ring is touched
 	// here rather than in each surface: a tab switched to by ANY means is

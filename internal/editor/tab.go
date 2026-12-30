@@ -200,6 +200,9 @@ type Tab struct {
 	// See linenote.go.
 	caretNote caretNote
 
+	// idle is set while RenderIdle draws.
+	idle bool
+
 	// lensHits are the clickable end-of-line lens buttons as of the LAST
 	// RENDER, in render-relative cells — stamped by the paint pass so the
 	// hit-test reads exactly what was drawn. See lens.go.
@@ -1101,6 +1104,20 @@ func (t *Tab) EnsureVisible(viewW, viewH int) {
 	}
 }
 
+// RenderIdle is Render for a view the user is not working in, beside the one
+// they are (N-182). What says where the caret is stays away: the caret itself and
+// its line's wash, and what lights up because of where it stands (the other uses
+// of a word, a bracket's partner, the problem on its line). Two of those on one
+// screen would leave it open which pane takes the next key. A selection stays:
+// the user made it, and it is still there on the way back.
+//
+// The cursor is left alone rather than hidden, so draw the idle view first.
+func (t *Tab) RenderIdle(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
+	t.idle = true
+	defer func() { t.idle = false }()
+	t.Render(scr, th, x, y, w, h)
+}
+
 // Render draws the editor's content (line numbers, code with syntax
 // highlighting, selection, cursor) into the rectangle (x, y, w, h).
 // Image tabs delegate to renderImage instead of drawing text.
@@ -1225,7 +1242,7 @@ func (t *Tab) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 	marked := t.bookmarkLineSet()
 	row := 0
 	for lineIdx := t.ScrollY; row < h && lineIdx < t.Buffer.LineCount(); lineIdx++ {
-		isCursorLine := lineIdx == t.Cursor.Line
+		isCursorLine := lineIdx == t.Cursor.Line && !t.idle
 
 		// Pick the row background — a hair lighter on the cursor's line so
 		// the eye can catch where the caret is from across the screen.
@@ -1557,6 +1574,9 @@ func (t *Tab) Render(scr tcell.Screen, th theme.Theme, x, y, w, h int) {
 		}
 	}
 
+	if t.idle {
+		return
+	}
 	// Position the hardware cursor through PosScreenCell — the same math
 	// hit-testing and the popups use, so a caret past a tab lands at the
 	// tab's end cell and a caret on a wrapped row lands on that row.
@@ -1802,6 +1822,9 @@ func (t *Tab) clampScroll(viewH int) {
 // Read from the caret FIELDS, not CaretsHidden: the blink hides the
 // caret glyph, and a line number blinking with it would be noise.
 func (t *Tab) caretLineSet() map[int]bool {
+	if t.idle {
+		return nil
+	}
 	lines := make(map[int]bool, len(t.Carets)+1)
 	lines[t.Cursor.Line] = true
 	for _, c := range t.Carets {

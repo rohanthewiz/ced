@@ -1,8 +1,8 @@
 # Two editor views in one ced: the plan (N-182)
 
-Written 2026-12-29. Steps 1 and 2 were built on 2026-12-30: the editor package
-can hold two views of a file, and nothing in the app shows a second one yet. The
-rest waits for the questions at the end, which are the user's.
+Written 2026-12-29. Steps 1 to 3 were built on 2026-12-30: the app can show two
+panes, but nothing the user can press opens the second one yet. That is step 4.
+The questions at the end are answered (2026-12-30): as planned.
 
 ## What is wanted
 
@@ -91,18 +91,41 @@ pane is resized.
 2. **A second view of a document**, in `internal/editor` only. (Built:
    `Tab.NewView`, `Tab.CloseView`, the mapping above, and a random-edit test
    that keeps two views in step.)
-3. **Panes in the app.** One or two; `activeTabPtr` and `editorRect` answer
+3. **Panes in the app.** (Built: `internal/app/panes.go`.) One or two; `activeTabPtr` and `editorRect` answer
    for the focused one. A press focuses the pane under it BEFORE the press is
    routed, so everything after works as now. The seam is a splitter like the
    docks'. Drawing loops over the panes; only the focused one shows a cursor.
 4. **The verbs.** ≡ View "Split editor right", "Focus other view", "Close
-   split", with twins on the tab's and the editor's right-click menus.
+   split", with twins on the tab's and the editor's right-click menus. They call
+   `splitEditor`, `focusOtherPane` and `closeSplit`, which are there and tested.
 5. **What draws over the editor**: overflow markers, hover and diagnostic
    tips, the change popup, conflict buttons. Each asks `editorRect` for the
-   place of something the pointer may be over in the OTHER pane.
+   place of something the pointer may be over in the OTHER pane. As of step 3
+   they stay quiet there: a press goes to the pane first, and then they work. Two
+   more of the kind: git blame is asked for a file when its pane is first worked
+   in, and a click on code beside an open Find-all list only closes the list.
 6. **The session** remembers the split, its width and the second view's place.
 7. **`Close tab`** closes a file in both views; a file open in two views asks
-   about unsaved text once.
+   about unsaved text once. (Came with step 3, as the panes needed an answer:
+   the focused pane goes on with the next tab, never with the file beside it, and
+   the split ends when there is no other or when the file beside is the one that
+   was closed. Left to look at: every other door that closes tabs.)
+
+## As step 3 was built
+
+- `a.tabs` holds one `*Tab` per file and that pointer never changes, since tab
+  groups, disk conflicts, lists and the book hold on to it. Going from one view
+  of a file to the other exchanges what the two hold (`Tab.SwapViews`).
+- The pane beside is drawn, and scrolled by the wheel, by being the active one
+  for the length of a call (`withOtherPane`). There is no second code path.
+- It shows no caret, no washed line and nothing that lights up because of where
+  the caret is (`Tab.RenderIdle`), so it is plain which pane takes the next key.
+  Its file stands on the strip on the page's ground too, not in bold.
+- An open find bar goes along to the pane the user goes to.
+- Each pane has at least 24 columns. Without the room only the focused one is
+  shown, and the other is back when there is.
+- A file taken to a pane where it was before opens where the other pane is, not
+  where it was left there.
 
 ## Left out of the first version
 
@@ -110,6 +133,8 @@ More than two panes, a split inside a split, dragging a tab into a pane.
 Focus mode keeps the split (it is text).
 
 ## Questions for the user
+
+All four were answered on 2026-12-30: as planned.
 
 1. **One tab strip or two?** Plan: ONE, over both panes; clicking a tab shows
    it in the focused pane. Two strips (as in VS Code) make "which tabs belong

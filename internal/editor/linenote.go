@@ -101,7 +101,7 @@ type caretNote struct {
 //
 // The app re-stamps it before every frame, so the stamp is a backstop,
 // not the mechanism: a frame drawn by anything that does not re-stamp
-// (a test, a future second pane) still cannot show a note that
+// (a test, the pane beside) still cannot show a note that
 // describes an older buffer.
 func (t *Tab) SetCaretNote(line int, text string, fg tcell.Color) {
 	t.caretNote = caretNote{line: line, rev: t.EditRev, text: text, fg: fg}
@@ -114,7 +114,7 @@ func (t *Tab) SetCaretNote(line int, text string, fg tcell.Color) {
 // hanging on the line it left.
 func (t *Tab) liveCaretNote(lineIdx int) (caretNote, bool) {
 	n := t.caretNote
-	if n.text == "" || n.line != lineIdx || n.rev != t.EditRev || t.Cursor.Line != lineIdx {
+	if n.text == "" || n.line != lineIdx || n.rev != t.EditRev || t.Cursor.Line != lineIdx || t.idle {
 		return caretNote{}, false
 	}
 	return n, true

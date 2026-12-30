@@ -48,7 +48,7 @@ func (a *App) setWordHighlight(on bool) {
 // Called when the preference changes; newly opened tabs pick it up in
 // openFile instead, so a tab can never be missed.
 func (a *App) applyWordHighlight() {
-	for _, t := range a.tabs {
+	for _, t := range a.tabViews() {
 		t.WordHighlight = a.wordHLEnabled
 	}
 }

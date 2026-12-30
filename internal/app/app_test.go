@@ -1725,6 +1725,41 @@ func TestSidebarClick_RecentStarOpensRecentFolders(t *testing.T) {
 	}
 }
 
+// TestRecentStar_InTheLastColumnBeatsTheSplitter pins N-189. A project name
+// that fills the panel leaves the star in the panel's last column, which is
+// also half of the splitter's grab zone. The press goes through the router on
+// purpose: calling sidebarPress skips the very step that swallowed it.
+func TestRecentStar_InTheLastColumnBeatsTheSplitter(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "a-project-with-a-name-longer-than-the-panel")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	a := newTestApp(t, root)
+	store := seedSessionStore(a)
+	store.Touch(t.TempDir())
+	store.Touch(root)
+
+	x, y := findTreeRecentStar(t, a)
+	if !a.sidebarSplitterHit(x, y) {
+		t.Fatalf("the star at column %d is outside the splitter's grab zone; the fixture proves nothing", x)
+	}
+	a.handleEvent(tcell.NewEventMouse(x, y, tcell.Button1, tcell.ModNone))
+	if m, ok := a.modal.(*paletteModal); !ok || m.title != "Recent folders" {
+		t.Errorf("modal = %T, want the recent folders picker", a.modal)
+	}
+	if a.dragMode != "" {
+		t.Errorf("the press also began a drag (%q)", a.dragMode)
+	}
+	a.handleEvent(tcell.NewEventMouse(x, y, tcell.ButtonNone, tcell.ModNone))
+	a.closeAllModals()
+
+	// One row down the same column still resizes the panel.
+	a.handleEvent(tcell.NewEventMouse(x, y+1, tcell.Button1, tcell.ModNone))
+	if a.dragMode != dragModeForDock(dockLeft) {
+		t.Errorf("dragMode = %q below the star, want the splitter's", a.dragMode)
+	}
+}
+
 // TestSidebarClick_RecentStarExplainsAnEmptyList — with nothing to list
 // the star still answers, by flashing why (the "unavailable explains
 // itself" rule) rather than opening an empty picker or doing nothing.

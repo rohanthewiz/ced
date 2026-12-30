@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-189**
+**Next ID: N-190**
 
 ## Open
 
@@ -434,6 +434,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-29, `2026-1229-1807-n189-n190-star-click-conflict-gutter` —
+  **N-189** Raised and closed: a click on the tree's star did nothing when the
+  project's name fills the panel, which auto-fit makes the usual case for a long
+  name. The star is then in the panel's last column, half of the splitter's grab
+  zone, and the press began a resize. The router asks the star first now, as it
+  does the header's ✕. Checked by a test through the router and by a real click
+  in cats.
 
 - closed 2026-12-29, `2026-1229-1750-n013-n188-rust-zig-inlay-range` —
   **N-188** Raised and closed: Rust files never had inlay hints. The request's

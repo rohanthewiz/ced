@@ -1742,7 +1742,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - **Recent-folders star (filetree.go)**: `⭑` (U+2B51, NEUTRAL width) BOLD
   in `DiagWarning` gold, ONE cell (`recentStarWidth`) — the two-cell emoji
   `⭐` was too big, `★` (U+2605, ambiguous width) a little too small; size
-  within one cell = pick the glyph the fallback font draws bigger. One space after the project name on the root row;
+  within one cell = pick the glyph the fallback font draws bigger. The router asks it
+  BEFORE the splitter (`recentStarRect`, N-189): in the last column it is in
+  the grab zone. One space after the project name on the root row;
   click = `menuRecentFolders` (≡ File "Recent folders…" is the twin):
   TWO PANES (`openPickerPanes`, palette.go: tabs on the title row via
   `paneTabs` for draw + hit-test, Tab/Shift-Tab, query kept across a

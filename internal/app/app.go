@@ -4426,6 +4426,14 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 			a.dragMode = a.toolHeaderPress(id, x, y)
 			return
 		}
+		// The tree's ⭑ is ahead of the seam for the same reason: a project
+		// name that fills the panel leaves the star in the last column,
+		// where the press began a resize and the picker never came (N-189).
+		// One cell of one row; the rest of the column still resizes.
+		if r, ok := a.recentStarRect(); ok && r.contains(x, y) {
+			a.menuRecentFolders()
+			return
+		}
 		if side, ok := a.dockSplitterAt(x, y); ok {
 			// Each seam's grab zone is two columns, not one — see
 			// splitter.go for what the extra one costs and why. This

@@ -390,38 +390,29 @@ func TestHandleKey_CmdCVDispatch(t *testing.T) {
 	}
 }
 
-// TestOpenTreeContext_PasteOnlyWhenArmed pins the context-menu rule:
-// the Paste row appears (root included) only after something has been
-// copied, so the tiny popup never carries a permanently dead row.
-func TestOpenTreeContext_PasteOnlyWhenArmed(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "f.txt")
-	if err := os.WriteFile(src, []byte("x"), 0644); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	a := newTestApp(t, dir)
-
-	hasPaste := func() bool {
-		for _, it := range contextOf(a).items {
-			if it.label == "Paste" {
-				return true
+// TestOpenTreeContext_PasteAlwaysOffered pins the context-menu rule: Paste
+// and Move here are there (root included) with nothing copied in this ced,
+// since something may have been in Finder. With nothing anywhere, a click
+// says what to do.
+func TestOpenTreeContext_PasteAlwaysOffered(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	for _, label := range []string{"Paste", "Move here"} {
+		a.openTreeContext(a.tree.Root, 5, 5)
+		var row *contextItem
+		for i, it := range contextOf(a).items {
+			if it.label == label {
+				row = &contextOf(a).items[i]
 			}
 		}
-		return false
+		if row == nil {
+			t.Fatalf("no %s row on the root", label)
+		}
+		a.closeAllModals()
+		row.action(a, a.tree.Root)
+		if !strings.HasPrefix(a.statusMsg, "Nothing to ") || !strings.Contains(a.statusMsg, "Copy a file or folder first") {
+			t.Errorf("%s flash = %q, want the way out", label, a.statusMsg)
+		}
 	}
-
-	a.openTreeContext(a.tree.Root, 5, 5)
-	if hasPaste() {
-		t.Fatal("Paste row should be absent while nothing is copied")
-	}
-	a.closeAllModals()
-
-	a.copyToFileClip(src)
-	a.openTreeContext(a.tree.Root, 5, 5)
-	if !hasPaste() {
-		t.Fatal("Paste row should appear on the root once armed")
-	}
-	a.closeAllModals()
 }
 
 // TestCtxPaste_FileNodeTargetsParent verifies right-click-pasting on a

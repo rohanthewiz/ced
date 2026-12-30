@@ -389,14 +389,16 @@ func builtinMenuGroups() []menuGroup {
 			// copies the whole project, which Copy folder cannot.
 			{label: "Copy file to…", action: (*App).menuCopyFileTo, enabled: (*App).hasFileTab},
 			// Move (moveto.go) mirrors Copy: a typed folder here and for the
-			// folder below, and "Move <name> here" beside Paste, which takes
+			// folder below, and "Move … here" beside Paste, which takes
 			// what Copy picked up without leaving the original.
 			{label: "Move file to…", action: (*App).menuMoveFileTo, enabled: (*App).hasFileTab},
 			{action: (*App).menuCopyFolder, enabled: (*App).hasActiveSubfolder, labelFor: (*App).copyFolderLabel},
 			{action: (*App).menuCopyFolderTo, enabled: alwaysTrue, labelFor: (*App).copyFolderToLabel},
 			{action: (*App).menuMoveFolderTo, enabled: (*App).hasActiveSubfolder, labelFor: (*App).moveFolderToLabel},
-			{action: (*App).menuPasteItem, enabled: (*App).hasFileClip, labelFor: (*App).pasteItemLabel},
-			{action: (*App).menuMoveHere, enabled: (*App).hasFileClip, labelFor: (*App).moveHereLabel},
+			// Always live: the files may have been copied in Finder or in
+			// another ced, which is only looked up on the click (fileclip.go).
+			{label: "Paste file/folder", action: (*App).menuPasteItem, enabled: alwaysTrue},
+			{label: "Move file/folder here", action: (*App).menuMoveHere, enabled: alwaysTrue},
 			// The way back for the last move, however it was asked for
 			// (moveundo.go). The row names what would go back, since the
 			// move may be an hour old.
@@ -1576,6 +1578,9 @@ type App struct {
 	// Cmd+V two things to mean. The one-file case is just a slice of
 	// one, so every existing surface reads unchanged.
 	fileClipPaths []string
+	// sharedClip carries those copies to Finder and other ceds, and back
+	// (fileclip.go).
+	sharedClip sharedClipState
 	// clipKind records which clipboard (text selection vs file) was
 	// written most recently so Cmd+V pastes the right one —
 	// last-write-wins, like a system clipboard.
@@ -2290,6 +2295,8 @@ func New(rootDir string) (*App, error) {
 		// Set here, before the startup refresh below, so even the
 		// first snapshot doesn't hold up the first frame.
 		gitSnap: gitSnapState{async: true},
+		// Copy and Paste of files reach outside this process.
+		sharedClip: sharedClipState{on: true},
 	}
 	// Crash safety first, before anything below can start a goroutine
 	// (git status, the finder index, the tree tick): a goroutine's panic
@@ -2719,6 +2726,10 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.handleZipDone(e)
 	case *gonotesDoneEvent:
 		a.handleGonotesDone(e)
+	case *fileClipWrittenEvent:
+		a.handleFileClipWritten(e)
+	case *fileClipReadEvent:
+		a.handleFileClipRead(e)
 	case *pasteDoneEvent:
 		a.handlePasteDone(e)
 	case *moveCopiedEvent:

@@ -1318,10 +1318,9 @@ func (a *App) openTreeContext(n *filetree.Node, x, y int) {
 			items = append(items, contextItem{label: "Git restore…", action: ctxGitRestore})
 		}
 		items = append(items, treeCtxSplit())
-		// Copying the root is gated out with Rename/Delete — every
-		// possible paste destination is inside it, so the copy could
-		// never be used.
-		items = append(items, contextItem{label: "Copy", action: ctxCopy})
+		// The root is gated out with Rename/Delete: in this window every
+		// place to paste it is inside it. Copy to… below takes it.
+		items = append(items, contextItem{label: a.ctxCopyLabel(n), action: ctxCopy})
 	}
 	// Copy to… (copyto.go) copies into a typed folder anywhere on disk,
 	// so — unlike Copy — the root is a legal source: its copy just has to
@@ -1331,14 +1330,13 @@ func (a *App) openTreeContext(n *filetree.Node, x, y int) {
 	if n != a.tree.Root {
 		items = append(items, contextItem{label: "Move to…", action: ctxMoveTo})
 	}
-	// Paste appears only once something has been copied — a permanently
-	// dimmed row would just be noise in a popup this small. The root is
-	// allowed: pasting into the project root is the common case.
-	if a.hasFileClip() {
-		items = append(items, contextItem{label: "Paste", action: ctxPaste})
-		// The same clipboard, without leaving the original behind.
-		items = append(items, contextItem{label: "Move here", action: ctxMoveHere})
-	}
+	// Paste is always offered: the files may have been copied in Finder or
+	// another ced, which is only looked up on the click (fileclip.go), and
+	// with none it says so. The root is allowed: pasting into the project
+	// root is the common case.
+	items = append(items, contextItem{label: "Paste", action: ctxPaste})
+	// The same clipboard, without leaving the original behind.
+	items = append(items, contextItem{label: "Move here", action: ctxMoveHere})
 	// Zip works on files, folders, and the root alike — the archive
 	// is read-only on the source, so no root guard is needed.
 	items = append(items, contextItem{label: "Zip", action: ctxZip})

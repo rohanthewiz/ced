@@ -123,6 +123,10 @@ func defaultSocketDir() string {
 	return filepath.Join(os.TempDir(), fmt.Sprintf("ced-%d", os.Getuid()))
 }
 
+// RuntimeDir is the folder for state that ceds of one user share while they
+// run. internal/fileclip keeps the copied-files list there.
+func RuntimeDir() string { return socketDirFn() }
+
 // socketName builds the per-instance file name: a short hash of the
 // project root so the file is recognisable at a glance, plus the pid so
 // two instances on one project can both listen.

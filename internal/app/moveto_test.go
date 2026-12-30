@@ -87,9 +87,6 @@ func TestMoveTo_FileAndItsTab(t *testing.T) {
 func TestMoveHere_MovesTheClipboard(t *testing.T) {
 	a, root, _ := copyToFixture(t)
 	a.copyToFileClip(filepath.Join(root, "a.txt"))
-	if got := a.moveHereLabel(); got != "Move a.txt here" {
-		t.Errorf("label = %q", got)
-	}
 	n, ok := a.tree.Reveal(filepath.Join(root, "pkg"))
 	if !ok {
 		t.Fatal("pkg not in the tree")

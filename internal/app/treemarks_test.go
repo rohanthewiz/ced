@@ -425,8 +425,8 @@ func TestTreeMarkCopyForPaste_ArmsTheWholeSet(t *testing.T) {
 	if !a.hasFileClip() {
 		t.Fatal("hasFileClip should report the set")
 	}
-	if got := a.pasteItemLabel(); !strings.Contains(got, "2 items") {
-		t.Fatalf("paste label = %q, want the count", got)
+	if !strings.Contains(a.statusMsg, "2 items") {
+		t.Fatalf("flash = %q, want the count", a.statusMsg)
 	}
 }
 

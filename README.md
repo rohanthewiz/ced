@@ -147,6 +147,16 @@ The goals, in order:
   today, and the file itself is not saved. The same verb is ≡ **File ▸ Copy file to…** /
   **Copy folder (…) to…** (the whole project when no folder is active),
   and **Copy N items to…** for a tree selection.
+- **Copy between ced and Finder** — **Copy** files and folders in ced's
+  tree and paste them in Finder, or copy them in Finder and right-click ▸
+  **Paste** on a folder in ced. Two ceds on one machine share the same
+  clipboard, on Linux too, so a copy in one pastes in the other. To take
+  several at once, tick them first and right-click any of them: the row
+  then reads **Copy 3 items**. The last copy wins, wherever it was made,
+  and **Move here** takes the originals along instead of duplicating them.
+  It is the clipboard of the machine ced runs on: over SSH, that machine's
+  Finder, not your laptop's. Finder and other ceds read a file from disk,
+  so edits you haven't saved paste only in the ced that has them.
 - **Move, extract, and trash** — the rest of what you would open Finder
   for, on the same menus:
   - **Move** a file or folder with **Move to…** (a typed folder, like Copy
@@ -958,14 +968,14 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Rename folder` / `Rename folder (<folder>)` | | Rename the active folder. |
 | `Trash folder` / `Trash folder (<folder>)` | | Move the active folder to the Trash. |
 | `Delete folder` / `Delete folder (<folder>)` | | Delete the active folder for good (asks first). |
-| `Copy file` | | Put the active file on ced's file clipboard, for a later **Paste**. |
+| `Copy file` | | Put the active file on the file clipboard, for a later **Paste** here, in another ced, or in Finder. |
 | `Copy file to…` | | Copy the active file into a typed folder anywhere on disk. |
 | `Move file to…` | | Move the active file into a typed folder; its tab follows. |
 | `Copy folder` / `Copy folder (<folder>)` | | Put the active folder on the file clipboard. |
 | `Copy project folder to…` / `Copy folder (<folder>) to…` | | Copy the active folder (or the whole project) into a typed folder. |
 | `Move folder to…` / `Move folder (<folder>) to…` | | Move the active folder into a typed folder; open tabs inside it follow. |
-| `Paste file/folder` / `Paste <name>` | | Paste the file clipboard into the active folder; never overwrites. |
-| `Move file/folder here` / `Move <name> here` | | Move what **Copy** picked up into the active folder, instead of pasting a copy. |
+| `Paste file/folder` | | Paste the files copied last, in ced or in Finder, into the active folder; never overwrites. |
+| `Move file/folder here` | | Move them into the active folder instead of pasting a copy. |
 | `Undo move` / `Undo move of <name>` | | Take the last move back, open tabs and all. Never overwrites. |
 | `Zip file` | | Zip the active file. |
 | `Zip folder` / `Zip folder (<folder>)` | | Zip the active folder (or the project). |
@@ -1255,11 +1265,11 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 | `Move to Trash` | not the project | Move it to the Trash. Unsaved edits are saved into it first. |
 | `Delete` | not the project | Delete it for good (asks first, naming any open tab with unsaved edits that the delete would close). |
 | `Git restore…` | a file in a git repository | Throw away its uncommitted changes, back to `HEAD` (asks first, and says how much is lost). |
-| `Copy` | not the project | Put it on ced's file clipboard for **Paste**. |
+| `Copy` / `Copy <N> items` | not the project | Put it on the file clipboard, for **Paste** here, in another ced, or in Finder. On a ticked row, all the ticked ones. |
 | `Copy to…` | everywhere | Copy it into a folder you type, anywhere on disk. |
 | `Move to…` | not the project | Move it into a folder you type. Open tabs follow. |
-| `Paste` | after a **Copy** | Paste the copied files into this folder (or this file's folder). |
-| `Move here` | after a **Copy** | Move the copied files into this folder instead, leaving no original. |
+| `Paste` | everywhere | Paste the files copied last, in ced or in Finder, into this folder (or this file's folder). |
+| `Move here` | everywhere | Move them into this folder instead, leaving no original. |
 | `Zip` | everywhere | Make a `.zip` of it, next to it. |
 | `Extract` | archives | Unpack it, next to it (`.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.gz`, `.bz2`, `.xz`, `.7z`, `.rar`). |
 | `Copy name` | everywhere | Put its name on the system clipboard. |
@@ -3601,6 +3611,7 @@ and `rc.grsh` (sourced by the terminal panel).
 │   ├── crash/                # Panic guard for goroutines + rescue of unsaved buffers
 │   ├── child/                # Detached child processes (git, formatters, plugins)
 │   ├── clipboard/            # OSC 52, plus `tmux load-buffer` inside tmux
+│   ├── fileclip/             # The clipboard for files, shared with Finder and other ceds
 │   ├── icons/                # Nerd Font detection + glyphs
 │   ├── readme/               # Reads this README's tables so tests can pin it to the code
 │   └── version/              # Single-line version constant

@@ -454,25 +454,22 @@ func (a *App) moveToTyped(paths []string, value string, onStart func(*App)) {
 // Doors
 // -----------------------------------------------------------------------------
 
-// moveClipInto is Move here: what Copy put on the file clipboard moves into
-// dir, and the clipboard empties, since its paths are no longer there.
+// moveClipInto is Move here: the files copied last, here or elsewhere, move
+// into dir. ced's own list of them empties, since they are no longer there.
 func (a *App) moveClipInto(dir string) {
-	if !a.hasFileClip() {
-		a.flash("Nothing to move — Copy a file or folder first")
-		return
-	}
-	a.startMove(append([]string(nil), a.fileClipPaths...), dir, (*App).disarmFileClip)
+	a.withCopiedFiles(copiedFilesUse{asks: true, run: func(app *App, srcs []string) {
+		if len(srcs) == 0 {
+			app.flash(nothingCopied("move"))
+			return
+		}
+		app.startMove(srcs, dir, func(app *App) { app.forgetFileClip(srcs) })
+	}})
 }
 
-// menuMoveHere is ≡ File "Move <name> here", into Paste's target folder.
+// menuMoveHere is ≡ File "Move file/folder here", into Paste's target folder.
 func (a *App) menuMoveHere() {
 	a.closeMenu()
 	a.moveClipInto(a.pasteTargetDir())
-}
-
-// moveHereLabel names what would move, in pasteItemLabel's words.
-func (a *App) moveHereLabel() string {
-	return "Move " + strings.TrimPrefix(a.pasteItemLabel(), "Paste ") + " here"
 }
 
 // menuMoveFileTo is ≡ File "Move file to…": the active tab's file.

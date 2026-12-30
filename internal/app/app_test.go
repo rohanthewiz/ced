@@ -131,6 +131,13 @@ func newTestApp(t testing.TB, root string) *App {
 		return nil, errors.New("host exec disabled in tests")
 	}
 	t.Cleanup(func() { hostEnv, hostRun = prevHostEnv, prevHostRun })
+	// The clipboard Finder and other ceds share (fileclip.go) holds what the
+	// developer copied last. This App doesn't ask it (sharedClip.on is off);
+	// a test that turns that on gets these unless it brings its own.
+	prevClipW, prevClipR := fileClipWrite, fileClipRead
+	fileClipWrite = func([]string) error { return errors.New("shared clipboard disabled in tests") }
+	fileClipRead = func() ([]string, error) { return nil, errors.New("shared clipboard disabled in tests") }
+	t.Cleanup(func() { fileClipWrite, fileClipRead = prevClipW, prevClipR })
 	// Move to Trash (trash.go) would fill the developer's real one.
 	prevTrash := trashPut
 	trashPut = func(string) error { return errors.New("trash disabled in tests") }

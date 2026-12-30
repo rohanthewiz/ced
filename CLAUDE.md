@@ -113,6 +113,7 @@ internal/crash/               Goroutine panic guard (Recover/SetHandler); rescue
 internal/cells/               Text in terminal cells: width, cut, clip, wrap, draw; the filler form
 internal/child/               Detached children: Setsid, group kill on ctx, WaitDelay; GitEnv
 internal/clipboard/           OSC 52; inside tmux also `tmux load-buffer -w` (TmuxLoadBuffer seam, N-151)
+internal/fileclip/            Clipboard for FILES outside the process: macOS pasteboard (osascript), else a runtime file
 internal/icons/               Nerd Font detection + glyphs
 internal/app/
   app.go                      Event loop, layout, rendering
@@ -169,6 +170,7 @@ internal/app/
   jsonkeys.go                 ≡ File "Reformat JSON (pick keys)…": key tick list + live preview, Apply / Copy
   encoding.go                 Convert-to-UTF-8 question (save/≡/status), diff-line decode
   copypaste.go copyto.go      File clipboard Copy/Paste; Copy to… a typed folder (one engine)
+  fileclip.go                 The file clipboard shared with Finder and other ceds: hand over on Copy, ask on Paste
   moveto.go                   Move here (the file clipboard) / Move to… (typed); tabs follow
   treedrag.go moveundo.go     Drag a tree row onto a folder (asks, then moves); the last move taken back
   extract.go trash.go         Extract an archive beside itself; Move to Trash
@@ -247,7 +249,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   `lspLookPath`/`chatLookPath` never-found, builtin formatters nil,
   `clipboard.TmuxLoadBuffer` a no-op, `configPathFn` in a temp dir,
   plugin/skill/theme/chat-archive/history/session/favorites/rescue paths at
-  temp dirs, `trashPut` refusing, exit note discarded, `pluginShell` refusing, `editorEnv` empty, `gonotesCreate`
+  temp dirs, `trashPut` / `fileClipWrite` / `fileClipRead` refusing, exit note discarded, `pluginShell` refusing, `editorEnv` empty, `gonotesCreate`
   refusing, rc.grsh disabled, tree auto-fit off). New integrations that
   touch the machine need a package-var seam pinned there. Tests build
   `App` directly, so menu sections start expanded and inlay hints off.
@@ -1849,6 +1851,18 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   seeded with the last destination (`history.CopyDestinations`, recorded
   when a copy runs, display form).
 
+- **Shared file clipboard (fileclip.go, internal/fileclip)**: Copy also puts
+  the paths on the macOS pasteboard as file URLs (Finder and every ced read
+  them), elsewhere in `<runtime dir>/files.clip`. READ ONLY ON A PASTE / MOVE
+  HERE CLICK, never ahead (catsclip.go's rule): so those rows are always
+  offered and name no file, since a name would be a guess. The shared
+  clipboard outranks `fileClipPaths` (it saw every copy), except while ced's
+  own copy is on its way out or failed to get there (`sharedClip.writing` /
+  `.local`); ced's list is never overwritten from outside. Every door goes
+  through `withCopiedFiles`. A directly built App has it off and runs inline
+  (`sharedClip.on`; `New` sets it). Tests of the scripts use a NAMED
+  pasteboard, never the general one. Tree Copy on a ticked row takes the
+  whole set (`ctxCopyPaths`), as a drag does.
 - **Move (moveto.go)**: Move here = the COPY clipboard moved instead of
   pasted (Finder's ⌘C, ⌥⌘V) — no Cut state; Move to… = Copy to…'s prompt
   and destination history. Never overwrites: a taken name is a CONFIRM

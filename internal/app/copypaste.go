@@ -5,17 +5,18 @@
 // Copyright: 2026 Rohan Allison. All rights reserved.
 // =============================================================================
 
-// Copy / paste for files and folders. Copy arms an internal "file
-// clipboard" (just the source path — nothing is read until paste);
-// Paste duplicates the source into a destination folder under a
-// collision-free name ("name copy.ext", "name copy 2.ext", …), so the
-// operation is never destructive.
+// Copy / paste for files and folders. Copy arms a "file clipboard"
+// (just the source paths — nothing is read until paste); Paste
+// duplicates the sources into a destination folder under collision-free
+// names ("name copy.ext", "name copy 2.ext", …), so the operation is
+// never destructive. The clipboard is shared with Finder and with other
+// ceds (fileclip.go).
 //
 // Surfaces, per the house rule that every file action must be
 // reachable from the ≡ menu first:
 //
 //   • ≡ → "Copy file" / "Copy folder (sub/)"  — active tab / active folder
-//   • ≡ → "Paste <name>"                      — into the active folder
+//   • ≡ → "Paste file/folder"                 — into the active folder
 //   • tree right-click → "Copy" / "Paste"     — redundant shortcut
 //   • Cmd+C / Cmd+V                           — where the terminal delivers
 //     them (kitty keyboard protocol → tcell ModMeta); terminals that
@@ -60,7 +61,6 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/filetree"
 	"github.com/rohanthewiz/ced/internal/transfer"
@@ -485,7 +485,8 @@ func (a *App) copyPathsToFileClip(paths []string) {
 	}
 	a.fileClipPaths = live
 	a.clipKind = clipFile
-	a.flash(fmt.Sprintf("Copied %s — Paste to duplicate, or Move here", fileClipLabel(live)))
+	a.shareFileClip(live)
+	a.flash(a.fileCopiedFlash(live))
 }
 
 // fileClipLabel names a clipboard set for a flash or a menu row: the
@@ -508,10 +509,10 @@ func (a *App) disarmFileClip() {
 	}
 }
 
-// hasFileClip is the menu predicate for the Paste row: true when a
-// file or folder has been copied this session. Staleness (source
-// deleted after Copy) is caught at paste time with a specific flash
-// rather than silently disabling the row.
+// hasFileClip reports whether a file or folder has been copied in THIS
+// ced. Not a gate for the Paste rows: what was copied elsewhere is only
+// known once a Paste asks (fileclip.go). Staleness (source deleted after
+// Copy) is caught at paste time with a specific flash.
 func (a *App) hasFileClip() bool { return len(a.fileClipPaths) > 0 }
 
 // pasteTargetDir resolves where a menu / Cmd+V paste should land: the
@@ -534,13 +535,18 @@ func (a *App) pasteTargetDir() string {
 	return folder
 }
 
-// startPaste validates the pending file-clipboard paste into destDir
-// and kicks off the copy goroutine. All refusals happen here on the
-// main loop so the user gets an immediate, specific flash instead of
-// an async failure.
+// startPaste pastes the files that were copied last, here or elsewhere,
+// into destDir.
 func (a *App) startPaste(destDir string) {
-	if len(a.fileClipPaths) == 0 {
-		a.flash("Nothing to paste — Copy a file or folder first")
+	a.withCopiedFiles(copiedFilesUse{run: func(app *App, srcs []string) { app.pastePaths(srcs, destDir) }})
+}
+
+// pastePaths validates a paste of srcs into destDir and kicks off the
+// copy goroutine. All refusals happen here on the main loop so the user
+// gets an immediate, specific flash instead of an async failure.
+func (a *App) pastePaths(srcs []string, destDir string) {
+	if len(srcs) == 0 {
+		a.flash(nothingCopied("paste"))
 		return
 	}
 	if dinfo, derr := os.Stat(destDir); derr != nil || !dinfo.IsDir() {
@@ -554,21 +560,21 @@ func (a *App) startPaste(destDir string) {
 	// because the third item was a folder pasted into itself is the
 	// failure nobody notices. planCopyInto is shared with Copy to…
 	// (copyto.go), so the two verbs can never disagree about names.
-	plan, missing, perr := planCopyInto(a.fileClipPaths, destDir)
+	plan, missing, perr := planCopyInto(srcs, destDir)
 	if perr != nil {
 		a.flash("Can't paste a folder into itself")
 		return
 	}
 	if len(plan) == 0 {
-		// Every copied source vanished; disarm so the Paste row doesn't
-		// keep offering a paste that can never succeed.
-		a.disarmFileClip()
+		// Every copied source vanished; disarm so the next Paste doesn't
+		// try again what can never succeed.
+		a.forgetFileClip(srcs)
 		a.flash(fmt.Sprintf("Paste failed: %s no longer exists", strings.Join(missing, ", ")))
 		return
 	}
 	// Snapshotted before the "Pasting…" flash so a refusal is the only
 	// thing the user reads, not a start followed by a stop.
-	overlay, oerr := a.dirtyBufferOverlay(a.fileClipPaths)
+	overlay, oerr := a.dirtyBufferOverlay(srcs)
 	if oerr != nil {
 		a.flash("Paste failed: " + oerr.Error())
 		return
@@ -578,7 +584,7 @@ func (a *App) startPaste(destDir string) {
 		// count in the success flash would otherwise be the only clue.
 		a.flash(fmt.Sprintf("Pasting %d items (%d no longer exist)…", len(plan), len(missing)))
 	} else {
-		a.flash("Pasting " + fileClipLabel(a.fileClipPaths) + "…")
+		a.flash("Pasting " + fileClipLabel(srcs) + "…")
 	}
 	a.runCopyPlan(plan, overlay, "")
 }
@@ -735,38 +741,39 @@ func (a *App) copyFolderLabel() string {
 }
 
 // menuPasteItem pastes the file clipboard into the active folder (or
-// the project root when none is active).
+// the project root when none is active). Its row names no file: which
+// one it would be isn't known until the paste asks (fileclip.go).
 func (a *App) menuPasteItem() {
 	a.closeMenu()
 	a.startPaste(a.pasteTargetDir())
-}
-
-// pasteItemLabel is the dynamic label hook for the Paste row. Shows the
-// armed source's basename ("Paste main.go") so the row is unambiguous
-// next to the text-clipboard "Paste" row in the Clipboard group; falls
-// back to the generic label while nothing is armed (the row is disabled
-// then anyway, but it still renders dimmed).
-func (a *App) pasteItemLabel() string {
-	if len(a.fileClipPaths) == 0 {
-		return "Paste file/folder"
-	}
-	if len(a.fileClipPaths) > 1 {
-		return "Paste " + fileClipLabel(a.fileClipPaths)
-	}
-	base := filepath.Base(a.fileClipPaths[0])
-	// Keep the tail — the name and extension are the informative part.
-	return "Paste " + cells.ClipFront(base, maxLabelSuffix)
 }
 
 // -----------------------------------------------------------------------------
 // Tree context-menu actions.
 // -----------------------------------------------------------------------------
 
-// ctxCopy arms the file clipboard with the node the user right-clicked.
-// The project root is gated out at openTreeContext, same as Rename /
-// Delete — a root copy has nowhere legal to paste.
+// ctxCopy arms the file clipboard with the row the user right-clicked,
+// or with every ticked one when it is among them.
 func ctxCopy(a *App, n *filetree.Node) {
-	a.copyToFileClip(n.Path)
+	a.copyPathsToFileClip(a.ctxCopyPaths(n))
+}
+
+// ctxCopyPaths is what Copy on tree row n takes: a ticked row brings the
+// other ticked ones along, as when it is dragged (treedrag.go) and as in
+// Finder.
+func (a *App) ctxCopyPaths(n *filetree.Node) []string {
+	if a.tree.IsMarked(n) {
+		return treeMarkPaths(a.tree.MarkedNodes())
+	}
+	return []string{n.Path}
+}
+
+// ctxCopyLabel says so on the row when it is more than the one clicked.
+func (a *App) ctxCopyLabel(n *filetree.Node) string {
+	if paths := a.ctxCopyPaths(n); len(paths) > 1 {
+		return "Copy " + fileClipLabel(paths)
+	}
+	return "Copy"
 }
 
 // ctxPaste pastes the file clipboard relative to the node the user

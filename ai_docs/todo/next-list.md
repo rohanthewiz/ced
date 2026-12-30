@@ -41,12 +41,6 @@ plus the LSP work done in the seeding session itself
 
 ## Open
 
-- **N-171** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
-  **A move can't be undone or dragged.** Finder has ⌘Z for a move, and
-  dragging a row onto a folder. Undo would be one slot holding the last
-  run's source and destination pairs. A drag needs a guard against
-  accidental drops over a slow SSH link. Do either when it is missed.
-
 - **N-176** · raised `2026-1228-1316-n170-n174-bulk-delete-wide-characters` · value low
   **Combining marks and joined emoji still take a cell per rune.** A mark
   typed as its own code point, or 👨‍👩‍👧, is drawn as its parts with blanks
@@ -229,6 +223,15 @@ and `raised`.
   tmux, with a desktop the link goes to `xdg-open` (a stand-in), without one it is
   in the outer terminal's clipboard and the status bar says so. Left: a real
   browser opening, and the question about double-click, which is yours.
+
+- **N-171** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
+  Undo a move, and drag a tree row onto a folder. Both are built
+  (`2026-1230-1447-n171-undo-move-and-tree-drag`, `moveundo.go`, `treedrag.go`). Seen in the
+  real binary: the lit folder, the drop's question, Yes, `Esc u`, Esc during a
+  drag, a plain click; the drag also through tmux in the Linux container. Not
+  seen by hand: a drag over a **slow SSH link**, which the question on every drop
+  is there for (is it enough, and is it in the way when the link is fast?); a
+  drag with a **trackpad**; and `⌘Z` in the tree in a host that sends it.
 
 - **N-173** · raised `2026-1226-1839-finder-file-ops-move-extract-trash` · value low
   Hand check of Move, Extract and Trash. Seen in the real binary on macOS:

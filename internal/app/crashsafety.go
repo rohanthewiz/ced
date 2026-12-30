@@ -236,6 +236,9 @@ func (a *App) crashRescue(v any) {
 				a.screen.Fini()
 			}
 		})
+		// The shell that gets the pane back should get cats' sidebar and
+		// tabs back with it. After Fini, since it may wait on a socket.
+		crashStep(a.catsFillClose)
 		fmt.Fprintln(exitNoteOut, "ced crashed: "+crash.FirstLine(v))
 		if note != "" {
 			fmt.Fprintln(exitNoteOut, note)

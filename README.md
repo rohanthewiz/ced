@@ -426,6 +426,13 @@ Everything else goes on working:
 Focus mode isn't remembered. Quit from it, and the project comes back with
 the panels you had before.
 
+Inside [cats](https://github.com/rohanthewiz/cats), focus mode takes the whole
+window: cats' sidebar, its tab bar and the pane's header go as well, and come
+back when you leave focus mode or quit. They also come back when you go to
+another pane, or press cats' own `⌘⇧⏎` (`Ctrl+Alt+⏎`). ced then stays in focus
+mode, and the same chord fills the window again. It needs a cats that has that
+chord; with an older one, only ced's own panels and bars go.
+
 ### Favorite locations
 
 Most projects keep things in the same places, and the paths are longer

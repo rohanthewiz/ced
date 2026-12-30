@@ -39,8 +39,7 @@
 //     bar: Esc Esc, the palette, and a right-click row that exists only in
 //     this mode. A bare Esc is not one of them, being how every leader starts.
 //
-// In cats the verb should also ask for the whole window; that needs a host
-// command first (cats N-108).
+// Inside cats the verb also asks for the whole window (catsfill.go).
 
 package app
 
@@ -134,6 +133,7 @@ func (a *App) enterFocusMode() {
 		a.dropFindAllPin()
 	}
 	a.focus = f
+	a.catsFillWindow()
 	a.flash(focusHint)
 }
 
@@ -141,6 +141,7 @@ func (a *App) enterFocusMode() {
 func (a *App) leaveFocusMode() {
 	f := a.focus
 	a.focus = focusState{}
+	a.catsUnfillWindow()
 	if a.statusMsg == focusHint {
 		a.statusMsg = "" // how to leave, after leaving
 	}

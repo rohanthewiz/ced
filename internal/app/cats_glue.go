@@ -214,6 +214,12 @@ type catsState struct {
 	runPane   uint32
 	runPaneOK bool
 
+	// filled says focus mode asked the host for the whole window and hasn't
+	// given it back; fillDone closes when the last such request has been
+	// answered. See catsfill.go.
+	filled   bool
+	fillDone chan struct{}
+
 	// lastRunCmd / lastRunFile prefill the run prompt, but only while the
 	// user is still on the file the command was run for. See catsRunInitial.
 	lastRunCmd  string
@@ -499,13 +505,15 @@ func (a *App) catsSelfState() (state, status string) {
 }
 
 // catsClose tears the integration down on the way out: stop the stream
-// first, so no callback can post onto a screen being finalized, then hand
-// the pane back so it stops being labeled "ced" the moment we exit.
+// first, so no callback can post onto a screen being finalized, then give the
+// window back if focus mode had it, then hand the pane back so it stops being
+// labeled "ced" the moment we exit.
 //
-// Both calls are nil-safe, which is the Tier-0 path.
+// All three are no-ops on the Tier-0 path.
 func (a *App) catsClose() {
 	a.cats.stream.Close()
 	a.cats.stream = nil
+	a.catsFillClose()
 	a.cats.hooks.Release()
 }
 

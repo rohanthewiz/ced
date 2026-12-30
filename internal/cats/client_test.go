@@ -284,6 +284,16 @@ func TestWrapperWireShapes(t *testing.T) {
 		t.Fatalf("send_input params = %s", got)
 	}
 
+	// Off has to be on the wire as false: without the field the host toggles.
+	for on, want := range map[bool]string{true: `{"pane":7,"on":true}`, false: `{"pane":7,"on":false}`} {
+		if err := c.PaneFill(7, on); err != nil {
+			t.Fatalf("pane.fill: %v", err)
+		}
+		if got := params(t, s.nextReq()); got != want {
+			t.Fatalf("pane.fill params = %s, want %s", got, want)
+		}
+	}
+
 	if err := c.ChatSend("what is this"); err != nil {
 		t.Fatalf("chat.send: %v", err)
 	}

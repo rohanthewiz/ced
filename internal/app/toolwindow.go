@@ -643,6 +643,7 @@ func (a *App) setToolDock(id toolID, side dockSide) {
 // asked for, and nothing held back then has a claim on it.
 func (a *App) resetToolLayout() {
 	a.focus = focusState{}
+	a.catsUnfillWindow()
 	for _, d := range toolDefs {
 		if d.isOpen(a) && d.id != toolProject {
 			d.hide(a)

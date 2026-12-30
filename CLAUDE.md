@@ -1730,6 +1730,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   `bodyBottom()`; never write row 1 or `a.height - 1` for an edge of the
   editor or the status bar. Messages (`statusMessage`) are laid over the
   bottom row, or the top one when the cursor is there: no row of their own.
+  Inside cats it also asks for the window (catsfill.go, N-185: `pane.fill`,
+  own pane always named). Requests go through `catsSendFill`, one behind the
+  other; whatever ends focus mode calls `catsUnfillWindow`, and every exit
+  `catsFillClose`, which waits. Failure is silent, and ced never asks again
+  because the focus came back.
 - `termDockLeft`, the tree flip, `"termdock"`, `"toolstripes"` are
   retired (still parse, ignored).
 - Seams: grab zone = divider + column on its PANEL side (mirrors for

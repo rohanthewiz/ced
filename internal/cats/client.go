@@ -39,6 +39,7 @@ const (
 	MethodPing         = "ping"
 	MethodPaneSplit    = "pane.split"
 	MethodPaneFocus    = "pane.focus"
+	MethodPaneFill     = "pane.fill"
 	MethodPaneList     = "pane.list"
 	MethodPaneSendIn   = "pane.send_input"
 	MethodRead         = "read"
@@ -381,6 +382,20 @@ func (c *Client) PaneFocus(pane uint32) error {
 	return c.Call(MethodPaneFocus, struct {
 		Pane uint32 `json:"pane"`
 	}{pane}, nil)
+}
+
+// PaneFill gives a pane the whole of its window, without the sidebar, the tab
+// bar and the pane's header, or gives the window back. The host refuses on for
+// a pane no window is typing into; off is never an error, whether or not the
+// pane was filling anything.
+//
+// On has no omitempty on purpose: a request without it is a toggle, so a
+// dropped false would fill the window it was meant to give back.
+func (c *Client) PaneFill(pane uint32, on bool) error {
+	return c.Call(MethodPaneFill, struct {
+		Pane uint32 `json:"pane"`
+		On   bool   `json:"on"`
+	}{pane, on}, nil)
 }
 
 // PaneSendInput injects text into a pane's PTY as though typed there.

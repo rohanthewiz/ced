@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-193**
+**Next ID: N-194**
 
 ## Open
 
@@ -80,6 +80,17 @@ plus the LSP work done in the seeding session itself
   would need cats N-109, not built. **For the user:** is it worth building
   before cats can show it, that is, do you run ced in one of those three?
   Step 5 of the UI plan.
+
+- **N-193** · raised `2026-1230-1447-n171-undo-move-and-tree-drag` · value medium
+  **A rare data race in a cats run test turns CI red.** The Linux job for
+  `8b2beff` failed on `TestCatsRunWillNotTypeIntoAnAgentsPane` alone.
+  `catsRun`'s goroutine reads the package variable `catsRunScrollGuard`
+  (`catsrun.go`), and `noRunGuard`'s cleanup writes it back when the test ends,
+  which can be sooner. Older than that commit: 1 run in 800 raced on `7141a1f`
+  too. ced never changes the variable, so nothing is wrong for users. The fix:
+  in `catsRun`, `guard := catsRunScrollGuard` before the `go func()`, and
+  `time.Sleep(guard)` inside it. Tried in a clone, not applied; 800 runs came
+  out clean, which for a race this rare proves little by itself.
 
 ## Validate
 

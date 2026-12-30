@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-192**
+**Next ID: N-193**
 
 ## Open
 
@@ -305,6 +305,12 @@ and `raised`.
   rather the word kept its syntax colour, as most editors do? In cats
   (2026-12-29, by screenshot) the wave, the dots and the bar all show and read,
   on dark and light themes; a wave under a single comma is one small hook.
+
+- **N-192** · raised `2026-1230-0245-n057-n078-n172-harness-checks-archives` · value low
+  **Extract on a `.rar` from the wild.** The one it was tested with is built by
+  the test: RAR 4, one stored file, since nothing free writes the format. Try a
+  compressed RAR 5, and one in several parts, which bsdtar may refuse: does the
+  message say why?
 
 ## Roadmap
 

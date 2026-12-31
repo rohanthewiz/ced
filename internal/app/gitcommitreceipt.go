@@ -193,9 +193,11 @@ type receiptContent struct {
 	// panel is up, and a button appearing or vanishing mid-window would
 	// resize the box under a pointer already on its way to it.
 	pushBranch string
-	// link is the URL a push's remote printed for the user to visit
-	// (GitHub's "Create a pull request" link, GitLab's merge-request
-	// one). Non-empty puts "[ Open link ]  [ Copy link ]" on the button
+	// link is the URL a push leaves the user to visit: the one its
+	// remote printed (GitHub's "Create a pull request" link, GitLab's
+	// merge-request one), or the one ced composed for Azure DevOps, which
+	// prints none (gitprlink.go). Non-empty makes its text in lines
+	// clickable and puts "[ Open link ]  [ Copy link ]" on the button
 	// row — see gitpushreceipt.go. Never set on a commit receipt, so the
 	// two button sets never share the row.
 	link string
@@ -504,7 +506,7 @@ func (a *App) commitReceiptContains(x, y int) bool {
 //	5+n      blank
 //	6+n      the button row, right-aligned — "[ Push main… ]" on a
 //	         commit receipt, "[ Open link ]  [ Copy link ]" on a push
-//	         that printed a link; absent when there is neither
+//	         that has a link; absent when there is neither
 //	6+n/7+n  bottom border
 func (a *App) commitReceiptRect() (x, y, w, h int) {
 	w = commitReceiptWidth
@@ -596,6 +598,12 @@ func (a *App) drawCommitReceipt() {
 	drawAt(a.screen, mx+2, my+3, elide(a.commitReceipt.headline(), mw-4), c.title)
 	for i, ln := range a.commitReceipt.lines {
 		drawAt(a.screen, mx+2, my+5+i, elide(ln, mw-4), c.body)
+	}
+	// The link's text again, over the plain row: accent and underlined, so
+	// what can be clicked looks it.
+	linkSt := tcell.StyleDefault.Background(c.bg).Foreground(a.theme.Accent).Underline(true)
+	for _, l := range a.commitReceiptLinkText() {
+		drawAt(a.screen, l.x, l.y, l.text, linkSt)
 	}
 	// Accent, unfocused: it is a link the pointer can take, not a
 	// default the keyboard would fire — nothing here owns the keyboard.

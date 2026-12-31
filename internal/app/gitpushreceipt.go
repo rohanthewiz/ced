@@ -21,7 +21,7 @@
 // than re-querying git the way the commit receipt does.
 //
 //	push dialog submit
-//	      │ runGitCmdOKOutput(label, pushReceiptHook(head), push …)
+//	      │ runGitCmdOKOutput(label, pushReceiptHook(head, remote, branch), push …)
 //	      ▼
 //	goroutine: git push (CombinedOutput) ──► gitCmdDoneEvent{output}
 //	      ▼ main loop
@@ -39,7 +39,10 @@
 // receipt's 12-line body) is capped only by the WINDOW, it widens to its
 // longest line so the URL stays on one row (a URL hard-wrapped across two
 // rows is one the terminal cannot detect and a reader cannot select), and
-// a link the remote printed gets "[ Open link ]  [ Copy link ]" buttons.
+// a link the remote printed gets "[ Open link ]  [ Copy link ]" buttons
+// and is itself clickable where it stands in the output. Azure DevOps
+// prints no link, so for that host ced adds one above git's output
+// (gitprlink.go); from there on the two are handled the same.
 //
 // It has NO unattended window (receiptContent.sticky), link or no link.
 // It used to close itself after 45s, and that raced the very step the
@@ -77,17 +80,28 @@ const (
 // lastPushState remembers the most recent successful push's output for
 // the ≡ Git "Show last push output" row. Session-only and replaced by
 // the next push: it answers "what did that push just say", not a history.
+//
+// prLink is the pull-request link ced composed for a host that prints
+// none, "" otherwise. It is kept beside the output rather than written
+// into it, so out stays exactly what git said, and kept at all because
+// composing it takes the push's branch, which only the dialog knew.
 type lastPushState struct {
-	head string
-	out  []byte
+	head   string
+	out    []byte
+	prLink string
 }
 
 // pushReceiptHook builds the success hook the push dialog hands to
 // runGitCmdOKOutput. head is the "main → origin/main" line the panel
 // shows under its title; it is captured at submit time because the
-// dialog that knew it has closed by the time git exits.
-func pushReceiptHook(head string) func(*App, []byte) {
-	return func(a *App, out []byte) { a.showPushReceipt(head, out) }
+// dialog that knew it has closed by the time git exits. remote and
+// branch are the same target in the parts a pull-request link needs;
+// they are passed rather than split back out of head, where a remote or
+// branch name with a slash in it would make the split a guess.
+func pushReceiptHook(head, remote, branch string) func(*App, []byte) {
+	return func(a *App, out []byte) {
+		a.showPushReceipt(head, out, a.pushPRLink(remote, branch, out))
+	}
 }
 
 // showPushReceipt opens the shared receipt panel with a push's output.
@@ -100,25 +114,39 @@ func pushReceiptHook(head string) func(*App, []byte) {
 // paints below modals and the menu, so opening under one would spend its
 // whole window invisible. The push's own flash has already said it
 // worked, and the remembered output is one ≡ row away.
-func (a *App) showPushReceipt(head string, out []byte) {
-	a.lastPush = lastPushState{head: head, out: out}
+func (a *App) showPushReceipt(head string, out []byte, prLink string) {
+	a.lastPush = lastPushState{head: head, out: out, prLink: prLink}
 	if a.modal != nil || a.menuOpen {
 		return
 	}
-	a.openPushReceipt(head, out)
+	a.openPushReceipt(a.lastPush)
 }
 
 // openPushReceipt fills the receipt panel from a push's output: the
 // whole output, as wide as its longest line allows and as tall as the
-// window allows, with the remote's link (if any) behind buttons.
-func (a *App) openPushReceipt(head string, out []byte) {
+// window allows, with the link (if any) behind buttons.
+//
+// A composed link goes ABOVE git's output, where GitHub's own stands too:
+// the row cap cuts from the bottom, and the link is the one part a short
+// window must not lose. It also wins over anything the remote printed.
+// Whatever URL an Azure DevOps server puts in a message (an upgrade
+// notice, a policy page) is not the page this receipt is there to reach.
+func (a *App) openPushReceipt(p lastPushState) {
+	out := p.out
+	if p.prLink != "" {
+		out = []byte(azurePRLead + "\n  " + p.prLink + "\n\n" + string(p.out))
+	}
 	src := pushReceiptLines(out)
+	link := p.prLink
+	if link == "" {
+		link = pushReceiptLink(src)
+	}
 	width := pushReceiptWidth(src, a.width)
 	a.openReceiptContent(receiptContent{
 		title: "Pushed",
-		head:  head,
+		head:  p.head,
 		lines: pushReceiptBody(out, width-4, pushReceiptMaxLines(a.height)),
-		link:  pushReceiptLink(src),
+		link:  link,
 		width: width,
 		// No timer at all, rather than the commit receipt's 7s/20s rule:
 		// the PR link is copied or opened in the user's own time, and
@@ -205,9 +233,16 @@ func (a *App) commitReceiptLinkBtns() (open, cp btnRect, ok bool) {
 	return open, cp, true
 }
 
-// commitReceiptLinkHit names the link button under a screen cell:
-// "open", "copy", or "" for neither (or no buttons drawn).
+// commitReceiptLinkHit names what a click on a screen cell does with the
+// link: "open", "copy", or "" for nothing. The link's own text opens it,
+// as a link anywhere else would; it is tried first, and on its own, since
+// it is still there in a window too narrow for the buttons.
 func (a *App) commitReceiptLinkHit(x, y int) string {
+	for _, c := range a.commitReceiptLinkText() {
+		if c.contains(x, y) {
+			return "open"
+		}
+	}
 	open, cp, ok := a.commitReceiptLinkBtns()
 	switch {
 	case !ok:
@@ -264,7 +299,7 @@ func (a *App) menuGitLastPush() {
 		a.flash("No push yet this session")
 		return
 	}
-	a.openPushReceipt(a.lastPush.head, a.lastPush.out)
+	a.openPushReceipt(a.lastPush)
 }
 
 // pushReceiptLines is git push's combined output cleaned into display

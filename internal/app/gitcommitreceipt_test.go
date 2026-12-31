@@ -321,7 +321,7 @@ func TestCommitReceipt_PushButtonOnlyWithATarget(t *testing.T) {
 	// A push receipt replaces a commit receipt whole — button included.
 	a.gitBranch = "main"
 	a.handleGitCommitReceipt(receiptEvent(receiptHash, "subject"))
-	a.showPushReceipt("main → origin/main", []byte("Everything up-to-date\n"))
+	a.showPushReceipt("main → origin/main", []byte("Everything up-to-date\n"), "")
 	if _, ok := a.commitReceiptPushBtn(); ok {
 		t.Error("the push receipt inherited the commit receipt's push button")
 	}
@@ -351,7 +351,7 @@ func TestCommitReceipt_PushOfferGetsTheLongerWindow(t *testing.T) {
 		t.Errorf("push offered: window = %v, want %v", got, commitReceiptPushFor)
 	}
 
-	a.showPushReceipt("main → origin/main", []byte("Everything up-to-date\n"))
+	a.showPushReceipt("main → origin/main", []byte("Everything up-to-date\n"), "")
 	if !a.commitReceipt.sticky {
 		t.Error("push receipt replacing a commit receipt should be sticky")
 	}

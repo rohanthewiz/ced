@@ -47,7 +47,7 @@ func TestPushReceipt_OpensAndDraws(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
 	a.handleGitCmdDone(&gitCmdDoneEvent{
 		label: "Push main → origin/main", output: []byte(samplePushOutput),
-		onOKOutput: pushReceiptHook("main → origin/main"),
+		onOKOutput: pushReceiptHook("main → origin/main", "origin", "main"),
 	})
 	if !a.commitReceiptOpen() {
 		t.Fatal("a successful push should open the receipt")
@@ -73,7 +73,7 @@ func TestPushReceipt_FailureKeepsTheModal(t *testing.T) {
 	a.handleGitCmdDone(&gitCmdDoneEvent{
 		label: "Push main → origin/main", err: errReceiptFake,
 		output:     []byte("! [rejected]        main -> main (fetch first)"),
-		onOKOutput: pushReceiptHook("main → origin/main"),
+		onOKOutput: pushReceiptHook("main → origin/main", "origin", "main"),
 	})
 	if a.commitReceiptOpen() {
 		t.Error("a failed push must not open the receipt")
@@ -89,7 +89,7 @@ func TestPushReceipt_FailureKeepsTheModal(t *testing.T) {
 func TestPushReceipt_DeclinesOccupiedScreen(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
 	a.openInfo("Something", []string{"already on screen"})
-	a.showPushReceipt("main → origin/main", []byte(samplePushOutput))
+	a.showPushReceipt("main → origin/main", []byte(samplePushOutput), "")
 	if a.commitReceiptOpen() {
 		t.Error("push receipt must decline the screen while a modal owns it")
 	}
@@ -102,7 +102,7 @@ func TestPushReceipt_DeclinesOccupiedScreen(t *testing.T) {
 func TestPushReceipt_ReplacesACommitReceipt(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
 	a.handleGitCommitReceipt(receiptEvent(receiptHash, "feat: a thing"))
-	a.showPushReceipt("main → origin/main", []byte(samplePushOutput))
+	a.showPushReceipt("main → origin/main", []byte(samplePushOutput), "")
 	if a.commitReceipt.hash != "" {
 		t.Errorf("push receipt kept the commit hash %q", a.commitReceipt.hash)
 	}
@@ -139,7 +139,7 @@ func TestPushReceipt_NeverExpires(t *testing.T) {
 		}
 	}
 
-	a.showPushReceipt("main → origin/main", []byte(samplePushOutput))
+	a.showPushReceipt("main → origin/main", []byte(samplePushOutput), "")
 	if a.commitReceipt.link != "" {
 		t.Fatal("fixture: the plain push output should carry no link")
 	}
@@ -148,7 +148,7 @@ func TestPushReceipt_NeverExpires(t *testing.T) {
 	}
 	survivesEveryTick("push without a link")
 
-	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput))
+	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput), "")
 	if a.commitReceipt.link != samplePRLink || !a.commitReceipt.sticky {
 		t.Errorf("push with a link: link=%q sticky=%v, want the PR link and sticky",
 			a.commitReceipt.link, a.commitReceipt.sticky)
@@ -204,7 +204,7 @@ func TestPushReceipt_KeyStillDismisses(t *testing.T) {
 	a := newTestApp(t, dir)
 	a.openFile(path)
 
-	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput))
+	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput), "")
 	a.handleKey(tcell.NewEventKey(tcell.KeyRune, 'q', tcell.ModNone))
 	if a.commitReceiptOpen() {
 		t.Error("a key should close the sticky push receipt")
@@ -283,7 +283,7 @@ func TestPushReceipt_EndToEnd(t *testing.T) {
 
 	a := newTestApp(t, dir)
 	a.rootDir = dir
-	a.runGitCmdOKOutput("Push main → origin/main", pushReceiptHook("main → origin/main"),
+	a.runGitCmdOKOutput("Push main → origin/main", pushReceiptHook("main → origin/main", "origin", "main"),
 		"push", "origin", "main:main")
 	pumpAppEvents(t, a, func() bool { return a.commitReceiptOpen() })
 
@@ -354,7 +354,7 @@ func TestPushReceipt_ShowsEverythingAndKeepsTheLinkWhole(t *testing.T) {
 		b.WriteString("remote: hook says line " + itoa(i) + "\n")
 	}
 	b.WriteString(samplePRPushOutput)
-	a.showPushReceipt("feature/new-branch-menu → origin/feature/new-branch-menu", []byte(b.String()))
+	a.showPushReceipt("feature/new-branch-menu → origin/feature/new-branch-menu", []byte(b.String()), "")
 
 	body := strings.Join(a.commitReceipt.lines, "\n")
 	if strings.Contains(body, "…") {
@@ -377,12 +377,12 @@ func TestPushReceipt_ShowsEverythingAndKeepsTheLinkWhole(t *testing.T) {
 // change the push receipt's stickiness (no timer either way).
 func TestPushReceipt_LinkButtons(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
-	a.showPushReceipt("main → origin/main", []byte(samplePushOutput))
+	a.showPushReceipt("main → origin/main", []byte(samplePushOutput), "")
 	if _, _, ok := a.commitReceiptLinkBtns(); ok {
 		t.Fatal("a push without a link offers link buttons")
 	}
 
-	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput))
+	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput), "")
 	if !a.commitReceipt.sticky {
 		t.Error("a push receipt with a link should be sticky")
 	}
@@ -407,7 +407,7 @@ func TestPushReceipt_LinkButtons(t *testing.T) {
 
 	calls := recordHostRun(t, "", nil)
 	withHost(t, "darwin", nil)
-	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput))
+	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput), "")
 	a.draw()
 	open, _, _ := a.commitReceiptLinkBtns()
 	a.handleMouse(tcell.NewEventMouse(open.x+1, open.y, tcell.Button1, tcell.ModNone))
@@ -447,7 +447,7 @@ func TestMenuGitLastPush(t *testing.T) {
 		t.Fatal("no push yet, but the row is enabled")
 	}
 	a.openInfo("Something", []string{"already on screen"})
-	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput))
+	a.showPushReceipt("x → origin/x", []byte(samplePRPushOutput), "")
 	if a.commitReceiptOpen() {
 		t.Fatal("the receipt should still decline an occupied screen")
 	}

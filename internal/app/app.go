@@ -4139,8 +4139,8 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	// above). A left press on its push button opens the push dialog —
 	// the panel is closed first, since the dialog takes the modal slot
 	// and the receipt paints below it. A push receipt's link buttons
-	// open or copy the remote's link; the link is read BEFORE the close
-	// that empties it.
+	// open or copy its link, and a press on the link's own text opens
+	// it; the link is read BEFORE the close that empties it.
 	if btn&(tcell.Button1|tcell.Button2|tcell.Button3) != 0 && a.commitReceiptOpen() {
 		hit := a.commitReceiptContains(x, y)
 		push := btn&tcell.Button1 != 0 && a.commitReceiptPushHit(x, y)

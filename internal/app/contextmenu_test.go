@@ -381,9 +381,10 @@ func TestEditorContext_PreviewRowOnMarkdownOnly(t *testing.T) {
 	}
 }
 
-// TestEditorContext_InsidePreviewOffersOnlyTheWayOut pins the one-row
-// popup: a rendered document has no caret for the code verbs to aim at,
-// and Stop Preview is the row a reader who arrived from the tree needs.
+// TestEditorContext_InsidePreviewOffersOnlyTheWayOut pins the short popup: a
+// rendered document has no caret for the code verbs to aim at. Stop Preview is the
+// row a reader who arrived from the tree needs, and it comes first; under it, the
+// source beside the page.
 func TestEditorContext_InsidePreviewOffersOnlyTheWayOut(t *testing.T) {
 	root := t.TempDir()
 	md := writeStatusTestFile(t, root, "doc.md", "# Title\n\nbody text\n")
@@ -392,8 +393,8 @@ func TestEditorContext_InsidePreviewOffersOnlyTheWayOut(t *testing.T) {
 	a.toggleMarkdownView()
 
 	m := openEditorContextAt(t, a, 1, 0)
-	if got := labelsOf(m); len(got) != 1 || got[0] != "Stop Preview" {
-		t.Fatalf("preview popup should be exactly [Stop Preview], got %v", got)
+	if got := strings.Join(labelsOf(m), "|"); got != "Stop Preview|"+splitLabel {
+		t.Fatalf("preview popup should be exactly the way out and the split, got %v", got)
 	}
 	m.activate(a)
 	if a.markdownTab() != nil {
@@ -1232,7 +1233,7 @@ func readmeFormLiteralLen(form string) int {
 // chosen to reach them all: a merge conflict (plain and diff3) in a
 // repository with a change and a bookmark at the caret, a selection
 // inside cats with an agent pane beside it, a Markdown file, a misspelled
-// struct-tag word under the caret, and focus mode.
+// struct-tag word under the caret, focus mode, and two views.
 func editorMenuLabels(t *testing.T) []string {
 	t.Helper()
 	var out []string
@@ -1285,6 +1286,11 @@ func editorMenuLabels(t *testing.T) []string {
 
 	// In focus mode, for the way out of it.
 	a.menuToggleFocusMode()
+	collect(a)
+
+	if !a.splitEditor() {
+		t.Fatal("setup: no split")
+	}
 	collect(a)
 	return out
 }

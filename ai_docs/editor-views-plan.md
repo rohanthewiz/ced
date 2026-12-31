@@ -1,7 +1,7 @@
 # Two editor views in one ced: the plan (N-182)
 
-Written 2026-12-29. Steps 1 to 3 were built on 2026-12-30: the app can show two
-panes, but nothing the user can press opens the second one yet. That is step 4.
+Written 2026-12-29. Steps 1 to 4 were built on 2026-12-30: two views can be
+opened, gone between and closed from the menus. Next is step 5.
 The questions at the end are answered (2026-12-30): as planned.
 
 ## What is wanted
@@ -95,9 +95,9 @@ pane is resized.
    for the focused one. A press focuses the pane under it BEFORE the press is
    routed, so everything after works as now. The seam is a splitter like the
    docks'. Drawing loops over the panes; only the focused one shows a cursor.
-4. **The verbs.** ≡ View "Split editor right", "Focus other view", "Close
-   split", with twins on the tab's and the editor's right-click menus. They call
-   `splitEditor`, `focusOtherPane` and `closeSplit`, which are there and tested.
+4. **The verbs.** (Built, end of `internal/app/panes.go`.) ≡ View "Split editor
+   right", "Focus other view", "Close split", with twins on the tab's and the
+   editor's right-click menus.
 5. **What draws over the editor**: overflow markers, hover and diagnostic
    tips, the change popup, conflict buttons. Each asks `editorRect` for the
    place of something the pointer may be over in the OTHER pane. As of step 3
@@ -126,6 +126,21 @@ pane is resized.
   shown, and the other is back when there is.
 - A file taken to a pane where it was before opens where the other pane is, not
   where it was left there.
+
+## As step 4 was built
+
+- The ≡ rows are always live and say why when there is nothing to do. A
+  right-click menu has "Split editor right" with one view, the other two with two.
+- On a tab the rows are about the file clicked. "Split editor right" puts it beside
+  the file being read. With two views the row is "Show in other view", since
+  "Focus other view" says nothing about a tab.
+- "Close split" keeps the view being worked in. From the right-click menu that is
+  the one clicked, as the click goes there first.
+- Split from a markdown page, the page stays and its source opens at the passage
+  being read (`Tab.mdTopLine`). The same when a page beside is taken to this pane
+  by its tab; it used to turn into its source there, and move here.
+- A row takes the keyboard from the terminal, the chat, the tree and whatever else
+  had it, and ends an edit inside a diff. A click did that already.
 
 ## Left out of the first version
 

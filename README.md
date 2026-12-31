@@ -59,6 +59,9 @@ The goals, in order:
   dock **left, right or bottom**,
   and the arrangement is remembered per project. See
   [Tool windows](#tool-windows).
+- **Two views side by side** — two files, two places in one file, or a
+  markdown page beside its source, on one tab bar. See
+  [Two views side by side](#two-views-side-by-side).
 - **Focus mode** — one verb that leaves only the text, and puts every
   panel and bar back as it was. See [Focus mode](#focus-mode).
 - **Mouse-driven everything** — click to place cursor, drag to select,
@@ -433,6 +436,35 @@ you put them while a docs repo stays a plain wide editor. It's stored in
 `~/.config/ced/state.json`; delete that file and every project starts
 fresh.
 
+### Two views side by side
+
+**≡ View → Split editor right** (or `Esc k`, "split") divides the editor in
+two. The new view is at the right, on the same file and at the same place, and
+you are in it. From there:
+
+- **Another file**: open one, or click its tab. There is one tab bar for both
+  views, and a file always goes to the view you are in. Or right-click a tab →
+  *Split editor right*, and that file opens beside the one you are reading.
+- **Two places in one file**: just scroll. Each view has its own caret and
+  scroll position; the text, its unsaved edits and its undo are shared, so what
+  you type in one is in the other at once.
+- **A markdown page and its source**: split while you read the preview. The page
+  stays, and its source opens beside it at the passage you are reading.
+
+Click in a view to work there, or pick *Focus other view*. The one you are in
+has the cursor, and its tab is in bold. The scroll wheel turns whichever view it
+is over. Drag the line between them to divide the room differently.
+
+*Close split* goes back to one view, the one you are in; both files stay open.
+Closing a file closes it in both views.
+
+Each view needs 24 columns. When the window gets too narrow for two, only the
+one you are in is shown, and the other is back when there is room again.
+
+Hover popups, the change bars' popup and the buttons on a merge conflict work in
+the view you are in, so click into the other one first. The split isn't
+remembered when you quit.
+
 ### Focus mode
 
 **≡ View → Focus mode** (or `Esc k`, "focus") leaves only the text. Every
@@ -657,6 +689,9 @@ Then:
     commit has it (staged changes too), after a confirm that says how
     many lines go. An open tab reloads, and one Undo brings your text
     back. Also on the file tree's right-click (*Git restore…*).
+  - *Split editor right* — the file in a second view beside the one you are
+    in. With two views it reads *Show in other view*, and *Close split* goes
+    back to one. See [Two views side by side](#two-views-side-by-side).
   - *Move to split →* / *Copy to split →* (inside cats) — open the file
     in a pane beside this one; Move then closes the tab here. An
     unsaved tab is saved first, since the second editor reads the disk.
@@ -671,7 +706,8 @@ Then:
   it in place. Every row is also a ≡ row for terminals that swallow the
   right button: Nav → *Reveal file in tree*, File → *Validate file* /
   *Close other tabs*, Git → *Show file's uncommitted changes* / *Show
-  file's git history* / *Restore file (discard changes)…*, Cats → *Move to split →* / *Open in split →*.
+  file's git history* / *Restore file (discard changes)…*, View → *Split editor right* /
+  *Focus other view* (then the tab) / *Close split*, Cats → *Move to split →* / *Open in split →*.
 - **Tab groups.** *Add to group…* on a tab starts or joins a group
   named with up to 4 letters or digits. There are two kinds:
   - **Folder** — every open file under that folder belongs, including
@@ -719,6 +755,8 @@ Then:
   Rename, Move to Trash, Delete, Copy / Paste, Copy to…, Move to…). macOS Terminal + tmux often
   swallows right-click, so all of those actions also live in the main
   `≡` menu.
+- With two views open, click in one to work there, and drag the line
+  between them to divide the room.
 - Drag the splitter between a side panel and the editor to resize it,
   or a bottom panel's header rule to change its height. Click a panel's
   `✕` to put it away — see [Tool windows](#tool-windows).
@@ -1041,6 +1079,9 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Reset tool layout` | | Everything back to tree left, editor the rest. |
 | `Dock find-all results right` / `Dock find-all results at top` | | Where the Find-all list sits (`"findalldock"`). |
 | `Focus mode` / `Leave focus mode` | | Only the text: every panel, the tab bar and the status bar go, and come back as they were. See [Focus mode](#focus-mode). |
+| `Split editor right` | | A second view beside this one, on the same file. See [Two views side by side](#two-views-side-by-side). |
+| `Focus other view` | | Go to the other of two views. |
+| `Close split` | | Back to one view, the one you are in. |
 | `Preview markdown` / `Show markdown source` | `esc v` | Rendered preview of the active markdown file. Click a link to follow it, or pick one with `Tab` and press `Enter` (see [Links in the markdown preview](#links-in-the-markdown-preview)). Drag across it to select text (copied on release, `⌘C` copies again); double-click a line to edit it. |
 | `Soft wrap` / `Stop soft wrap` | | Wrap long lines of the active tab at the window edge. See [Soft wrap](#soft-wrap). |
 | `Hide matching word highlight` / `Show matching word highlight` | | The box around other visible uses of the word at the caret (`"wordhl"`). |
@@ -1303,6 +1344,9 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 | `Format file` | always | Run the file's formatter (saves first). |
 | `Validate file` | always | Check the file's syntax now (JSON, CSV, PostgreSQL). |
 | `Restore (discard changes)…` | always | Back to `HEAD`, after asking. One **Undo** brings it back. |
+| `Split editor right` | one view | This file in a second view beside the one you are in. See [Two views side by side](#two-views-side-by-side). |
+| `Show in other view` | two views | This file in the view you are not in, and go there. |
+| `Close split` | two views | Back to one view, the one you are in. |
 | `Move to split →` | inside cats | Open the file in a new pane to the right, and close it here. |
 | `Copy to split →` | inside cats | Open the file in a new pane to the right, too. |
 | `Add to group…` | always | Add the tab to a tab group, or start one. |
@@ -1319,7 +1363,8 @@ saved path) is dimmed rather than hidden. Every verb here also has a
 
 The menu acts on the tab you clicked, without bringing it to the front,
 except for the rows whose answer is a view of the file or an edit to it
-(Compare, Preview, Format, Validate).
+(Compare, Preview, Format, Validate, and the two that open it in the other
+view).
 
 #### Editor
 
@@ -1347,6 +1392,9 @@ except for the rows whose answer is a view of the file or an edit to it
 | `Select all` | always | Select the whole file. |
 | `Compare selection with paste…` | always | Compare the selection with text you paste next. |
 | `Toggle line comment` | languages with a line comment | Comment or uncomment the line, or every selected line. |
+| `Split editor right` | one view | A second view beside this one, on the same file. See [Two views side by side](#two-views-side-by-side). |
+| `Focus other view` | two views | Go to the view you didn't click in. |
+| `Close split` | two views | Back to one view, the one you clicked in. |
 | `Open in split →` | inside cats | This file in a new pane to the right. |
 | `Open in split ↓` | inside cats | This file in a new pane below. |
 | `Send selection to agent…` | inside cats, with a selection and an agent pane | Hand the selection to an agent running in another pane. |

@@ -252,13 +252,16 @@ func (a *App) editorContextItems(tab *editor.Tab) []editorContextItem {
 			label: "Toggle line comment", action: (*App).menuToggleLineComment, enabled: alwaysTrue,
 		})
 	}
-	// The cats split (catssplit.go), appended conditionally like the search
-	// row below rather than listed above with the fixed vocabulary: a row
-	// that would be dimmed in every terminal but one does not earn a
-	// permanent place in a popup this small — and inside cats, "put a
-	// second editor beside this one" is exactly what a right-click on the
-	// file is reaching for.
+	// A second view of the editor (panes.go). The right-click went to the pane
+	// under it, so "the other view" is the one not clicked.
 	items = append(items, editorCtxSplit())
+	items = append(items, a.splitContextItems()...)
+	// The cats split (catssplit.go), a second ced in a pane of the host's.
+	// Appended conditionally like the search row below rather than listed
+	// above with the fixed vocabulary: a row that would be dimmed in every
+	// terminal but one does not earn a permanent place in a popup this
+	// small — and inside cats, "put a second editor beside this one" is
+	// exactly what a right-click on the file is reaching for.
 	if a.hasCatsSplit() {
 		items = append(items,
 			editorContextItem{label: "Open in split →", action: (*App).catsSplitRight, enabled: alwaysTrue},
@@ -791,14 +794,15 @@ func (m *editorContextModal) draw(a *App) {
 }
 
 // openPreviewContext is the editor menu's shape while a markdown preview
-// owns the pane: one row, because a rendered document is a reading
-// surface and the only verb it owes is the way out. Built here rather
-// than as a branch inside editorContextItems so no caller can end up
+// owns the pane: the way out, and the source beside the page (panes.go). A
+// rendered document is a reading surface and owes no other verb. Built here
+// rather than as a branch inside editorContextItems so no caller can end up
 // asking a previewed tab for LSP rows.
 func (a *App) openPreviewContext(x, y int) {
 	items := []editorContextItem{
 		{label: "Stop Preview", action: (*App).toggleMarkdownView, enabled: alwaysTrue},
 	}
+	items = append(items, a.splitContextItems()...)
 	items = append(items, a.focusContextItems()...)
 	w := a.editorContextMenuWidth(items)
 	cx, cy := a.placeContextSized(x, y, len(items), w)

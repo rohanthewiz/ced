@@ -20,8 +20,9 @@
 //	             │ ▸ Format file             │   change / check it
 //	             │ ▸ Validate file           │
 //	             │ ▸ Restore…                │   throw edits away (gitrestore.go)
-//	             │ ▸ Move to split →         │   place it (inside cats
-//	             │ ▸ Copy to split →         │   only)
+//	             │ ▸ Split editor right      │   place it (panes.go)
+//	             │ ▸ Move to split →         │   (inside cats only)
+//	             │ ▸ Copy to split →         │
 //	             │ ▸ Add to group…           │   group it (tabgroups.go)
 //	             │ ▸ Remove from group api   │   (grouped tabs only)
 //	             │ ▸ Zip file                │   copy it out
@@ -41,11 +42,12 @@
 //     format, validate) bring it forward first (onTab) — a diff or a
 //     caret on a problem in a tab nobody can see is an answer shown
 //     nowhere. Rows whose answer is a flash, a panel or a file on disk
-//     (close, zip, Copy to…, copy path, git changes / history, the
+//     (close, zip, Copy to…, copy path, git changes / history, the cats
 //     splits) act in place, so tidying a background tab never drags it
 //     forward. Reveal
 //     opens the file by nature (RevealPath): the selected tree row and
-//     the active tab are meant to agree.
+//     the active tab are meant to agree. Split editor right puts the
+//     file in the other pane, and what this one shows stays.
 //   - **Every verb is an existing one.** Each row calls the same code
 //     as its ≡ row, so the two doors cannot drift; the only new verbs
 //     are the three that had no door at all (one file's changes, one
@@ -61,7 +63,9 @@
 //     tree"; Close other tabs and Validate file sit in ≡ File; the git
 //     pair is ≡ Git "Show file's uncommitted changes" / "Show file's git
 //     history"; Restore is ≡ Git "Restore file (discard changes)…"
-//     (and the tree's "Git restore…"); Move to split is ≡ Cats "Move to split →" and Copy to
+//     (and the tree's "Git restore…"); Split editor right and Close split
+//     are ≡ View rows, and Show in other view is "Focus other view" there
+//     followed by the tab; Move to split is ≡ Cats "Move to split →" and Copy to
 //     split is its "Open in split →"; Copy to… is ≡ File "Copy file
 //     to…"; the rest were already there. The twins act on the ACTIVE tab.
 //   - **Close other tabs keeps unsaved tabs** and says how many. Closing
@@ -154,9 +158,10 @@ func (a *App) tabContextItems(t *editor.Tab) []editorContextItem {
 		editorContextItem{label: "Restore (discard changes)…", action: func(app *App) { app.restoreFile(t.Path) }, enabled: inRepo},
 		editorCtxSplit(),
 	)
-	// The splits (catssplit.go) appear only inside cats, like the ≡ Cats
-	// group that holds their twins: no plain terminal can split, so the
-	// rows would be dead in every ced outside it. Inside cats they dim
+	items = append(items, a.splitTabItems(t)...)
+	// The cats splits (catssplit.go) appear only inside cats, like the ≡
+	// Cats group that holds their twins: no plain terminal can split, so
+	// the rows would be dead in every ced outside it. Inside cats they dim
 	// the ordinary way (Tier 1 down, an untitled tab). They act in
 	// place — the file opens in ANOTHER pane, so this one's front tab is
 	// beside the point; Move closes the tab once the pane exists.

@@ -340,7 +340,7 @@ check "N-079 a removal reverted after a save lands in place" has ' 15  row 15 *$
   "$DIFF;Z;300@{esc}s;1500@$(click 37 15);900@$(click 45 17);900@{esc}r;900@SNAP;$QUIT"
 SNAPCMD="$LINE"
 check "N-079 right-click, Git…: the line's and the file's verbs" has 'Show change….*Blame this' \
-  "$DIFF;{esc}[<2{semi}42{semi}4M;60@{esc}[<2{semi}42{semi}4m;900@$(click 48 28);900@SNAP;$QUIT"
+  "$DIFF;{esc}[<2{semi}42{semi}4M;60@{esc}[<2{semi}42{semi}4m;900@$(click 48 27);900@SNAP;$QUIT"
 SNAPCMD=
 
 # N-082 · the mouse half: the bar's .* and the prompt's chip.
@@ -490,6 +490,23 @@ check "N-078 Show last push output brings it back" has 'Copy link' "$PUSH{down};
 DESKTOP=1
 check "N-078 a click on Open link" file:opened.txt "^opened $URL\$" "$PUSH$(click 76 21);1200@SNAP;$QUIT"
 DESKTOP=
+
+# N-182 · two views of the editor, 34 columns each: main.go at the left (from
+# column 31), user.go at the right (from 67), the rule between them on 66.
+VIEWS="$OPEN;{esc}k;500@Split editor;600@{enter};900@{esc}p;500@user.go;700@{enter};1200@"
+check "N-182 Split editor right: two files beside each other" has ' 3  import "fmt" .* 3  // User is' "${VIEWS}SNAP;$QUIT"
+check "N-182 a click in the left view types there" has ' 1  Zpackage main .* 1  package main' "$VIEWS$(click 37 2);500@Z;700@SNAP;$QUIT"
+check "N-182 Focus other view types there" has ' 1  Zpackage main .* 1  package main' \
+  "$VIEWS{esc}k;500@Focus other;600@{enter};700@Z;700@SNAP;$QUIT"
+check "N-182 the wheel turns the view it is over" has ' 4  row 4 .* 1  package main' \
+  "$DIFF;{esc}k;500@Split editor;600@{enter};900@{esc}p;500@user.go;700@{enter};1200@{esc}[<65{semi}40{semi}5M;900@SNAP;$QUIT"
+check "N-182 setup: the tag is cut off at the right" lacks 'usrNmae' "${VIEWS}SNAP;$QUIT"
+check "N-182 the rule drags" has 'usrNmae' "$VIEWS$(drag 66 9 56 9);900@SNAP;$QUIT"
+check "N-182 right-click, Close split: the view clicked in stays" lacks 'User is' \
+  "$VIEWS$(right 45 3);900@$(click 60 21);900@SNAP;$QUIT"
+# The tab clicked goes to the right; main.go's is the second one.
+check "N-182 a tab's Split editor right" has ' 3  // User is .* 3  import "fmt"' \
+  "2500@;300@{esc}p;500@user.go;700@{enter};800@{esc}p;500@main.go;700@{enter};800@{esc},;700@$(right 56 1);900@$(click 60 12);900@SNAP;$QUIT"
 
 # N-141 · the refresh tick follows focus. focus.sh makes a file beside ced
 # and says how many seconds its tree took to show it.

@@ -123,6 +123,22 @@ func (t *Tab) mdRestoreTop() {
 	}
 }
 
+// mdTopLine is the source line of what is at the top of the page: line 0 for a
+// page that hasn't been scrolled, for mdMarkTop's reason. It reports false when t
+// shows no page, or one that is still to be laid out or scrolled.
+func (t *Tab) mdTopLine() (int, bool) {
+	if !t.mdView || !t.mdValid || t.mdRev != t.EditRev || t.mdPendingSync || t.mdPendingTop > 0 {
+		return 0, false
+	}
+	if t.MDScroll <= 0 {
+		return 0, true
+	}
+	if at, _ := mdFirstAt(t.mdRows, t.MDScroll); at.text != 0 {
+		return t.mdText.get(int(at.text)).src, true
+	}
+	return max(MDLineForRow(t.mdRows, t.MDScroll), 0), true
+}
+
 // mdFirstAt is the first stamped cell at or below a row, and the row it is on.
 func mdFirstAt(rows []MDRow, from int) (mdAt, int) {
 	for i := max(from, 0); i < len(rows); i++ {

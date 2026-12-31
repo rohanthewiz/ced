@@ -530,9 +530,24 @@ const paneSeeds = 40
 // TestPanes_RandomSessions does whatever can be done to tabs and panes in random
 // order. After each step the picture in panes.go's header holds; a file keeps its
 // Tab as long as it is open; and nothing done in one pane changes what the other
-// one shows, unless the text itself changed or its file was closed.
+// one shows, unless the text itself changed or its file was closed. One of the
+// files is a markdown page, so that a page is taken from pane to pane as well.
 func TestPanes_RandomSessions(t *testing.T) {
-	a, files := paneApp(t, 5)
+	a, files := paneApp(t, 4)
+	md := filepath.Join(filepath.Dir(files[0]), "page.md")
+	if err := os.WriteFile(md, []byte(strings.Repeat("some words\n\n", 60)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, md)
+	shows := func(v *editor.Tab) string {
+		switch {
+		case v == nil:
+			return "nothing"
+		case v.IsMarkdownView():
+			return fmt.Sprint(v.Path, " page ", v.MDScroll)
+		}
+		return fmt.Sprint(v.Path, v.Cursor.Line, v.ScrollY)
+	}
 	for seed := range int64(paneSeeds) {
 		rnd := rand.New(rand.NewSource(seed))
 		for len(a.tabs) > 0 {
@@ -545,10 +560,10 @@ func TestPanes_RandomSessions(t *testing.T) {
 		for range 60 {
 			before, beside := a.split, ""
 			if v := a.split.view; v != nil {
-				beside = fmt.Sprint(v.Path, v.Cursor.Line, v.ScrollY)
+				beside = shows(v)
 			}
 			stays := true
-			switch op := rnd.Intn(9); op {
+			switch op := rnd.Intn(11); op {
 			case 0, 1:
 				f := files[rnd.Intn(len(files))]
 				log = append(log, "open "+filepath.Base(f))
@@ -585,15 +600,30 @@ func TestPanes_RandomSessions(t *testing.T) {
 					tab.MoveCursorTo(editor.Position{Line: rnd.Intn(60)}, false)
 				}
 			case 8:
-				if tab := a.activeTabPtr(); tab != nil {
+				if tab := a.activeTabPtr(); tab != nil && !tab.IsMarkdownView() {
 					log = append(log, "type")
 					tab.InsertRune('x') // on one line: nothing beside moves
+					// But a letter on a blank line joins two paragraphs, and the
+					// page of this file scrolls to keep its place
+					// (TestMDPlaces_RandomEdits).
+					v := a.split.view
+					stays = v == nil || v.Doc != tab.Doc || !v.IsMarkdownView()
+				}
+			case 9:
+				if tab := a.activeTabPtr(); tab != nil && tab.MarkdownCapable() {
+					log = append(log, "preview or source")
+					a.toggleMarkdownView()
+				}
+			case 10:
+				if tab := a.activeTabPtr(); tab != nil && tab.IsMarkdownView() {
+					log = append(log, "read on")
+					a.markdownScroll(tab, rnd.Intn(30)-10)
 				}
 			}
 			a.draw() // as after every event
 			checkPanes(t, a)
-			if v := a.split.view; stays && beside != "" && (v == nil || fmt.Sprint(v.Path, v.Cursor.Line, v.ScrollY) != beside) {
-				t.Fatalf("seed %d: the pane beside showed %s, now %v\n%s", seed, beside, a.split, strings.Join(log, "\n"))
+			if v := a.split.view; stays && beside != "" && shows(v) != beside {
+				t.Fatalf("seed %d: the pane beside showed %s, now %s\n%s", seed, beside, shows(v), strings.Join(log, "\n"))
 			}
 			open := map[string]bool{}
 			for _, tab := range a.tabs {
@@ -610,4 +640,279 @@ func TestPanes_RandomSessions(t *testing.T) {
 			}
 		}
 	}
+}
+
+// menuRow runs a row of the ≡ menu by its label, as a click on it does.
+func menuRow(t *testing.T, a *App, label string) {
+	t.Helper()
+	a.openMenu()
+	items, _, _ := a.menuLayout()
+	for _, it := range items {
+		if it.label == label {
+			if !it.enabled(a) {
+				t.Fatalf("≡ %q is dimmed", label)
+			}
+			it.action(a)
+			if a.menuOpen {
+				t.Fatalf("≡ %q leaves the menu open", label)
+			}
+			return
+		}
+	}
+	t.Fatalf("no ≡ row %q", label)
+}
+
+// popupRow picks a row of the right-click menu that is up, and says which others
+// there are when it isn't there.
+func popupRow(t *testing.T, a *App, label string) {
+	t.Helper()
+	m, ok := a.modal.(*editorContextModal)
+	if !ok {
+		t.Fatalf("no right-click menu is up but %T", a.modal)
+	}
+	m.hover = contextRowIndex(m, label)
+	if m.hover < 0 {
+		t.Fatalf("no %q among %v", label, labelsOf(m))
+	}
+	m.activate(a)
+}
+
+// shownFiles names what the panes show, "f0 | f1*", the starred one being worked in.
+func shownFiles(a *App) string {
+	name := func(t *editor.Tab) string { return strings.TrimSuffix(t.DisplayName(), ".txt") }
+	here := name(a.activeTabPtr()) + "*"
+	switch v := a.split.view; {
+	case v == nil:
+		return here
+	case a.split.right:
+		return name(v) + " | " + here
+	default:
+		return here + " | " + name(v)
+	}
+}
+
+// TestSplitMenu_Rows: the three ≡ rows do what they say, and with nothing to do
+// each says why instead.
+func TestSplitMenu_Rows(t *testing.T) {
+	empty := newTestApp(t, t.TempDir())
+	menuRow(t, empty, splitLabel)
+	if empty.split.view != nil || !strings.Contains(empty.statusMsg, "No file") {
+		t.Errorf("split with no file open: %q", empty.statusMsg)
+	}
+
+	a, files := paneApp(t, 2)
+	for _, label := range []string{focusOtherLabel, closeSplitLabel} {
+		a.statusMsg = ""
+		menuRow(t, a, label)
+		if a.split.view != nil || !strings.Contains(a.statusMsg, splitLabel) {
+			t.Errorf("%s with one view: %q", label, a.statusMsg)
+		}
+	}
+	menuRow(t, a, splitLabel)
+	if got := shownFiles(a); got != "f0 | f0*" || a.statusMsg != splitHint {
+		t.Fatalf("after the split: %s, %q", got, a.statusMsg)
+	}
+	a.openFile(files[1])
+	menuRow(t, a, splitLabel)
+	if got := shownFiles(a); got != "f0 | f1*" || !strings.Contains(a.statusMsg, "already") {
+		t.Errorf("split twice: %s, %q", got, a.statusMsg)
+	}
+	menuRow(t, a, focusOtherLabel)
+	if got := shownFiles(a); got != "f0* | f1" {
+		t.Errorf("after going to the other view: %s", got)
+	}
+	menuRow(t, a, closeSplitLabel)
+	if got := shownFiles(a); got != "f0*" || len(a.tabs) != 2 {
+		t.Errorf("after closing the split: %s, %d tabs", got, len(a.tabs))
+	}
+	checkPanes(t, a)
+}
+
+// TestSplitMenu_WindowWithoutRoom: "Focus other view" is then the way to the view
+// that isn't shown, and a second split says so.
+func TestSplitMenu_WindowWithoutRoom(t *testing.T) {
+	a, files := paneApp(t, 2)
+	menuRow(t, a, splitLabel)
+	a.openFile(files[1])
+	paneResize(a, defaultSidebarWidth+2*paneMinCols)
+	menuRow(t, a, splitLabel)
+	if !strings.Contains(a.statusMsg, focusOtherLabel) {
+		t.Errorf("split without the room: %q", a.statusMsg)
+	}
+	menuRow(t, a, focusOtherLabel)
+	if got := paneText(a, true); !strings.Contains(got, "f0 line 0") || strings.Contains(got, "f1") {
+		t.Errorf("the whole room shows:\n%s", got)
+	}
+}
+
+// TestSplitMenu_TakesTheKeyboard: whatever else was being typed into, the next key
+// goes to the view the row leads to.
+func TestSplitMenu_TakesTheKeyboard(t *testing.T) {
+	for name, focus := range map[string]func(a *App){
+		"tree":           func(a *App) { a.focusTree() },
+		"terminal":       func(a *App) { a.term.open, a.term.focused = true, true },
+		"chat":           func(a *App) { a.chat.open, a.chat.focused = true, true },
+		"git log filter": func(a *App) { a.gitLog.open, a.gitLog.filter.focused = true, true },
+		"git walk":       func(a *App) { a.gitPanel.open, a.gitPanel.walk = true, true },
+		"pinned list's filter": func(a *App) {
+			a.showFindAll("line 1")
+			a.findAllPin, a.modal = a.modal.(*findAllModal), nil
+			a.findAllPin.focus = findAllFocusFilter
+		},
+	} {
+		for _, row := range []string{splitLabel, focusOtherLabel} {
+			t.Run(name+", "+row, func(t *testing.T) {
+				a, _ := paneApp(t, 1)
+				if row == focusOtherLabel {
+					a.splitEditor()
+				}
+				focus(a)
+				menuRow(t, a, row)
+				typeKeys(a, "Z")
+				if cur := a.activeTabPtr(); !strings.Contains(cur.Buffer.Lines[cur.Cursor.Line], "Z") {
+					t.Errorf("a key after the row is not in the text: %q", cur.Buffer.Lines[cur.Cursor.Line])
+				}
+			})
+		}
+	}
+}
+
+// TestSplitMenu_EndsAnEditInADiff: text edited inside the compare panel has the
+// caret of the view being left, also when the other view shows the same file.
+func TestSplitMenu_EndsAnEditInADiff(t *testing.T) {
+	for _, row := range []string{splitLabel, focusOtherLabel} {
+		a, _ := paneApp(t, 1)
+		if row == focusOtherLabel {
+			a.splitEditor()
+		}
+		a.diffEdit.s = &diffEditSession{surf: diffSurfCompare, tab: a.activeTabPtr()}
+		menuRow(t, a, row)
+		if a.diffEdit.s != nil {
+			t.Errorf("%s: the diff still has the keys", row)
+		}
+	}
+}
+
+// TestSplitContext_OverTheText: the right-click menu has "Split editor right" with
+// one view and the other two with two. "The other" is the one not clicked in, and
+// closing keeps the one that was.
+func TestSplitContext_OverTheText(t *testing.T) {
+	a, files := paneApp(t, 2)
+	click := func(right bool) {
+		a.draw()
+		x, y, _, _ := a.paneRect(right)
+		rightClick(a, x+10, y+3)
+	}
+	click(true)
+	if m := a.modal.(*editorContextModal); contextRowIndex(m, focusOtherLabel) >= 0 || contextRowIndex(m, closeSplitLabel) >= 0 {
+		t.Errorf("rows for a second view that isn't there: %v", labelsOf(m))
+	}
+	popupRow(t, a, splitLabel)
+	a.openFile(files[1])
+	if got := shownFiles(a); got != "f0 | f1*" {
+		t.Fatalf("after the split: %s", got)
+	}
+	click(false)
+	if m := a.modal.(*editorContextModal); contextRowIndex(m, splitLabel) >= 0 {
+		t.Errorf("a third view is offered: %v", labelsOf(m))
+	}
+	popupRow(t, a, focusOtherLabel)
+	if got := shownFiles(a); got != "f0 | f1*" {
+		t.Errorf("clicked at the left, then the other: %s", got)
+	}
+	click(false)
+	popupRow(t, a, closeSplitLabel)
+	if got := shownFiles(a); got != "f0*" {
+		t.Errorf("closed from the left: %s", got)
+	}
+	checkPanes(t, a)
+}
+
+// TestSplitContext_OnATab: the rows are about the tab clicked. It goes to the other
+// view, whichever file that is, and the view the user was in stays as it is.
+func TestSplitContext_OnATab(t *testing.T) {
+	a, files := paneApp(t, 3)
+	a.openFile(files[1])
+	a.openFile(files[2])
+	pick := func(file, row string) {
+		t.Helper()
+		a.draw()
+		_, sy, _ := a.tabStripRect()
+		rightClick(a, tabRectFor(t, a, file).X+2, sy)
+		popupRow(t, a, row)
+		checkPanes(t, a)
+	}
+	a.activeTabPtr().MoveCursorTo(editor.Position{Line: 9}, false)
+	for _, step := range []struct {
+		file int
+		row  string
+		want string
+	}{
+		{0, splitLabel, "f2 | f0*"},
+		{1, "Show in other view", "f1* | f0"},
+		{2, "Show in other view", "f1 | f2*"},
+		{2, "Show in other view", "f2* | f2"}, // the one being worked in
+		{2, "Show in other view", "f2 | f2*"},
+		{0, closeSplitLabel, "f2*"},
+		{2, splitLabel, "f2 | f2*"},
+	} {
+		pick(files[step.file], step.row)
+		if got := shownFiles(a); got != step.want {
+			t.Fatalf("%q on f%d: %s, want %s", step.row, step.file, got, step.want)
+		}
+	}
+	if got := a.activeTabPtr().Cursor.Line; got != 9 {
+		t.Errorf("f2's caret went to line %d on the way", got)
+	}
+
+	// A tab that closed while its menu was up.
+	a.closeSplit()
+	gone := a.tabs[0]
+	a.closeTab(0)
+	a.showInOtherPane(gone)
+	if a.split.view != nil {
+		t.Error("a split for a file that is closed")
+	}
+}
+
+// TestSplitFromAPage: the page stays where it is, as the reader has it, and the
+// source opens beside it at the passage being read, also when the file of the page
+// beside is taken to this pane by its tab.
+func TestSplitFromAPage(t *testing.T) {
+	a, files := paneApp(t, 1)
+	var sb strings.Builder
+	for i := range 60 {
+		fmt.Fprintf(&sb, "para %d\n\n", i) // on line 2*i
+	}
+	md := filepath.Join(filepath.Dir(files[0]), "doc.md")
+	if err := os.WriteFile(md, []byte(sb.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.openFile(md)
+	page := a.activeTabPtr()
+	page.SetMarkdownView(true)
+	a.draw()
+	page.MDScroll = 40
+	a.draw()
+	top := page.MDScroll
+
+	check := func(when string) {
+		t.Helper()
+		checkPanes(t, a)
+		left, right := paneText(a, false), paneText(a, true)
+		if v := a.split.view; !v.IsMarkdownView() || v.MDScroll != top || !strings.HasPrefix(strings.TrimSpace(left), "para 20 ") {
+			t.Fatalf("%s, the page: row %d, want %d\n%s", when, v.MDScroll, top, left)
+		}
+		if cur := a.activeTabPtr(); cur != page || cur.IsMarkdownView() || cur.Cursor.Line != 40 || !strings.HasPrefix(strings.TrimSpace(right), "41  para 20 ") {
+			t.Fatalf("%s, the source: caret on line %d\n%s", when, cur.Cursor.Line, right)
+		}
+	}
+	x, y, _, _ := a.editorRect()
+	rightClick(a, x+10, y+3)
+	popupRow(t, a, splitLabel)
+	check("after the split")
+
+	a.openFile(files[0])
+	a.switchToTab(a.tabIndexOf(page))
+	check("taken here by its tab")
 }

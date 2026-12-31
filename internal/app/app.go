@@ -567,6 +567,13 @@ func builtinMenuGroups() []menuGroup {
 			// Focus mode (focusmode.go) ends the run because it acts on
 			// everything the rows above arrange. The same row leads back.
 			{action: (*App).menuToggleFocusMode, enabled: alwaysTrue, labelFor: (*App).focusModeLabel},
+			// ── Two views of the editor (panes.go) ──
+			// A run of its own, not part of the arrangement above: those rows
+			// put things around the text, these divide it. Always live: with
+			// one view, two of them say how to get a second.
+			{splitAbove: true, label: splitLabel, action: (*App).menuSplitEditor, enabled: alwaysTrue},
+			{label: focusOtherLabel, action: (*App).menuFocusOtherView, enabled: alwaysTrue},
+			{label: closeSplitLabel, action: (*App).menuCloseSplit, enabled: alwaysTrue},
 			// ── How the file in front of you is drawn ──
 			// The markdown preview is a VIEW of the active file, so it
 			// sits with the other rows that change how something is

@@ -58,9 +58,10 @@ import (
 // a Doc holds and go their own ways in everything else.
 //
 // It opens on the text even when t shows a markdown preview: a page beside its
-// source is what a second view of one is for. The app wires a view up like any
-// tab (DecoSources); nothing about that is copied, since a source may have been
-// made for t.
+// source is what a second view of one is for. It starts at what is at the top of
+// the page then, since the caret of the text underneath is wherever it was before
+// the reader scrolled. The app wires a view up like any tab (DecoSources); nothing
+// about that is copied, since a source may have been made for t.
 func (t *Tab) NewView() *Tab {
 	v := &Tab{
 		Doc:    t.Doc,
@@ -68,6 +69,11 @@ func (t *Tab) NewView() *Tab {
 		ScrollY: t.ScrollY, ScrollX: t.ScrollX,
 		softWrap:      t.softWrap,
 		WordHighlight: t.WordHighlight,
+	}
+	if line, ok := t.mdTopLine(); ok {
+		v.Cursor = Position{Line: line}
+		v.Anchor = v.Cursor
+		v.ScrollY, v.ScrollX = line, 0
 	}
 	if len(t.views) == 0 {
 		t.views = []*Tab{t}

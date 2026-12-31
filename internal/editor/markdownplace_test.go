@@ -429,3 +429,54 @@ func typeBeside(b *testing.B, open bool) {
 		page.MarkdownRows(theme.Default(), 80)
 	}
 }
+
+// TestNewView_OfAPage: the source beside a page starts at what is at the top of the
+// page, whatever the caret underneath was at, and the page itself is left alone. A
+// page that is still to be laid out or scrolled has no top to go by; the caret
+// says where that will be.
+func TestNewView_OfAPage(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString("<!-- draws nothing -->\n\n")
+	for i := range 40 {
+		fmt.Fprintf(&sb, "para %d\n\n", i) // on line 2*i+2, and on row 2*i
+	}
+	caret := Position{Line: 60, Col: 3}
+	for name, tc := range map[string]struct {
+		scroll int
+		then   func(page *Tab) // after it was laid out and scrolled
+		want   Position
+		top    int // the source's own scroll
+	}{
+		"never scrolled":      {0, nil, Position{}, 0},
+		"scrolled to a text":  {20, nil, Position{Line: 22}, 22},
+		"to the blank above":  {21, nil, Position{Line: 24}, 24},
+		"to the last text":    {78, nil, Position{Line: 80}, 80},
+		"not laid out":        {20, func(p *Tab) { p.InvalidateMarkdown() }, caret, 0},
+		"edited since":        {20, func(p *Tab) { p.textChanged() }, caret, 0},
+		"to go to the caret":  {0, func(p *Tab) { p.mdPendingSync = true }, caret, 0},
+		"to go to an address": {0, func(p *Tab) { p.mdPendingTop = 9 }, caret, 0},
+	} {
+		page := mdTab(t, sb.String())
+		page.MoveCursorTo(caret, false)
+		page.Anchor = Position{Line: 62}
+		page.SetMarkdownView(true)
+		if n := len(page.MarkdownRows(theme.Default(), 40)); n < 79 {
+			t.Fatalf("setup: the page is %d rows", n)
+		}
+		page.mdPendingSync = false // the draw's; there is none here
+		page.MDScroll = tc.scroll
+		if tc.then != nil {
+			tc.then(page)
+		}
+		v := page.NewView()
+		if v.Cursor != tc.want || v.ScrollY != tc.top || v.IsMarkdownView() {
+			t.Errorf("%s: caret at %v, scrolled to %d; want %v, %d", name, v.Cursor, v.ScrollY, tc.want, tc.top)
+		}
+		if tc.then == nil && v.Anchor != v.Cursor {
+			t.Errorf("%s: something is selected, from %v", name, v.Anchor)
+		}
+		if page.MDScroll != tc.scroll || page.Cursor != caret || !page.IsMarkdownView() {
+			t.Errorf("%s: the page moved", name)
+		}
+	}
+}

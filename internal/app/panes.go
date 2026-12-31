@@ -39,8 +39,13 @@
 //
 //	both panes want one *Tab      the one beside gets a second view, at the
 //	                              same place, so nothing moves on the screen
+//	                              (a page: see below)
 //	a second view whose file the  it moves into the file's own Tab, and the
 //	other pane has left           view that nobody shows any more is closed
+//
+// A second view of a markdown page opens on its source, not on the page again. The page
+// stays in the pane it is in, scrolled and unfolded as the reader has it, and the
+// pane being worked in is the one that gets the source.
 //
 // # Which pane a tab goes to
 //
@@ -53,10 +58,26 @@
 // a docked panel can change size without one pane paying for it alone. When there
 // is no room for two (paneMinCols each), only the one being worked in is shown,
 // and the other is back when there is.
+//
+// # The verbs
+//
+//	≡ View                 tab, right-click        text or page, right-click
+//	Split editor right     Split editor right      Split editor right
+//	Focus other view       Show in other view      Focus other view
+//	Close split            Close split             Close split
+//
+// The ≡ rows are always live and say why when there is nothing to do. A
+// right-click menu has the first row with one pane and the other two with two:
+// it is long enough without rows that can only refuse. On a tab the verbs are
+// about the file CLICKED, which is how a file is put beside the one being read
+// without leaving that one first.
+//
+// No leader: the flat table is out of letters. A click goes to a pane anyway.
 
 package app
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/rohanthewiz/ced/internal/editor"
@@ -180,16 +201,27 @@ func (a *App) dragPaneSeamTo(x int) {
 // splitEditor opens a second pane at the right, on the file and at the place the
 // user is at, and moves there. It reports false, saying why, when it can't.
 func (a *App) splitEditor() bool {
-	if a.activeTabPtr() == nil || a.split.view != nil {
+	cur := a.activeTabPtr()
+	switch _, _, w, _ := a.editorArea(); {
+	case cur == nil:
+		a.flash("No file is open to split the editor on")
+		return false
+	case a.split.view != nil && !a.splitShown():
+		a.flash(`No room to show both views. "` + focusOtherLabel + `" goes to the other`)
+		return false
+	case a.split.view != nil:
+		a.flash("There are two views already")
+		return false
+	case w < 2*paneMinCols+paneSeamW:
+		a.flash(fmt.Sprintf("No room for two views: they need %d columns and there are %d", 2*paneMinCols+paneSeamW, w))
 		return false
 	}
-	if _, _, w, _ := a.editorArea(); w < 2*paneMinCols+paneSeamW {
-		a.flash("No room for two editors side by side")
-		return false
-	}
-	a.split = editorSplit{view: a.activeTabPtr(), share: a.split.share}
+	a.leavePane()
+	// Both want the active Tab now, and settling that is what makes the second
+	// view. The one being worked in is the new one, at the right.
+	a.split = editorSplit{view: cur, right: true, share: a.split.share}
 	a.settleSplit()
-	a.focusOtherPane()
+	a.enterPane(cur.Path)
 	return true
 }
 
@@ -237,8 +269,12 @@ func (a *App) settleSplit() {
 		a.split.view, v = file, file
 	}
 	if v == cur {
-		a.split.view = cur.NewView()
-		a.wireView(a.split.view)
+		v = cur.NewView()
+		a.wireView(v)
+		if cur.IsMarkdownView() {
+			cur.SwapViews(v) // the page is the one that stays where it is
+		}
+		a.split.view = v
 	}
 }
 
@@ -323,13 +359,7 @@ func (a *App) withOtherPane(fn func()) {
 	fn()
 }
 
-// focusOtherPane gives the other pane the keyboard. What belongs to the caret of
-// the pane being left goes: a completion list, ghost text, the selection dragged
-// over a preview, the place the find bar's Esc would go back to.
-//
-// An open find bar comes along: it searches the pane being worked in, so it takes
-// its tints off the one and looks for the same in the other. The caret there is
-// left where it is, since the user has just put it there, or is about to.
+// focusOtherPane gives the other pane the keyboard.
 //
 // It isn't a step in the navigation history. Go back would then open the file of
 // the pane just left in this one.
@@ -338,6 +368,20 @@ func (a *App) focusOtherPane() {
 	if a.split.view == nil || from == nil {
 		return
 	}
+	a.leavePane()
+	was := from.Path
+	a.swapPanes()
+	a.enterPane(was)
+}
+
+// leavePane takes away what belongs to the caret of the pane being left: a
+// completion list, ghost text, the selection dragged over a preview, the place the
+// find bar's Esc would go back to, and that bar's tints.
+//
+// It also takes the keyboard from whatever else has it. A press does that by
+// itself; a menu row has to, or "Focus other view" with the terminal focused would
+// go on typing there.
+func (a *App) leavePane() {
 	if a.completion.open {
 		a.completionClose()
 	}
@@ -345,11 +389,29 @@ func (a *App) focusOtherPane() {
 	a.mdSelClear()
 	a.findFrom = viewMark{}
 	if a.findOpen {
-		from.ClearFind()
+		a.activeTabPtr().ClearFind()
 	}
-	was := from.Path
-	a.swapPanes()
+
 	a.treeFocus = false
+	a.term.focused = false
+	a.chat.focused = false
+	a.gitLog.filter.focused = false
+	if a.findAllPin != nil {
+		a.findAllPin.focus = findAllFocusList
+	}
+	a.stopGitPanelWalk()
+	// Text edited inside a diff is this pane's file, with this pane's caret.
+	// Ended here, not by the check after the event: that sees the same Tab as
+	// before when both panes show one file.
+	a.diffEditEnd(true)
+}
+
+// enterPane starts the pane just gone to; was is the file the user comes from.
+//
+// An open find bar comes along: it searches the pane being worked in, so it looks
+// there for what it looked for in the other. The caret is left where it is, since
+// the user has just put it there, or is about to.
+func (a *App) enterPane(was string) {
 	to := a.activeTabPtr()
 	if to.Path != was {
 		a.touchRecentFile(to.Path)
@@ -369,6 +431,91 @@ func (a *App) focusOtherPane() {
 func (a *App) focusPaneAt(x, y int) {
 	if !a.paneSeamHit(x, y) && a.otherPaneContains(x, y) {
 		a.focusOtherPane()
+	}
+}
+
+// -----------------------------------------------------------------------------
+// The verbs
+// -----------------------------------------------------------------------------
+
+const (
+	splitLabel      = "Split editor right"
+	focusOtherLabel = "Focus other view"
+	closeSplitLabel = "Close split"
+
+	// splitHint greets a second view. That the strip belongs to both, and fills
+	// the one being worked in, is the one thing the screen doesn't say.
+	splitHint = "Two views. A file opens in the one you are working in"
+	// oneViewNote answers the two rows that need a second view.
+	oneViewNote = `There is only one view. "` + splitLabel + `" opens a second`
+)
+
+// menuSplitEditor is ≡ View "Split editor right".
+func (a *App) menuSplitEditor() {
+	a.closeMenu()
+	if a.splitEditor() {
+		a.flash(splitHint)
+	}
+}
+
+// menuFocusOtherView is ≡ View "Focus other view": the keyboard's way there, and
+// the only one while the window shows just one of the two.
+func (a *App) menuFocusOtherView() {
+	a.closeMenu()
+	if a.split.view == nil {
+		a.flash(oneViewNote)
+		return
+	}
+	a.focusOtherPane()
+}
+
+// menuCloseSplit is ≡ View "Close split". The view being worked in stays, which
+// from the right-click menu is the one clicked in.
+func (a *App) menuCloseSplit() {
+	a.closeMenu()
+	if a.split.view == nil {
+		a.flash(oneViewNote)
+		return
+	}
+	a.closeSplit()
+}
+
+// showInOtherPane shows t in the pane not being worked in, and goes there. With one
+// pane it opens the second.
+func (a *App) showInOtherPane(t *editor.Tab) {
+	if a.tabIndexOf(t) < 0 {
+		return // closed while the menu was up
+	}
+	if a.split.view != nil {
+		a.focusOtherPane()
+	} else if a.splitEditor() {
+		a.flash(splitHint)
+	} else {
+		return
+	}
+	a.switchToTab(a.tabIndexOf(t))
+}
+
+// splitContextItems are the rows of the right-click menu over a text or a page.
+func (a *App) splitContextItems() []editorContextItem {
+	if a.split.view == nil {
+		return []editorContextItem{{label: splitLabel, action: (*App).menuSplitEditor, enabled: alwaysTrue}}
+	}
+	return []editorContextItem{
+		{label: focusOtherLabel, action: (*App).menuFocusOtherView, enabled: alwaysTrue},
+		{label: closeSplitLabel, action: (*App).menuCloseSplit, enabled: alwaysTrue},
+	}
+}
+
+// splitTabItems are the rows of the right-click menu on tab t.
+func (a *App) splitTabItems(t *editor.Tab) []editorContextItem {
+	show := func(app *App) { app.showInOtherPane(t) }
+	if a.split.view == nil {
+		return []editorContextItem{{label: splitLabel, action: show, enabled: alwaysTrue}}
+	}
+	return []editorContextItem{
+		{label: "Show in other view", action: show, enabled: alwaysTrue},
+		{label: closeSplitLabel, action: (*App).menuCloseSplit, enabled: alwaysTrue},
 	}
 }
 

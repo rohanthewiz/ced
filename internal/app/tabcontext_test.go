@@ -100,7 +100,7 @@ func TestTabContext_RightClickOpensTheTabMenu(t *testing.T) {
 	}
 	// An empty cell is a split row (N-108): look · change · place · copy · close.
 	want := "Reveal in file tree|Show uncommitted changes|Show git history|Compare with clipboard||" +
-		"Format file|Validate file|Restore (discard changes)…||Add to group…||Zip file|Copy to…|Move to…|Copy file name|Copy relative path|Copy absolute path|Copy reference (path:line)||Close tab|Close other tabs"
+		"Format file|Validate file|Restore (discard changes)…||Split editor right|Add to group…||Zip file|Copy to…|Move to…|Copy file name|Copy relative path|Copy absolute path|Copy reference (path:line)||Close tab|Close other tabs"
 	if got := strings.Join(labels, "|"); got != want {
 		t.Errorf("rows = %s, want %s", got, want)
 	}
@@ -224,14 +224,14 @@ func TestCloseOtherTabs_KeepsUnsavedAndSaysSo(t *testing.T) {
 
 // TestTabContext_RowsDimWithoutAPath pins the enabled predicates: an
 // untitled tab has no path to reveal, check, zip or copy, and a lone tab
-// has no others to close. Comparing needs only a buffer, so it stays.
+// has no others to close. Comparing and a second view need only a buffer.
 func TestTabContext_RowsDimWithoutAPath(t *testing.T) {
 	a, _ := tabMenuTestApp(t)
 	a.closeOtherTabs(a.tabs[0])
 	a.gitIsRepo = true // the git rows must dim on the path, not the repo
 	tab := a.tabs[0]
 	tab.Path = ""
-	live := map[string]bool{"Close tab": true, "Compare with clipboard": true, "Add to group…": true}
+	live := map[string]bool{"Close tab": true, "Compare with clipboard": true, "Split editor right": true, "Add to group…": true}
 	for _, it := range a.tabContextItems(tab) {
 		if it.split {
 			continue // a separator has no predicate (N-108)
@@ -405,7 +405,7 @@ func TestTabContext_SplitRowsOnlyInsideCats(t *testing.T) {
 // TestREADME_TabMenuTableListsEveryRow pins README.md's tab right-click
 // table to tabContextItems, both ways (N-110). The fixture reaches every
 // row: a plain tab, a grouped tab, and a Markdown tab, inside cats (where
-// the split rows appear, dimmed or not).
+// the split rows appear, dimmed or not), with one view and with two.
 func TestREADME_TabMenuTableListsEveryRow(t *testing.T) {
 	a, paths := tabMenuTestApp(t)
 	a.cats.caps.InCats = true
@@ -420,5 +420,9 @@ func TestREADME_TabMenuTableListsEveryRow(t *testing.T) {
 	for _, tab := range []*editor.Tab{a.tabByPath(paths[0]), grouped, a.tabByPath(md)} {
 		labels = append(labels, tabMenuLabels(a, tab)...)
 	}
+	if !a.splitEditor() {
+		t.Fatal("setup: no split")
+	}
+	labels = append(labels, tabMenuLabels(a, a.tabs[0])...)
 	pinRightClickREADME(t, "Tab", labels)
 }

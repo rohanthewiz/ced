@@ -138,7 +138,7 @@ internal/app/
   cursorstyle.go              The terminal cursor's shape (a bar; a block beside painted carets)
   focusmode.go                Focus mode: panels and bars away, the same layout back; messages over the text
   toolwindow.go tooladapt.go toolheader.go toollayout.go toolmenu.go  Tool windows
-  panes.go                    One or two editor panes on one tab list: geometry, what each shows, focus, seam
+  panes.go                    One or two editor panes on one tab list: geometry, what each shows, focus, seam, the split verbs
   splitter.go treeautofit.go treefilter.go treemarks.go overflow.go
   find.go findall.go findalllive.go projectsearch.go goto.go bracket.go
   markdown.go softwrap.go wordhl.go multicaret.go
@@ -373,16 +373,23 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   preview's own: markdownplace.go). An
   edit made in two halves holds the first back (`viewsWait`). After touching
   the mapping run `TestViews_RandomEdits` with `viewSeeds` at 100000.
-- **Two editor panes (app/panes.go, N-182 step 3; no row or key opens the
-  second one before step 4)**: `activeTabPtr` and `editorRect` answer for the
+- **Two editor panes (app/panes.go, N-182)**: `activeTabPtr` and `editorRect` answer for the
   pane that has the keyboard; ask `editorArea` only for what lies along the
   editor's edge (the Find-all list). `a.tabs` holds ONE `*Tab` per file, whose
   pointer never changes: focusing the other view of a file exchanges what the
   two Tabs hold. Whatever sets `activeTab` calls `settleSplit` at once. The pane
   beside is drawn and wheeled through `withOtherPane`, never by a second code
   path. A stamp on a VIEW loops over `tabViews()`, work for what is SHOWN over
-  `tabsOnScreen()`; the rest stays on `a.tabs`. After touching it run
-  `TestPanes_RandomSessions` with `paneSeeds` at 1000.
+  `tabsOnScreen()`; the rest stays on `a.tabs`. A second view of a markdown
+  page is its SOURCE, at the page's place; the page keeps its pane
+  (`settleSplit`). Whatever goes to a pane goes through `leavePane` /
+  `enterPane`, which take the keyboard from every other surface: a new one that
+  can hold it is added there. After touching it run `TestPanes_RandomSessions`
+  with `paneSeeds` at 1000.
+  Verbs: ≡ View "Split editor right" / "Focus other view" / "Close split" (no
+  leader), always live, a refusal says why. Right-click has the first row with
+  one view, the other two with two; on a TAB they are about the file clicked
+  ("Show in other view"). Close split keeps the view being worked in.
 - **`cursorMoved` (tab.go)**: every cursor mutator sets it; Render
   consumes it. Never call `EnsureVisible` unconditionally. Restores
   (`RestoreView`, `CenterOnCursor`) must CLEAR it.
@@ -608,6 +615,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   uncommitted changes (`gitPanelRevealFile`), git history
   (`gitLogShowFile`, `p:` filter, field NOT focused), compare, Preview
   (markdown only), Format, Validate (`validateFile`), Restore (`restoreFile`),
+  Split editor right (two views: Show in other view, Close split),
   Move/Copy to split → (only when `InCats`, like the ≡ Cats group), Add to group…,
   Remove from group <name> (grouped tabs only), Zip, Copy to…, copy name + paths,
   Copy reference (`abs:line`, copyref.go — editor right-click and ≡ File twins), Close tab, Close other tabs (KEEPS dirty tabs). Rows call the same
@@ -2208,9 +2216,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   terminal rows spends the above-the-fold budget.
 - **Adding a menu row means updating the pins** — a README menu-reference
   row first, then the layout counts:
-  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 217 group
-  actions + 17 headers (236), 36 splits, height 278, dividers
-  `[2, 5, 275]`; also the Git fold height (37 rows + 8 splits = 45) in
+  `TestMenuLayout_NoCustomActions` expects 2 top-zone rows + 220 group
+  actions + 17 headers (239), 37 splits, height 282, dividers
+  `[2, 5, 279]`; also the Git fold height (37 rows + 8 splits = 45) in
   `TestMenuLayout_CollapseHidesSectionRows`,
   `TestMenuLayout_WithCustomActions`, the two tall-window heights in
   `TestMenuModalRect_*`, and `TestMenuLayout_TerminalRowsAboveTheFold`.

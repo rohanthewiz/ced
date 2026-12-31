@@ -909,33 +909,48 @@ func (m *findAllModal) escape(a *App) {
 // the taller band and MoveCursorTo's minimal reveal is a no-op. No drag
 // is started for the same reason — motion after the close would be
 // measured against the new band, a list's height off from the press.
+//
+// A press in the pane beside goes to that pane, whatever it lands on
+// there: with no line under it (a page, an image, the rows past the end)
+// "the place I wanted" is still that pane, and accept would leave the
+// user in this one or, in project mode, open the highlighted row's file.
 func (m *findAllModal) settleAt(a *App, x, y int) bool {
+	beside := a.otherPaneContains(x, y)
 	pos, ok := a.editorLineAt(x, y)
-	if !ok {
+	if !ok && !beside {
 		return false
 	}
-	tab := a.activeTabPtr()
+	// Before the panes change over: with one file in both, its Tab stands
+	// for the view being worked in, and the tint was lent by THIS one.
 	m.restoreFind(a)
 	a.closeModal()
-	tab.MoveCursorTo(pos, false)
+	a.settleInPane(beside, pos, ok)
 	return true
 }
 
+// settleInPane is the end of a click past a list or a prompt that has just
+// closed: to the other pane if it was clicked in, and to the line clicked
+// if there was one.
+func (a *App) settleInPane(beside bool, pos editor.Position, onLine bool) {
+	if beside {
+		a.focusOtherPane()
+	}
+	if onLine {
+		a.activeTabPtr().MoveCursorTo(pos, false)
+	}
+}
+
 // editorLineAt resolves a press to the buffer position it lands on in the
-// active editor, measured against the layout on screen NOW. ok=false off
-// the editor's text area, past the last line, or on a tab with no caret
-// to place (an image, a markdown preview). Shared by the Find-all list's
-// and the live prompt's click-away (findalllive.go).
+// view under it (either pane's), measured against the layout on screen
+// NOW. ok=false off the editor's text area, past the last line, or on a
+// tab with no caret to place (an image, a markdown preview). Shared by
+// the Find-all list's and the live prompt's click-away (findalllive.go).
 func (a *App) editorLineAt(x, y int) (editor.Position, bool) {
-	tab := a.activeTabPtr()
-	if tab == nil || tab.Buffer == nil || tab.IsImage() || tab.IsMarkdownView() {
+	v, ok := a.viewAt(x, y)
+	if !ok || v.tab.Buffer == nil || v.tab.IsImage() || v.tab.IsMarkdownView() {
 		return editor.Position{}, false
 	}
-	ex, ey, ew, eh := a.editorRect()
-	if x < ex || x >= ex+ew || y < ey || y >= ey+eh {
-		return editor.Position{}, false
-	}
-	return tab.HitTest(x-ex, y-ey, ew, eh)
+	return v.tab.HitTest(v.x, v.y, v.w, v.h)
 }
 
 // revertLocation is ↺ revert loc (and the list's r key): back to the tab

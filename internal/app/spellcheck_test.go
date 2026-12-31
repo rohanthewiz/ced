@@ -353,3 +353,23 @@ func TestLoadUserConfig_ReadsSpellcheck(t *testing.T) {
 		t.Error("spellcheck is off with no config file; the default is on")
 	}
 }
+
+// TestSpellAfterEvent_GoFileBeside: a Go file in the pane beside needs the word list
+// as much as one being worked in.
+func TestSpellAfterEvent_GoFileBeside(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	paneResize(a, 140)
+	calls := stubSpellLoad(t, spell.New("user"), nil)
+	openScratch(t, a, "t.go", spellFixture)
+	a.splitEditor()
+	openScratch(t, a, "notes.txt", "hello\n")
+	a.spell.on = true
+	a.spellAfterEvent()
+	if !a.spell.loading {
+		t.Fatal("no load for the Go file beside")
+	}
+	waitSpellDict(t, a)
+	if a.spell.dict == nil || *calls != 1 {
+		t.Errorf("dict %v after %d loads", a.spell.dict != nil, *calls)
+	}
+}

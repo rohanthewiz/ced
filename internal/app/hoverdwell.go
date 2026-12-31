@@ -187,8 +187,13 @@ func (a *App) handleHoverDwellTick(e *hoverDwellEvent) {
 	if a.diagTip.open {
 		return
 	}
-	t := a.activeTabPtr()
-	pos, ok := a.hoverDwellPos(t, a.hoverDwell.x, a.hoverDwell.y)
+	// The view under the pointer, which needn't be the one being worked in.
+	v, ok := a.viewAt(a.hoverDwell.x, a.hoverDwell.y)
+	if !ok || v.tab.Path == "" || v.tab.IsImage() || !a.lspReadyFor(v.tab.Path) {
+		return
+	}
+	t := v.tab
+	pos, ok := hoverDwellPos(v)
 	if !ok {
 		return
 	}
@@ -229,13 +234,10 @@ func (a *App) hoverDwellEligible() bool {
 	// the editor body and both mean "mid-keystroke"; the drag means the
 	// mouse is working, not resting (its button is down, so this is belt
 	// and braces over notePointer's first branch).
-	if a.completion.open || a.whichKey.open || a.dragMode != "" {
-		return false
-	}
-	return a.hasLSPActions()
+	return !a.completion.open && !a.whichKey.open && a.dragMode == ""
 }
 
-// hoverDwellPos converts a screen cell to the buffer position the
+// hoverDwellPos converts a cell of a view to the buffer position the
 // tooltip would describe, refusing everything that isn't an identifier
 // rune the pointer is actually ON.
 //
@@ -252,15 +254,8 @@ func (a *App) hoverDwellEligible() bool {
 // arithmetic here: the position is accepted only if it maps back to a
 // cell range containing the pointer. Asking the renderer where it PUT a
 // column is the only way to stay honest about tabs and wide runes.
-func (a *App) hoverDwellPos(t *editor.Tab, x, y int) (editor.Position, bool) {
-	if t == nil || t.IsImage() {
-		return editor.Position{}, false
-	}
-	ex, ey, ew, eh := a.editorRect()
-	if x < ex || x >= ex+ew || y < ey || y >= ey+eh {
-		return editor.Position{}, false
-	}
-	lx, ly := x-ex, y-ey
+func hoverDwellPos(v viewCell) (editor.Position, bool) {
+	t, lx, ly, ew, eh := v.tab, v.x, v.y, v.w, v.h
 	pos, ok := t.HitTest(lx, ly, ew, eh)
 	if !ok {
 		return editor.Position{}, false
@@ -287,15 +282,16 @@ func (a *App) hoverDwellPos(t *editor.Tab, x, y int) (editor.Position, bool) {
 }
 
 // handleHoverDwellResult lands a dwell hover response. Everything about
-// it is a reason to say nothing: a superseded request, a tab the user
-// has left, an error, an empty answer. Only a live request with text
-// paints — see the file header on why silence is the right failure here.
+// it is a reason to say nothing: a superseded request, a file no longer
+// shown where the pointer rests, an error, an empty answer. Only a live
+// request with text paints — see the file header on why silence is the
+// right failure here.
 func (a *App) handleHoverDwellResult(e *lspHoverEvent) {
 	if e.seq != a.hoverDwell.seq {
 		return
 	}
-	t := a.activeTabPtr()
-	if t == nil || t.Path != e.path || e.err != nil {
+	v, ok := a.viewAt(e.ax, e.ay)
+	if !ok || v.tab.Path != e.path || e.err != nil {
 		return
 	}
 	lines := hoverLines(e.text, e.markdown)

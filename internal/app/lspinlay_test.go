@@ -328,3 +328,32 @@ func TestInlayAfterCloseParen(t *testing.T) {
 		}
 	}
 }
+
+// TestInlay_BothPanes: the file beside has its hints asked for as well, once per
+// revision, and a server that says it is ready again is asked for both.
+func TestInlay_BothPanes(t *testing.T) {
+	a, fake, _ := newInlayTestApp(t)
+	paneResize(a, 140)
+	other := filepath.Join(a.rootDir, "b.go")
+	writeFileT(t, other, "package main\n")
+	a.splitEditor()
+	a.openFile(other)
+	want := func(n int, when string) {
+		t.Helper()
+		a.inlayAfterEvent()
+		a.inlayAfterEvent()
+		deadline := time.Now().Add(testWait)
+		for fake.inlayAsked() < n && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if got := fake.inlayAsked(); got != n {
+			t.Fatalf("%s: %d requests, want %d", when, got, n)
+		}
+	}
+	want(2, "two files shown")
+	a.inlayReask()
+	want(4, "asked afresh")
+	a.closeSplit()
+	a.inlayReask()
+	want(5, "one file shown")
+}

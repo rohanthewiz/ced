@@ -508,6 +508,24 @@ check "N-182 right-click, Close split: the view clicked in stays" lacks 'User is
 check "N-182 a tab's Split editor right" has ' 3  // User is .* 3  import "fmt"' \
   "2500@;300@{esc}p;500@user.go;700@{enter};800@{esc}p;500@main.go;700@{enter};800@{esc},;700@$(right 56 1);900@$(click 60 12);900@SNAP;$QUIT"
 
+# The other view under the pointer, without a click first. diff.txt at the left has
+# its change bar at column 37 of row 4; bad.json its comma at 45 of row 2.
+BESIDE="{esc}k;500@Split editor;600@{enter};900@{esc}p;500@user.go;700@{enter};1200@"
+rest() { printf '{esc}[<35{semi}50{semi}15M;200@{esc}[<35{semi}%s{semi}%sM' "$1" "$2"; }
+check "N-182 resting on a change bar in the other view shows the change" has '│ +row THREE ' \
+  "$DIFF;$BESIDE$(rest 37 4);900@SNAP;$QUIT"
+check "N-182 and leaves the keyboard where it is" has ' 1  row 1 .* 1  Zpackage main' \
+  "$DIFF;$BESIDE$(rest 37 4);900@Z;700@SNAP;$QUIT"
+check "N-182 a click in its popup opens the change view" has 'Revert change' \
+  "$DIFF;$BESIDE$(rest 37 4);900@$(click 42 6);900@SNAP;$QUIT"
+check "N-182 resting on a problem in the other view says what it is" has '✗ trailing comma' \
+  "$OPEN_BAD$BESIDE$(rest 45 2);900@SNAP;$QUIT"
+# Without the tree: 35 columns have no room for the blame column.
+check "N-182 blame fills both views" has ' h  *row 1 .* h  package main' \
+  "$DIFF;{esc}t;500@$BESIDE{esc}A;2500@SNAP;$QUIT"
+check "N-182 past an open list a click in the other view goes there" has 'row Z7 ' \
+  "$DIFF;$BESIDE{esc}F;600@User;600@{enter};900@$(click 42 23);900@Z;700@SNAP;$QUIT"
+
 # N-141 · the refresh tick follows focus. focus.sh makes a file beside ced
 # and says how many seconds its tree took to show it.
 SNAPCMD='sh /harness/focus.sh away'

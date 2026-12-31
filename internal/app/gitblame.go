@@ -891,6 +891,12 @@ func (a *App) requestFileBlame(t *editor.Tab) {
 	}
 	a.blameSeq[t.Path]++
 	seq := a.blameSeq[t.Path]
+	// Noted here, so that whoever asks first (a tab opening, the toggle) is
+	// not followed by blameAfterEvent asking the same again in the same pass.
+	if a.blameAsks == nil {
+		a.blameAsks = map[string]blameAsk{}
+	}
+	a.blameAsks[t.Path] = blameAsk{rev: t.EditRev}
 	contents := blameContents(t)
 	path := t.Path
 	// Whatever window job the previous seq had is over: its snapshot is
@@ -1047,11 +1053,17 @@ func (a *App) launchBlameWindow(t *editor.Tab, job *blameWindowJob) {
 
 // blameWindowFollow runs in blameAfterEvent: it is what turns a job's
 // delay into a first window, and a scroll onto un-asked lines into the
-// next one, for the ACTIVE tab (the viewport is the only one on screen).
-// A job whose seq was superseded or whose full pass has landed is
-// dropped here too, so a finished request never wakes this again.
+// next one, for every viewport on the screen. Two of them can be on one
+// file (panes.go) and then share its job, which has one window out at a
+// time: the pane being worked in asks first.
 func (a *App) blameWindowFollow() {
-	t := a.activeTabPtr()
+	a.eachPane(func(bool) { a.blameWindowFollowTab(a.activeTabPtr()) })
+}
+
+// blameWindowFollowTab is blameWindowFollow for one viewport. A job whose
+// seq was superseded or whose full pass has landed is dropped here too, so
+// a finished request never wakes this again.
+func (a *App) blameWindowFollowTab(t *editor.Tab) {
 	if t == nil || t.Path == "" {
 		return
 	}
@@ -1241,51 +1253,69 @@ type blameTickEvent struct {
 // When satisfies the tcell.Event interface.
 func (e *blameTickEvent) When() time.Time { return e.when }
 
+// blameAsk is what blameAfterEvent remembers about a file on the screen:
+// the revision it last looked at, and whether the settle timer is out on
+// that file's account.
+type blameAsk struct {
+	rev int
+	due bool
+}
+
 // blameAfterEvent runs in the after-event slot beside autoSaveAfterEvent
-// and re-arms the settle timer whenever the active tab's buffer has
-// moved away from the revision its annotations describe. EditRev is the
-// same signature auto-save uses, for the same reason: every mutation
-// path already bumps it, so this hooks none of them.
+// and re-arms the settle timer whenever the buffer of a file on the
+// screen has moved away from the revision its annotations describe.
+// EditRev is the same signature auto-save uses, for the same reason:
+// every mutation path already bumps it, so this hooks none of them.
+//
+// On the SCREEN, not active: the column is drawn in both panes, and the
+// file beside can change under the reader too (an agent writes it, a
+// rename reaches it).
 func (a *App) blameAfterEvent() {
 	if !a.blameOn {
 		a.stopBlameTimer()
 		a.dropAllBlameWindows()
-		a.blameSig = ""
+		a.blameAsks = nil
 		return
 	}
-	// The window passes of a slow first blame (decision 5) — first so
-	// none of the early returns below can starve them. A request this
-	// same pass makes below waits its delay from now, so it can't start
+	// The window passes of a slow first blame (decision 5) — first,
+	// whatever is decided per file below. A request this same pass makes
+	// there waits its delay from now, so it can't start
 	// a window here before its full pass has had the chance.
 	a.blameWindowFollow()
-	t := a.activeTabPtr()
-	if t == nil || t.Path == "" {
-		return
+	shown := a.tabsOnScreen()
+	arm := false
+	// Rebuilt from what is shown, so a file that left the screen is asked
+	// about afresh when it is back.
+	asks := make(map[string]blameAsk, len(shown))
+	for _, t := range shown {
+		if t.Path == "" {
+			continue
+		}
+		fb := a.fileBlames[t.Path]
+		ask, looked := a.blameAsks[t.Path]
+		switch {
+		case fb != nil && fb.rev == t.EditRev:
+			continue // the column describes what is on screen
+		case looked && ask.rev == t.EditRev:
+			// Asked, or waiting for the timer. This is what keeps an event
+			// from re-forking git while an answer is in flight.
+		case fb == nil:
+			// Nothing on screen for this file — a tab just opened or the
+			// layer just came on. Ask NOW: a debounce here would mean an
+			// empty column for a second every time the user changes tabs,
+			// which reads as the feature being broken rather than busy.
+			a.requestFileBlame(t)
+			ask = blameAsk{rev: t.EditRev}
+		default:
+			ask = blameAsk{rev: t.EditRev, due: true}
+			arm = true
+		}
+		asks[t.Path] = ask
 	}
-	fb := a.fileBlames[t.Path]
-	if fb != nil && fb.rev == t.EditRev {
-		return // the column describes what is on screen.
+	a.blameAsks = asks
+	if arm {
+		a.armBlameTimer()
 	}
-	// The signature is path AND revision, not revision alone: two tabs
-	// sitting at the same EditRev are two different questions, and a
-	// bare revision would let a switch between them look like "nothing
-	// changed". It is also what keeps this from re-forking git on every
-	// event while an answer is in flight — the signature only moves when
-	// the user does.
-	sig := t.Path + ":" + itoa(t.EditRev)
-	if sig == a.blameSig {
-		return
-	}
-	a.blameSig = sig
-	if fb == nil {
-		// Nothing on screen for this file — a tab just opened or the
-		// layer just came on. Ask NOW: a debounce here would mean an
-		// empty column for a second every time the user changes tabs,
-		// which reads as the feature being broken rather than busy.
-		a.requestFileBlame(t)
-		return
-	}
-	a.armBlameTimer()
 }
 
 // armBlameTimer (re)starts the settle debounce. Re-armed, never
@@ -1310,16 +1340,20 @@ func (a *App) stopBlameTimer() {
 	}
 }
 
-// handleBlameTick is the settle landing on the main loop: blame the
-// active tab as it stands now. Everything that could have changed
-// during the wait (blame switched off, tab closed, another file in
-// front) is re-derived rather than remembered.
+// handleBlameTick is the settle landing on the main loop: blame each file
+// the timer was armed for, as it stands now. One that left the screen
+// during the wait is off the list by then (blameAfterEvent) and is looked
+// at again when it is back.
 func (a *App) handleBlameTick() {
 	a.blameTimer = nil
 	if !a.blameOn {
 		return
 	}
-	a.requestFileBlame(a.activeTabPtr())
+	for _, t := range a.tabsOnScreen() {
+		if a.blameAsks[t.Path].due {
+			a.requestFileBlame(t) // which notes it as asked
+		}
+	}
 }
 
 // -----------------------------------------------------------------------------

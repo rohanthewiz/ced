@@ -218,20 +218,16 @@ func (a *App) diagGutterPress(x, y int) bool {
 	return a.openDiagTipAt(x, y)
 }
 
-// diagCellInGutter reports whether a screen cell is in the active tab's
-// gutter band — line numbers, annotation column and mark cell — using
-// the same boundary diagsAtCell answers "by line" inside of.
+// diagCellInGutter reports whether a screen cell is in the gutter band of
+// the view drawn there — line numbers, annotation column and mark cell —
+// using the same boundary diagsAtCell answers "by line" inside of.
 func (a *App) diagCellInGutter(x, y int) bool {
-	t := a.activeTabPtr()
-	if t == nil || t.IsImage() || t.IsMarkdownView() {
+	v, ok := a.viewAt(x, y)
+	if !ok || v.tab.IsImage() || v.tab.IsMarkdownView() {
 		return false
 	}
-	ex, ey, ew, eh := a.editorRect()
-	if x < ex || x >= ex+ew || y < ey || y >= ey+eh {
-		return false
-	}
-	_, annEnd := t.AnnotationCols()
-	return x-ex < annEnd+1
+	_, annEnd := v.tab.AnnotationCols()
+	return v.x < annEnd+1
 }
 
 // diagsAtCell resolves a screen cell to the diagnostics it stands for:
@@ -244,11 +240,15 @@ func (a *App) diagCellInGutter(x, y int) bool {
 // (PosScreenCell), hoverdwell's rule: HitTest answers NEAREST column,
 // which past the end of a line is the end of the line, and a tooltip
 // about an underline twenty cells to the left of the pointer is wrong.
+//
+// The view is the one drawn at the cell, which with two panes need not be
+// the one being worked in (viewAt, panes.go).
 func (a *App) diagsAtCell(x, y int) []lsp.Diagnostic {
-	t := a.activeTabPtr()
-	if t == nil || t.IsImage() || t.Path == "" || t.IsMarkdownView() {
+	v, ok := a.viewAt(x, y)
+	if !ok || v.tab.IsImage() || v.tab.Path == "" || v.tab.IsMarkdownView() {
 		return nil
 	}
+	t, lx, ly, ew, eh := v.tab, v.x, v.y, v.w, v.h
 	// diagsFor, not a.lsp.diags: a plugin's finding and one of ced's own
 	// are underlined in this pane exactly like a server's, so hovering
 	// one must answer. See diagmerge.go.
@@ -256,11 +256,6 @@ func (a *App) diagsAtCell(x, y int) []lsp.Diagnostic {
 	if len(all) == 0 {
 		return nil
 	}
-	ex, ey, ew, eh := a.editorRect()
-	if x < ex || x >= ex+ew || y < ey || y >= ey+eh {
-		return nil
-	}
-	lx, ly := x-ex, y-ey
 	pos, ok := t.HitTest(lx, ly, ew, eh)
 	if !ok || pos.Line >= t.Buffer.LineCount() {
 		return nil

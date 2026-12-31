@@ -1534,3 +1534,134 @@ func TestRequestFileBlame_LongFileTwoPassesEndToEnd(t *testing.T) {
 		t.Fatal("the full answer must be what stays, whatever order they landed in")
 	}
 }
+
+// blameSeqs counts the requests made so far, per file name.
+func blameSeqs(a *App) map[string]int {
+	out := map[string]int{}
+	for path, n := range a.blameSeq {
+		out[filepath.Base(path)] = n
+	}
+	return out
+}
+
+// TestBlame_BothPanes: with two files on the screen each is asked about once, when
+// the layer comes on and when it is opened, and a change to the one beside is
+// followed by its own re-blame and no one else's.
+func TestBlame_BothPanes(t *testing.T) {
+	a, files := besideApp(t, false)
+	a.gitIsRepo = true
+	t.Cleanup(a.stopBlameTimer)
+	a.menuToggleBlame()
+	for range 3 {
+		a.blameAfterEvent()
+	}
+	if got := blameSeqs(a); got["f0.txt"] != 1 || got["f1.txt"] != 1 {
+		t.Fatalf("switched on: %v requests, want one for each", got)
+	}
+	answer := func(path string) {
+		a.handleGitBlame(&gitBlameEvent{path: path, seq: a.blameSeq[path],
+			blame: &fileBlame{rev: a.tabByPath(path).EditRev, lines: []blameLine{{Hash: "abc", Short: "abc"}}}})
+		a.blameAfterEvent()
+	}
+	answer(files[0])
+	answer(files[1])
+	if a.blameTimer != nil {
+		t.Fatal("nothing changed, and a re-blame is waiting")
+	}
+
+	a.tabByPath(files[0]).InsertString("more ") // as a rename reaches a file beside
+	a.blameAfterEvent()
+	if a.blameTimer == nil {
+		t.Fatal("the file beside changed and nobody will ask again")
+	}
+	a.blameAfterEvent()
+	a.handleBlameTick()
+	a.blameAfterEvent()
+	if got := blameSeqs(a); got["f0.txt"] != 2 || got["f1.txt"] != 1 {
+		t.Errorf("after a change beside: %v requests", got)
+	}
+	if a.blameTimer != nil {
+		t.Error("asked, and the timer was armed again")
+	}
+
+	// An answer to the edited text that beats the timer (a save asks at once)
+	// leaves the timer nothing to do.
+	answer(files[0])
+	a.tabByPath(files[0]).InsertString("more ")
+	a.blameAfterEvent()
+	a.requestFileBlame(a.tabByPath(files[0]))
+	answer(files[0])
+	a.handleBlameTick()
+	if got := blameSeqs(a); got["f0.txt"] != 3 {
+		t.Errorf("after a save: %v requests, want the save's and no more", got)
+	}
+
+	// A file nobody sees waits until it is shown again.
+	third := filepath.Join(filepath.Dir(files[0]), "f2.txt")
+	writeFileT(t, third, "text\n")
+	a.openFile(third) // over f1
+	a.blameAfterEvent()
+	a.tabByPath(files[1]).InsertString("more ")
+	a.blameAfterEvent()
+	if a.blameTimer != nil {
+		t.Error("a file that isn't shown is waiting to be blamed")
+	}
+	a.switchToTab(a.tabIndexOf(a.tabByPath(files[1])))
+	a.blameAfterEvent()
+	if a.blameTimer == nil {
+		t.Error("back on the screen, the edited file isn't asked about")
+	}
+
+	// Nor is one forgotten that leaves the screen while its timer runs.
+	a.switchToTab(a.tabIndexOf(a.tabByPath(third)))
+	a.blameAfterEvent()
+	a.handleBlameTick()
+	a.switchToTab(a.tabIndexOf(a.tabByPath(files[1])))
+	a.blameAfterEvent()
+	if a.blameTimer == nil {
+		t.Error("the timer ran out while the file was away, and nobody asks again")
+	}
+}
+
+// TestBlameWindowFollow_TwoViewports: two places of one long file share its first
+// blame, and the lines at both are asked for, one window at a time.
+func TestBlameWindowFollow_TwoViewports(t *testing.T) {
+	a, tab := windowFixture(t)
+	paneResize(a, 140)
+	a.splitEditor()
+	a.split.view.ScrollY = 300
+	a.requestFileBlame(tab)
+	job := a.blameWins[tab.Path]
+	job.born = job.born.Add(-time.Hour) // the delay is over
+	a.blameWindowFollow()
+	if len(job.asked) != 1 || job.asked[0][0] != 1 {
+		t.Fatalf("asked %v, want the top first: that pane is worked in", job.asked)
+	}
+	a.handleGitBlame(&gitBlameEvent{path: tab.Path, seq: job.seq, blame: windowOf(0, 60), partial: true})
+	a.blameWindowFollow()
+	if len(job.asked) != 2 || job.asked[1][0] > 301 || job.asked[1][1] < 301 {
+		t.Errorf("asked %v, want the lines from 301 on, which the pane beside shows", job.asked)
+	}
+}
+
+// TestBeside_BlameClick: one click on an annotation of the pane beside is taken for
+// that, there.
+func TestBeside_BlameClick(t *testing.T) {
+	a, tab := blameFixture(t)
+	paneResize(a, 160)
+	other := filepath.Join(a.rootDir, "b.txt")
+	writeFileT(t, other, "text\n")
+	a.splitEditor()
+	a.openFile(other)
+	a.draw()
+	start, end := a.split.view.AnnotationCols()
+	if start == end {
+		t.Fatal("setup: no blame column in the pane beside")
+	}
+	caret := tab.Cursor
+	x, y, _, _ := a.paneRect(false)
+	pressAt(a, x+start, y)
+	if a.split.right || a.activeTabPtr() != tab || tab.Cursor != caret || a.dragMode != "" {
+		t.Errorf("right pane %v, caret %v, drag %q", a.split.right, tab.Cursor, a.dragMode)
+	}
+}

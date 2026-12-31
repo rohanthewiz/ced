@@ -1,7 +1,8 @@
 # Two editor views in one ced: the plan (N-182)
 
-Written 2026-12-29. Steps 1 to 4 were built on 2026-12-30: two views can be
-opened, gone between and closed from the menus. Next is step 5.
+Written 2026-12-29. Steps 1 to 5 were built on 2026-12-30: two views can be
+opened, gone between and closed from the menus, and the pointer works in both.
+Next is step 6.
 The questions at the end are answered (2026-12-30): as planned.
 
 ## What is wanted
@@ -98,12 +99,11 @@ pane is resized.
 4. **The verbs.** (Built, end of `internal/app/panes.go`.) ≡ View "Split editor
    right", "Focus other view", "Close split", with twins on the tab's and the
    editor's right-click menus.
-5. **What draws over the editor**: overflow markers, hover and diagnostic
-   tips, the change popup, conflict buttons. Each asks `editorRect` for the
-   place of something the pointer may be over in the OTHER pane. As of step 3
-   they stay quiet there: a press goes to the pane first, and then they work. Two
-   more of the kind: git blame is asked for a file when its pane is first worked
-   in, and a click on code beside an open Find-all list only closes the list.
+5. **What draws over the editor.** (Built: `viewAt` and `eachPane` in
+   `internal/app/panes.go`.) Overflow markers, hover and diagnostic tips, the
+   change popup and the labels of links answer in the pane the pointer is over.
+   So does a click on code beside an open Find-all list, and git blame is asked
+   for both files.
 6. **The session** remembers the split, its width and the second view's place.
 7. **`Close tab`** closes a file in both views; a file open in two views asks
    about unsaved text once. (Came with step 3, as the panes needed an answer:
@@ -141,6 +141,27 @@ pane is resized.
   by its tab; it used to turn into its source there, and move here.
 - A row takes the keyboard from the terminal, the chat, the tree and whatever else
   had it, and ends an edit inside a diff. A click did that already.
+
+## As step 5 was built
+
+- Two questions replace "the active tab, in the editor's rectangle". `viewAt(x, y)`
+  is the view drawn at a cell, for what the pointer is over. `eachPane` goes
+  through both, for what stands in each: the markers, the labels of a page's links.
+- Resting the pointer moves nothing. A press goes to its pane and then does its
+  work, so one click is enough in either; that was already so for conflict buttons
+  and links. A click on a marker only scrolls, like the wheel, and keeps the
+  keyboard where it is.
+- The pane beside promises no keys: its markers don't take the colour that means
+  "your cursor is that way", its picked link isn't shown as picked, and its link
+  labels leave out the key line.
+- A click past an open Find-all list goes to the line clicked, in its pane. The
+  pane left keeps the hit it was showing, as after any click outside the list.
+  Past the live prompt that pane goes back to where it was, which is that prompt's
+  cancel.
+- Blame wasn't the only thing asked for the active file alone. Inlay hints, the
+  JSON and CSV check and the spelling word list were too, so a file changed from
+  outside while it stood beside lost its marks. All four ask for the files on the
+  screen now.
 
 ## Left out of the first version
 

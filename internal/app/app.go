@@ -2008,9 +2008,9 @@ type App struct {
 	// The blame layer (gitblame.go). blameOn is the toggle; fileBlames
 	// holds the finished annotations per path; blameSeq is the
 	// per-path request generation that drops an answer overtaken by a
-	// newer one; blameTimer/blameStale are the settle debounce that
-	// re-blames a buffer after the typing stops. All written from the
-	// main loop only.
+	// newer one; blameTimer is the settle debounce that re-blames a
+	// buffer after the typing stops, and blameAsks what each file on
+	// screen was last looked at for. All written from the main loop only.
 	blameOn bool
 	// blameBands picks the column's look: true = dated bands (the
 	// default via userconfig), false = compact. See gitblame.go.
@@ -2026,7 +2026,7 @@ type App struct {
 	// snapshot windows blame, the ranges asked, the delay timer.
 	blameWins  map[string]*blameWindowJob
 	blameTimer *time.Timer
-	blameSig   string
+	blameAsks  map[string]blameAsk
 	// blamePending is a "Blame this line…" asked before any blame for
 	// that file existed — answered when the load lands.
 	blamePending *blamePendingReveal
@@ -4171,13 +4171,6 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		}
 	}
 
-	// With two panes a press goes to the one under it, before anything
-	// below asks what is there. After the boxes above, which can hang over
-	// into the pane beside and have taken what landed on them (panes.go).
-	if btn&(tcell.Button1|tcell.Button2|tcell.Button3) != 0 && a.dragMode == "" {
-		a.focusPaneAt(x, y)
-	}
-
 	// A press ON a marker is the marker's own gesture — page that way,
 	// or run to the end of the document on a double — so it is claimed
 	// here rather than falling through to the code, the tree row or the
@@ -4185,8 +4178,18 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 	// (which the marker can be underneath) and after the completion and
 	// which-key overlays, both of which are drawn over the editor and so
 	// outrank an annotation on the text below them.
+	//
+	// It sits before the panes too: a marker only scrolls, so in the pane
+	// beside it turns that pane and leaves the keyboard, as the wheel does.
 	if a.overflowMarkerClick(x, y, btn) {
 		return
+	}
+
+	// With two panes a press goes to the one under it, before anything
+	// below asks what is there. After the boxes above, which can hang over
+	// into the pane beside and have taken what landed on them (panes.go).
+	if btn&(tcell.Button1|tcell.Button2|tcell.Button3) != 0 && a.dragMode == "" {
+		a.focusPaneAt(x, y)
 	}
 
 	// Right-click handling. Over a file-tree row it opens a small context

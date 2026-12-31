@@ -320,8 +320,16 @@ func (a *App) buttonTips() []buttonTip {
 	tips = append(tips, a.toolButtonTips()...)
 	// Not chrome, but the same question: a preview link shows its text
 	// only, so the label is where its destination can be read (mdlinks.go).
-	tips = append(tips, a.mdLinkTips()...)
-	tips = append(tips, a.bookButtonTips()...)
+	// A page has both in either pane, but its keys only in the one being
+	// worked in, so beside it the label names the click alone.
+	a.eachPane(func(beside bool) {
+		for _, t := range append(a.mdLinkTips(), a.bookButtonTips()...) {
+			if beside {
+				t.keys, t.keyFn = "", nil
+			}
+			tips = append(tips, t)
+		}
+	})
 	return tips
 }
 

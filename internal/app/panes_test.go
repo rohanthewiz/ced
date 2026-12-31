@@ -18,6 +18,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/rohanthewiz/ced/internal/editor"
+	"github.com/rohanthewiz/ced/internal/lsp"
 )
 
 // paneApp is an app of 140x30 on a project of n files, f0.txt on, each of 60
@@ -532,6 +533,10 @@ const paneSeeds = 40
 // Tab as long as it is open; and nothing done in one pane changes what the other
 // one shows, unless the text itself changed or its file was closed. One of the
 // files is a markdown page, so that a page is taken from pane to pane as well.
+//
+// The pointer rests in either pane too. Every line has a problem or a change, so
+// something opens on nearly every row, and what it is about has to be the line whose
+// number stands on that row of the screen. That moves nothing in either pane.
 func TestPanes_RandomSessions(t *testing.T) {
 	a, files := paneApp(t, 4)
 	md := filepath.Join(filepath.Dir(files[0]), "page.md")
@@ -539,6 +544,14 @@ func TestPanes_RandomSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	files = append(files, md)
+	a.lsp.diags, a.fileDiffs = map[string][]lsp.Diagnostic{}, map[string][]diffHunk{}
+	for _, f := range files {
+		for l := 0; l < 60; l += 2 {
+			a.lsp.diags[f] = append(a.lsp.diags[f], lsp.Diagnostic{Message: fmt.Sprintf("%s:%d.", f, l+1),
+				Range: lsp.Range{Start: lsp.Position{Line: l}, End: lsp.Position{Line: l, Character: 9}}})
+			a.fileDiffs[f] = append(a.fileDiffs[f], diffHunk{Start: l + 1, End: l + 1, Kind: diffAdded, Body: []string{"+x"}})
+		}
+	}
 	shows := func(v *editor.Tab) string {
 		switch {
 		case v == nil:
@@ -547,6 +560,39 @@ func TestPanes_RandomSessions(t *testing.T) {
 			return fmt.Sprint(v.Path, " page ", v.MDScroll)
 		}
 		return fmt.Sprint(v.Path, v.Cursor.Line, v.ScrollY)
+	}
+	// rest puts the pointer on a cell of a pane, lets every layer that waits for
+	// that open, and says what is wrong with the answer, "" for nothing.
+	answers := 0
+	rest := func(right bool, col, row int) string {
+		a.closeHunkTip()
+		a.closeDiagTip()
+		pointAt(a, 0, 0)
+		number := strings.Fields(strings.Split(paneText(a, right), "\n")[row] + " -")[0]
+		view := a.activeTabPtr()
+		if a.splitShown() && right != a.split.right {
+			view = a.split.view
+		}
+		x, y, _, _ := a.paneRect(right)
+		pointAt(a, x+col, y+row)
+		a.handleEvent(&diagTipEvent{seq: a.diagTip.seq})
+		a.handleEvent(&hunkTipEvent{seq: a.hunkTip.seq})
+		a.handleEvent(&overflowTipEvent{seq: a.overflowTip.seq})
+		a.handleEvent(&buttonTipEvent{seq: a.buttonTip.seq})
+		if a.diagTip.open {
+			answers++
+			want := fmt.Sprintf("%s:%s.", view.Path, number)
+			if got := strings.Join(a.diagTip.lines, ""); !strings.HasSuffix(strings.ReplaceAll(got, " ", ""), want[strings.LastIndex(want, "/")+1:]) {
+				return fmt.Sprintf("the message is %q on line %s of %s", got, number, view.DisplayName())
+			}
+		}
+		if a.hunkTip.open {
+			answers++
+			if got := a.hunkTip.hunk.Start + 1; fmt.Sprint(got) != number || a.hunkTip.path != view.Path {
+				return fmt.Sprintf("the change is of line %d in %s on line %s of %s", got, a.hunkTip.path, number, view.DisplayName())
+			}
+		}
+		return ""
 	}
 	for seed := range int64(paneSeeds) {
 		rnd := rand.New(rand.NewSource(seed))
@@ -563,7 +609,7 @@ func TestPanes_RandomSessions(t *testing.T) {
 				beside = shows(v)
 			}
 			stays := true
-			switch op := rnd.Intn(11); op {
+			switch op := rnd.Intn(14); op {
 			case 0, 1:
 				f := files[rnd.Intn(len(files))]
 				log = append(log, "open "+filepath.Base(f))
@@ -619,6 +665,51 @@ func TestPanes_RandomSessions(t *testing.T) {
 					log = append(log, "read on")
 					a.markdownScroll(tab, rnd.Intn(30)-10)
 				}
+			case 11:
+				right, col, row := rnd.Intn(2) == 0, rnd.Intn(12), rnd.Intn(20)
+				log = append(log, fmt.Sprint("point right=", right, " ", col, ",", row))
+				if a.activeTabPtr() == nil {
+					break
+				}
+				here := shows(a.activeTabPtr())
+				if wrong := rest(right, col, row); wrong != "" {
+					t.Fatalf("seed %d: %s\n%s", seed, wrong, strings.Join(log, "\n"))
+				}
+				if got := shows(a.activeTabPtr()); got != here || a.split.right != before.right {
+					t.Fatalf("seed %d: pointing moved the pane being worked in from %s to %s\n%s", seed, here, got, strings.Join(log, "\n"))
+				}
+			case 12:
+				right := rnd.Intn(2) == 0
+				log = append(log, fmt.Sprint("marker right=", right))
+				if a.activeTabPtr() == nil {
+					break
+				}
+				x, y, w, h := a.paneRect(right)
+				y += rnd.Intn(2) * (h - 1)
+				if _, ok := a.overflowMarkerAt(x+w-1, y); !ok {
+					break
+				}
+				here, inHere := shows(a.activeTabPtr()), !a.splitShown() || right == a.split.right
+				a.overflowClick = overflowClickRecord{} // not the second of a double
+				pressAt(a, x+w-1, y)
+				pointAt(a, x+w-1, y)
+				if got := shows(a.activeTabPtr()); a.split.right != before.right || (got == here) == inHere {
+					t.Fatalf("seed %d: a marker's click took the pane being worked in from %s to %s\n%s", seed, here, got, strings.Join(log, "\n"))
+				}
+				stays = inHere
+			case 13:
+				right, row := rnd.Intn(2) == 0, rnd.Intn(15)
+				log = append(log, fmt.Sprint("list, press right=", right, " ", row))
+				a.showFindAll("line 1")
+				if a.findAllVisible() == nil {
+					break
+				}
+				_, _, _, h := a.paneRect(right) // the list took some of it
+				panePress(a, right, 12, min(row, h-1))
+				if a.anyModalOpen() || a.splitShown() && a.split.right != right {
+					t.Fatalf("seed %d: past the list to right=%v, in right=%v with %T up\n%s", seed, right, a.split.right, a.modal, strings.Join(log, "\n"))
+				}
+				stays = a.split.right == before.right
 			}
 			a.draw() // as after every event
 			checkPanes(t, a)
@@ -639,6 +730,9 @@ func TestPanes_RandomSessions(t *testing.T) {
 				}
 			}
 		}
+	}
+	if answers < paneSeeds {
+		t.Errorf("the pointer got %d answers in %d sessions", answers, paneSeeds)
 	}
 }
 
@@ -915,4 +1009,416 @@ func TestSplitFromAPage(t *testing.T) {
 	a.openFile(files[0])
 	a.switchToTab(a.tabIndexOf(page))
 	check("taken here by its tab")
+}
+
+// -----------------------------------------------------------------------------
+// The pane beside, under the pointer
+// -----------------------------------------------------------------------------
+
+// besideCell is the screen cell where the pane beside draws a position.
+func besideCell(t *testing.T, a *App, line, col int) (x, y int) {
+	t.Helper()
+	a.draw()
+	a.withOtherPane(func() { x, y = cellFor(t, a, line, col) })
+	return x, y
+}
+
+// pointAt is the pointer coming to rest on a cell, no button down.
+func pointAt(a *App, x, y int) {
+	a.handleEvent(tcell.NewEventMouse(x, y, tcell.ButtonNone, tcell.ModNone))
+}
+
+// besideApp shows f0 at the left, scrolled down by ten lines, and at the right,
+// being worked in, f0 again (same) or f1.
+func besideApp(t *testing.T, same bool) (a *App, files []string) {
+	t.Helper()
+	a, files = paneApp(t, 2)
+	a.splitEditor()
+	if !same {
+		a.openFile(files[1])
+	}
+	a.split.view.ScrollY = 10
+	a.draw()
+	return a, files
+}
+
+// checkStill fails unless the keyboard is in the right pane and its view is where
+// besideApp put it.
+func checkStill(t *testing.T, a *App, when string) {
+	t.Helper()
+	checkPanes(t, a)
+	if cur := a.activeTabPtr(); !a.split.right || cur.ScrollY != 0 || cur.Cursor != (editor.Position{}) {
+		t.Errorf("%s: right pane %v, scrolled to %d, caret %v", when, a.split.right, cur.ScrollY, cur.Cursor)
+	}
+}
+
+// TestViewAt: a cell belongs to the view drawn there, one file in both panes or
+// not, and to none on the rule, the tab strip and a book page's footer.
+func TestViewAt(t *testing.T) {
+	for _, same := range []bool{true, false} {
+		a, _ := besideApp(t, same)
+		for _, right := range []bool{false, true} {
+			x, y, w, h := a.paneRect(right)
+			want := a.split.view
+			if right {
+				want = a.activeTabPtr()
+			}
+			v, ok := a.viewAt(x+7, y+3)
+			if !ok || v != (viewCell{tab: want, x: 7, y: 3, w: w, h: h}) {
+				t.Errorf("same file %v, right %v: %+v, %v", same, right, v, ok)
+			}
+		}
+		_, y, _, h := a.editorArea()
+		for _, c := range [][2]int{{a.paneSeamX(), y + 3}, {a.paneSeamX() - 5, y - 1}, {a.paneSeamX() + 5, y + h}} {
+			if _, ok := a.viewAt(c[0], c[1]); ok {
+				t.Errorf("there is a view at %v", c)
+			}
+		}
+	}
+
+	a, _ := bookApp(t)
+	paneResize(a, 160)
+	a.splitEditor() // the page beside its source
+	x, y, _, h := a.paneRect(false)
+	if _, ok := a.viewAt(x+3, y+h-1); ok {
+		t.Error("the footer of the page beside passes for its text")
+	}
+	if v, ok := a.viewAt(x+3, y+h-2); !ok || v.h != h-1 {
+		t.Errorf("the last row of the page beside: %+v, %v", v, ok)
+	}
+}
+
+// TestBeside_DiagnosticTooltip: the pointer resting on a problem in the pane beside
+// opens its message, for the line THAT pane shows there, and moves nothing.
+func TestBeside_DiagnosticTooltip(t *testing.T) {
+	for _, same := range []bool{true, false} {
+		a, files := besideApp(t, same)
+		a.lsp.diags = map[string][]lsp.Diagnostic{files[0]: {{
+			Range:   lsp.Range{Start: lsp.Position{Line: 12, Character: 3}, End: lsp.Position{Line: 12, Character: 7}},
+			Message: "not a line",
+		}}}
+		x, y := besideCell(t, a, 12, 4)
+		gx, _, _, _ := a.paneRect(false)
+		for _, cx := range []int{x, gx} { // the word, and the gutter
+			pointAt(a, cx, y)
+			a.handleEvent(&diagTipEvent{seq: a.diagTip.seq})
+			if !a.diagTip.open || !strings.Contains(paneText(a, false), "not a line") {
+				t.Errorf("same file %v, column %d: no message", same, cx-gx)
+			}
+			checkStill(t, a, "after resting on a problem")
+			pointAt(a, cx, y+3)
+		}
+		if a.diagTip.open || strings.Contains(paneText(a, false), "not a line") {
+			t.Error("the message stays when the pointer leaves")
+		}
+		// The gutter's click door, which goes to the pane as any press does.
+		a.handleEvent(tcell.NewEventMouse(gx, y, tcell.Button1, tcell.ModNone))
+		if !a.diagTip.open || a.split.right || a.activeTabPtr().Path != files[0] {
+			t.Errorf("a click on the gutter: open %v, right pane %v", a.diagTip.open, a.split.right)
+		}
+	}
+}
+
+// TestBeside_ChangePopup: a change bar in the pane beside answers the pointer, its
+// popup can be entered and scrolled without going there, and a click in it opens
+// the change of that file, in that pane.
+func TestBeside_ChangePopup(t *testing.T) {
+	for _, same := range []bool{true, false} {
+		a, files := besideApp(t, same)
+		var body []string
+		for i := range 30 {
+			body = append(body, fmt.Sprintf("-old %d", i))
+		}
+		body = append(body, "+f0 line 12")
+		a.fileDiffs = map[string][]diffHunk{files[0]: {{Start: 12, End: 12, Kind: diffModified, Body: body}}}
+		_, y := besideCell(t, a, 12, 0)
+		px, _, _, _ := a.paneRect(false)
+		_, annEnd := a.split.view.AnnotationCols()
+		pointAt(a, px+annEnd, y)
+		a.handleEvent(&hunkTipEvent{seq: a.hunkTip.seq})
+		if left := paneText(a, false); !a.hunkTip.open || !strings.Contains(left, "-old 0") {
+			t.Fatalf("same file %v: no popup\n%s", same, left)
+		}
+		bx, by := a.hunkTip.box.x+3, a.hunkTip.box.y+2
+		pointAt(a, bx, by)
+		a.handleEvent(tcell.NewEventMouse(bx, by, tcell.WheelDown, tcell.ModNone))
+		if !strings.Contains(paneText(a, false), "-old 18") || a.split.view.ScrollY != 10 {
+			t.Errorf("same file %v: the wheel in the popup scrolls it to %d, the text to %d", same, a.hunkTip.scroll, a.split.view.ScrollY)
+		}
+		checkStill(t, a, "after reading a change")
+
+		pressAt(a, bx, by)
+		m, ok := a.modal.(*hunkViewModal)
+		if !ok || a.split.right || m.tab != a.activeTabPtr() || m.tab.Path != files[0] {
+			t.Fatalf("same file %v: a click in the popup opens %T, right pane %v", same, a.modal, a.split.right)
+		}
+		m.revert(a)
+		if got := m.tab.Buffer.Lines[12]; got != "old 0" {
+			t.Errorf("reverted: line 12 is %q", got)
+		}
+		checkPanes(t, a)
+	}
+}
+
+// TestBeside_ChangePopupGoesWithItsFile: the popup is about the file in the pane it
+// was opened over, so it goes when that pane shows another one.
+func TestBeside_ChangePopupGoesWithItsFile(t *testing.T) {
+	a, files := besideApp(t, false)
+	a.fileDiffs = map[string][]diffHunk{files[0]: {{Start: 12, End: 12, Kind: diffAdded, Body: []string{"+new"}}}}
+	_, y := besideCell(t, a, 12, 0)
+	px, _, _, _ := a.paneRect(false)
+	_, annEnd := a.split.view.AnnotationCols()
+	if !a.openHunkTipAt(px+annEnd, y) || !a.hunkTipVisible() {
+		t.Fatal("setup: no popup")
+	}
+	a.swapPanes()
+	a.split.right = !a.split.right // the two files have changed places
+	if a.hunkTipVisible() {
+		t.Error("the popup stays up over another file")
+	}
+}
+
+// TestBeside_Hover: resting on a name in the pane beside asks about that name in
+// that file, and shows the answer.
+func TestBeside_Hover(t *testing.T) {
+	a, fake, path := newDwellApp(t)
+	paneResize(a, 140)
+	other := filepath.Join(a.rootDir, "b.txt")
+	writeFileT(t, other, "words\n")
+	a.splitEditor()
+	a.openFile(other) // which no server knows
+	x, y := besideCell(t, a, 2, 7)
+	pointAt(a, x, y)
+	seq := dwellFire(t, a, fake)
+	if pos, _ := fake.hoverAsked(); pos != (lsp.Position{Line: 2, Character: 7}) {
+		t.Errorf("asked about %+v", pos)
+	}
+	dwellAnswer(a, path, seq, x, y, "func alpha() int")
+	if !a.hoverDwell.open || a.activeTabPtr().Path != other {
+		t.Errorf("open %v, working in %s", a.hoverDwell.open, a.activeTabPtr().Path)
+	}
+	// The other way round: over the text no server knows nothing is asked.
+	_, before := fake.hoverAsked()
+	pointAt(a, x, y+1)
+	ox, oy := cellFor(t, a, 0, 1)
+	pointAt(a, ox, oy)
+	a.handleHoverDwellTick(&hoverDwellEvent{seq: a.hoverDwell.seq})
+	if _, n := fake.hoverAsked(); n != before {
+		t.Error("the server was asked about a file it doesn't have")
+	}
+}
+
+// TestBeside_OverflowMarkers: both panes say that there is more, each for itself.
+// A click on a marker of the pane beside turns that pane and leaves the keyboard,
+// also at the left, where the marker stands in the zone that drags the rule; and
+// the pane beside doesn't say that "the cursor" is that way.
+func TestBeside_OverflowMarkers(t *testing.T) {
+	for _, same := range []bool{true, false} {
+		a, _ := besideApp(t, same)
+		check := func(right, up bool) {
+			t.Helper()
+			a.draw()
+			a.screen.Show()
+			x, y, w, h := a.paneRect(right)
+			for _, c := range []struct {
+				y    int
+				r    rune
+				want bool
+			}{{y, overflowUpRune, up}, {y + h - 1, overflowDownRune, true}} {
+				if got := screenRuneAt(t, a, x+w-1, c.y) == c.r; got != c.want {
+					t.Errorf("same file %v, right %v: %c is %v, want %v", same, right, c.r, got, c.want)
+				}
+			}
+		}
+		check(false, true)
+		check(true, false)
+
+		x, y, w, h := a.paneRect(false)
+		// Its caret is on line 0, above what it shows.
+		if m := markerAt(t, a, x+w-1, y); m.off.caret || m.off.lines != 10 {
+			t.Errorf("above in the pane beside: %+v", m.off)
+		}
+		pressAt(a, x+w-1, y+h-1)
+		// A page, but never past the last of the 61 lines.
+		if got, want := a.split.view.ScrollY, 61-h; got != want || a.dragMode != "" {
+			t.Errorf("a click on ▾: scrolled to %d, want %d; drag %q", got, want, a.dragMode)
+		}
+		checkStill(t, a, "after a click on a marker beside")
+		pointAt(a, x+w-1, y)
+		a.handleEvent(&overflowTipEvent{seq: a.overflowTip.seq})
+		if !a.overflowTip.open || !strings.Contains(strings.Join(a.overflowTip.lines, " "), "lines above") {
+			t.Errorf("resting on ▴: %q", a.overflowTip.lines)
+		}
+	}
+}
+
+// TestBeside_PageLinks: a link on a page beside says where it goes, without the
+// keys that would pick one on the page being worked in, and takes one click.
+func TestBeside_PageLinks(t *testing.T) {
+	a := previewDoc(t, "[there](other.md) and more\n")
+	other := writeFileAt(t, a.rootDir, "other.md", "# Other\n")
+	paneResize(a, 140)
+	x, y := mdLinkCell(t, a, "other.md")
+	if tip, ok := a.buttonTipAt(x, y); !ok || tip.keys == "" {
+		t.Fatalf("setup: with one pane the label is %+v", tip)
+	}
+	a.splitEditor() // the source, at the right
+	a.draw()
+	tip, ok := a.buttonTipAt(x, y)
+	if !ok || tip.text[0] != "Open other.md" || tip.keys != "" || tip.keyFn != nil {
+		t.Errorf("the label beside: %+v, %v", tip, ok)
+	}
+	pressAt(a, x, y)
+	pointAt(a, x, y) // the release
+	if cur := a.activeTabPtr(); cur.Path != other || a.split.right {
+		t.Errorf("one click: %s, right pane %v", cur.Path, a.split.right)
+	}
+	checkPanes(t, a)
+}
+
+// TestBeside_PickedLink: the link picked with Tab is drawn as picked only while
+// Enter would follow it, and is still the picked one on the way back.
+func TestBeside_PickedLink(t *testing.T) {
+	a := previewDoc(t, "[there](other.md) and more\n")
+	paneResize(a, 140)
+	a.splitEditor() // the source, at the right
+	a.focusOtherPane()
+	x, y := mdLinkCell(t, a, "other.md")
+	pressKey(a, tcell.KeyTab)
+	picked := func() bool {
+		a.draw()
+		_, _, st, _ := a.screen.GetContent(x, y)
+		_, _, attr := st.Decompose()
+		return attr&tcell.AttrReverse != 0
+	}
+	if !picked() {
+		t.Fatal("setup: the link isn't drawn as picked")
+	}
+	a.focusOtherPane()
+	if picked() {
+		t.Error("the page beside still shows a picked link")
+	}
+	a.focusOtherPane()
+	if !picked() || pickedDest(a) != "other.md" {
+		t.Error("the pick is gone on the way back")
+	}
+}
+
+// TestBeside_BookFooter: the page beside has a footer whose buttons say what they
+// do and take one click.
+func TestBeside_BookFooter(t *testing.T) {
+	a, _ := bookApp(t)
+	paneResize(a, 160)
+	a.splitEditor()
+	a.draw()
+	var next btnRect
+	a.withOtherPane(func() { f, _ := a.bookFooterLayout(); next = f.next })
+	tip, ok := a.buttonTipAt(next.x+1, next.y)
+	if !ok || tip.text[0] != "Next chapter" || tip.keys != "" {
+		t.Fatalf("the label: %+v, %v", tip, ok)
+	}
+	pressAt(a, next.x+1, next.y)
+	if left := paneText(a, false); a.split.right || !strings.Contains(left, "One") {
+		t.Errorf("one click: right pane %v\n%s", a.split.right, left)
+	}
+	checkPanes(t, a)
+}
+
+// TestBeside_ConflictButtons: one click on a conflict's button settles it in the
+// pane beside, where it was made for.
+func TestBeside_ConflictButtons(t *testing.T) {
+	a, paths := conflictTestApp(t, "c.go", "d.txt")
+	paneResize(a, 200)
+	a.splitEditor()
+	a.openFile(paths[1])
+	a.draw()
+	a.screen.Show()
+	x, y := lensCell(t, a, "Accept current") // the first on the row, so the left pane's
+	if px, _, pw, _ := a.paneRect(false); x < px || x >= px+pw {
+		t.Fatalf("setup: the button is at %d", x)
+	}
+	pressAt(a, x, y)
+	cur := a.activeTabPtr()
+	if a.split.right || cur.Path != paths[0] || len(cur.Conflicts()) != 0 || len(a.split.view.Conflicts()) != 1 {
+		t.Errorf("right pane %v, %s: %d conflicts here, %d beside", a.split.right, cur.Path, len(cur.Conflicts()), len(a.split.view.Conflicts()))
+	}
+	if cur.Buffer.Lines[1] != "var a = 1" {
+		t.Errorf("settled as %q", cur.Buffer.Lines[1])
+	}
+}
+
+// TestBeside_ClickPastAList: with the Find-all list open a click on a line in the
+// pane beside goes to that line there, as it does in this one. The caret here stays
+// on the hit, and the tints go back to the view that lent them.
+func TestBeside_ClickPastAList(t *testing.T) {
+	for _, same := range []bool{true, false} {
+		for _, dockRight := range []bool{false, true} {
+			a, files := besideApp(t, same)
+			paneResize(a, 220) // room for both panes and a list at the right
+			a.findAllDockRight = dockRight
+			here := a.activeTabPtr()
+			here.SetFindQuery("line 9") // what the list borrows and gives back
+			a.showFindAll("line 7")
+			if a.findAllVisible() == nil || here.Cursor.Line != 7 {
+				t.Fatalf("setup: caret on line %d", here.Cursor.Line)
+			}
+			x, y := besideCell(t, a, 15, 3)
+			pressAt(a, x, y)
+			cur, v := a.activeTabPtr(), a.split.view
+			if a.modal != nil || a.split.right || cur.Path != files[0] || cur.Cursor != (editor.Position{Line: 15, Col: 3}) {
+				t.Errorf("same file %v: %T, right pane %v, caret %v", same, a.modal, a.split.right, cur.Cursor)
+			}
+			if v.Cursor.Line != 7 || v.FindQuery != "line 9" || cur.FindQuery != "" {
+				t.Errorf("same file %v: the pane left has its caret on line %d and looks for %q; here %q", same, v.Cursor.Line, v.FindQuery, cur.FindQuery)
+			}
+			checkPanes(t, a)
+		}
+	}
+}
+
+// TestBeside_ClickPastAListOnAPage: a pane without lines to land on is gone to all
+// the same. A project list must not open its highlighted row instead.
+func TestBeside_ClickPastAListOnAPage(t *testing.T) {
+	a := previewDoc(t, "some words\n")
+	page := a.activeTabPtr().Path
+	other := writeFileAt(t, a.rootDir, "b.txt", "one\ntwo\n")
+	paneResize(a, 140)
+	a.splitEditor()
+	a.openFile(other)
+	a.openLocationsPanel("Uses", "one", []refLoc{{path: other, text: "one"}, {path: other, line: 1, text: "two"}}, false)
+	if a.findAllVisible() == nil {
+		t.Fatal("setup: no list")
+	}
+	a.draw()
+	x, y, _, _ := a.paneRect(false)
+	pressAt(a, x+5, y+3)
+	if cur := a.activeTabPtr(); a.modal != nil || a.split.right || cur.Path != page || !cur.IsMarkdownView() {
+		t.Errorf("%T is up, right pane %v, %s", a.modal, a.split.right, cur.Path)
+	}
+	checkPanes(t, a)
+}
+
+// TestBeside_ClickPastThePrompt: past the live prompt a click in the pane beside
+// goes there and, for the pane left, cancels: its view is back where it was.
+func TestBeside_ClickPastThePrompt(t *testing.T) {
+	for _, same := range []bool{true, false} {
+		a, _ := besideApp(t, same)
+		here := a.activeTabPtr()
+		m := openLiveFindAll(t, a, here, editor.Position{})
+		retype(a, m, "line 50")
+		a.draw()
+		if here.Cursor.Line != 50 {
+			t.Fatalf("setup: caret on line %d", here.Cursor.Line)
+		}
+		x, y := besideCell(t, a, 12, 3)
+		pressAt(a, x, y)
+		cur, v := a.activeTabPtr(), a.split.view
+		if a.modal != nil || a.split.right || cur.Cursor != (editor.Position{Line: 12, Col: 3}) {
+			t.Errorf("same file %v: %T, right pane %v, caret %v", same, a.modal, a.split.right, cur.Cursor)
+		}
+		if v.Cursor.Line != 0 || v.ScrollY != 0 || v.FindQuery != "" || cur.FindQuery != "" {
+			t.Errorf("same file %v: the pane left is on line %d, scrolled to %d, looking for %q", same, v.Cursor.Line, v.ScrollY, v.FindQuery)
+		}
+		checkPanes(t, a)
+	}
 }

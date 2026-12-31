@@ -528,7 +528,10 @@ func (t *Tab) renderMarkdown(scr tcell.Screen, th theme.Theme, x, y, w, h int, r
 	// The picked link is drawn REVERSED: its ink already clears the
 	// reading contrast against the page, so the swap does too, on every
 	// theme, and nothing else in a preview is a solid block of ink.
-	picked, _ := t.MDPickedLink(h) // the zero stop covers no cell
+	var picked MDLinkStop // the zero stop covers no cell
+	if !t.idle {          // it says "Enter follows this" (RenderIdle)
+		picked, _ = t.MDPickedLink(h)
+	}
 
 	// The find query's hits wear the source view's two colours.
 	var find *mdFind

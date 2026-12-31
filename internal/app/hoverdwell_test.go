@@ -212,14 +212,20 @@ func TestHoverDwellIsTier1Only(t *testing.T) {
 // HitTest's "nearest column" answer would invent a symbol for it.
 func TestHoverDwellPosRefusesEverythingButIdentifiers(t *testing.T) {
 	a, _, _ := newDwellApp(t)
-	tab := a.activeTabPtr()
 	ex, ey, _, _ := a.editorRect()
+	posAt := func(x, y int) (editor.Position, bool) {
+		v, ok := a.viewAt(x, y)
+		if !ok {
+			return editor.Position{}, false
+		}
+		return hoverDwellPos(v)
+	}
 
 	onAlpha := func() (int, int) { return cellFor(t, a, 2, 7) }
 	ax, ay := onAlpha()
 
 	// The control case: the same row, on the identifier, is accepted.
-	if pos, ok := a.hoverDwellPos(tab, ax, ay); !ok || pos.Line != 2 || pos.Col != 7 {
+	if pos, ok := posAt(ax, ay); !ok || pos.Line != 2 || pos.Col != 7 {
 		t.Fatalf("on `alpha`: got %v ok=%v, want 2:7 accepted", pos, ok)
 	}
 
@@ -239,7 +245,7 @@ func TestHoverDwellPosRefusesEverythingButIdentifiers(t *testing.T) {
 		{"below the last line", ex + 8, ey + 20},
 		{"left of the editor", ex - 1, ay},
 	} {
-		if pos, ok := a.hoverDwellPos(tab, tc.x, tc.y); ok {
+		if pos, ok := posAt(tc.x, tc.y); ok {
 			t.Errorf("%s (%d,%d): accepted as %v, want refused", tc.name, tc.x, tc.y, pos)
 		}
 	}

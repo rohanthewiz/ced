@@ -55,6 +55,7 @@ package app
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -159,15 +160,14 @@ func (a *App) spellDictPaths() []string {
 }
 
 // spellAfterEvent is the lazy trigger: the first time the check is on and
-// the active tab is Go, the dictionary starts loading. Cheap enough for
+// a Go tab is on the screen, the dictionary starts loading. Cheap enough for
 // every event — it returns at the first clause on every event after the
 // load lands.
 func (a *App) spellAfterEvent() {
 	if !a.spell.on || a.spell.dict != nil || a.spell.dead {
 		return
 	}
-	t := a.activeTabPtr()
-	if t == nil || !isGoPath(t.Path) {
+	if !slices.ContainsFunc(a.tabsOnScreen(), func(t *editor.Tab) bool { return isGoPath(t.Path) }) {
 		return
 	}
 	if a.spell.loading && time.Since(a.spell.startedAt) < spellLoadRetry {

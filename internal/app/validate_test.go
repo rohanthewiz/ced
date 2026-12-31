@@ -462,3 +462,38 @@ func TestValidateTick_StaleTickAfterReArmIsDropped(t *testing.T) {
 		t.Error("the live tick did not parse the buffer")
 	}
 }
+
+// TestValidateAfterEvent_FileBeside: a JSON file in the pane beside is checked again
+// when its text changes there, and typing next to it in a kind ced doesn't check
+// wakes nobody.
+func TestValidateAfterEvent_FileBeside(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	paneResize(a, 140)
+	conf := openScratch(t, a, "conf.json", "{}\n")
+	t.Cleanup(a.stopValidateTimer)
+	if !a.splitEditor() {
+		t.Fatal("setup: no split")
+	}
+	code := openScratch(t, a, "main.go", "package main\n")
+	a.validateAfterEvent()
+	a.stopValidateTimer()
+
+	code.InsertRune('x')
+	a.validateAfterEvent()
+	if a.validate.timer != nil {
+		t.Error("typing Go beside a JSON file armed the check")
+	}
+	conf.InsertString("oops") // as an agent's write reaches it
+	a.validateAfterEvent()
+	if a.validate.timer == nil {
+		t.Fatal("the file beside changed and isn't checked again")
+	}
+	a.handleValidateTick(&validateEvent{seq: a.validate.seq})
+	if len(a.liveProblems(conf)) == 0 {
+		t.Error("the file beside is broken and has no mark")
+	}
+	a.validateAfterEvent()
+	if a.validate.timer != nil {
+		t.Error("checked, and the timer was armed again")
+	}
+}

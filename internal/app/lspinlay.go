@@ -80,15 +80,21 @@ type lspInlayEvent struct {
 // When satisfies the tcell.Event interface.
 func (e *lspInlayEvent) When() time.Time { return e.when }
 
-// inlayAfterEvent runs in the dispatch tail and asks for the active
-// tab's hints the first time it is in sync at an unasked revision. A
-// handful of compares in the common case.
+// inlayAfterEvent runs in the dispatch tail and asks for the hints of
+// each file on the screen the first time it is in sync at an unasked
+// revision. A handful of compares in the common case.
 func (a *App) inlayAfterEvent() {
 	if !a.inlayEnabled || a.screen == nil {
 		return
 	}
-	t := a.activeTabPtr()
-	if t == nil || t.Path == "" || t.IsImage() || t.Buffer == nil {
+	for _, t := range a.tabsOnScreen() {
+		a.inlayAsk(t)
+	}
+}
+
+// inlayAsk asks for one tab's hints unless this revision was asked for.
+func (a *App) inlayAsk(t *editor.Tab) {
+	if t.Path == "" || t.IsImage() || t.Buffer == nil {
 		return
 	}
 	def := lspServerFor(t.Path)

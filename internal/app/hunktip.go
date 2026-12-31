@@ -213,11 +213,14 @@ func (a *App) noteHunkTipPointer(x, y int, btn tcell.ButtonMask) bool {
 	if btn != tcell.ButtonNone {
 		hit := inBox && btn&(tcell.Button1|tcell.Button2|tcell.Button3) != 0
 		a.hunkTip.pressClosed = a.hunkTip.open && x == a.hunkTip.ax && y == a.hunkTip.ay
-		// Captured before the close, which forgets it. The popup only
-		// shows for the active tab (hunkTipVisible), so that is the tab.
+		// Captured before the close, which forgets it.
 		h := a.hunkTip.hunk
 		a.closeHunkTip()
 		if hit && btn&tcell.Button1 != 0 {
+			// The change is in the file under the bar, which may be in the
+			// pane beside. The press goes to that pane, as one on its text
+			// would: the change view moves the caret there and may write.
+			a.focusPaneAt(a.hunkTip.ax, a.hunkTip.ay)
 			if t := a.activeTabPtr(); t != nil {
 				a.openHunkView(t, h)
 			}
@@ -377,7 +380,8 @@ func (a *App) openHunkTipAt(x, y int) bool {
 		return false // a hunk with no body has nothing to show
 	}
 	a.hunkTip.open = true
-	a.hunkTip.path = a.activeTabPtr().Path
+	v, _ := a.viewAt(x, y) // there is one, or there was no hunk
+	a.hunkTip.path = v.tab.Path
 	a.hunkTip.title = hunkTipTitle(h)
 	a.hunkTip.lines = lines
 	a.hunkTip.hunk = h
@@ -415,20 +419,17 @@ func (a *App) hunkGutterPress(x, y int) bool {
 // screen row of a line — the gutter is first-row-only, so a wrapped
 // continuation's mark cell is blank and must not answer. A line whose
 // mark cell shows a diagnostic dot instead (precedence) is refused.
+// The line is one of the view drawn there, in either pane (viewAt).
 func (a *App) hunkAtCell(x, y int) (diffHunk, bool) {
-	t := a.activeTabPtr()
-	if t == nil || t.IsImage() || t.Path == "" || t.IsMarkdownView() {
+	v, ok := a.viewAt(x, y)
+	if !ok || v.tab.IsImage() || v.tab.Path == "" || v.tab.IsMarkdownView() {
 		return diffHunk{}, false
 	}
+	t, lx, ly, ew, eh := v.tab, v.x, v.y, v.w, v.h
 	hunks := a.fileDiffs[t.Path]
 	if len(hunks) == 0 {
 		return diffHunk{}, false
 	}
-	ex, ey, ew, eh := a.editorRect()
-	if x < ex || x >= ex+ew || y < ey || y >= ey+eh {
-		return diffHunk{}, false
-	}
-	lx, ly := x-ex, y-ey
 	_, annEnd := t.AnnotationCols()
 	if lx != annEnd {
 		return diffHunk{}, false
@@ -557,13 +558,13 @@ func clampHunkTipScroll(scroll, n, body int) int {
 
 // hunkTipVisible asks at DRAW time, like every passive layer: a modal
 // opened by something this file never hears about still suppresses it,
-// and so does a different tab coming to the front.
+// and so does a different tab coming to the front of the pane it is about.
 func (a *App) hunkTipVisible() bool {
 	if !a.hunkTip.open || a.modal != nil || a.menuOpen || len(a.hunkTip.lines) == 0 {
 		return false
 	}
-	t := a.activeTabPtr()
-	return t != nil && t.Path == a.hunkTip.path
+	v, ok := a.viewAt(a.hunkTip.ax, a.hunkTip.ay)
+	return ok && v.tab.Path == a.hunkTip.path
 }
 
 // hunkTipContains reports whether a cell is inside the drawn popup,

@@ -459,47 +459,8 @@ func (a *App) overflowMarkers() []overflowMarker {
 			offscreen{lines: total - (scroll + visible)})
 	}
 
-	// The editor body. The marker shares the last CONTENT column, which
-	// is the column Tab.Render paints code into — nothing is reserved,
-	// so the glyph simply covers one cell of two rows.
-	if t := a.activeTabPtr(); t != nil {
-		ex, ey, ew, eh := a.editorRect()
-		if ew > 0 && eh > 0 {
-			if t.IsMarkdownView() {
-				// A preview's viewport is measured in DISPLAY ROWS, and
-				// the sources editorOffscreen reads have nothing to say
-				// about it: a diagnostic's line number does not name a
-				// row, and there is no caret. So the count is the answer,
-				// the unit says what is being counted (the Find-all
-				// list's rule), and the page's own find hits are the one
-				// thing that can colour it.
-				rows := a.markdownRows(t)
-				above := offscreen{lines: t.MDScroll}
-				below := offscreen{lines: len(rows) - (t.MDScroll + eh)}
-				if t.FindQuery != "" {
-					for _, row := range t.MDHitRows(rows) {
-						switch {
-						case row < 0: // in a closed block, neither way
-						case row < t.MDScroll:
-							above.hits++
-						case row >= t.MDScroll+eh:
-							below.hits++
-						}
-					}
-				}
-				add(ex+ew-1, ey, false, "row", eh, above)
-				add(ex+ew-1, ey+eh-1, true, "row", eh, below)
-			} else {
-				// LastVisibleLine rather than ScrollY+eh-1: under soft
-				// wrap the lines above the bottom row take several rows
-				// each, and a line plainly on screen must not be
-				// counted as "below".
-				above, below := a.editorOffscreen(t, t.ScrollY, t.LastVisibleLine(eh))
-				add(ex+ew-1, ey, false, "line", eh, above)
-				add(ex+ew-1, ey+eh-1, true, "line", eh, below)
-			}
-		}
-	}
+	// The editor body, or both of them (panes.go).
+	a.eachPane(func(beside bool) { a.editorMarkers(beside, add) })
 
 	// The git panel's two panes, which scroll independently and so each
 	// carry their own pair. Both bands are the same rows (the panel's
@@ -676,6 +637,55 @@ func (a *App) overflowMarkers() []overflowMarker {
 		}
 	}
 	return out
+}
+
+// editorMarkers adds the pair of the active pane's body; beside says that it is
+// only active for the length of the call. The marker shares the last CONTENT
+// column, which is the column Tab.Render paints code into — nothing is
+// reserved, so the glyph simply covers one cell of two rows.
+func (a *App) editorMarkers(beside bool, add func(x, y int, down bool, unit string, page int, o offscreen)) {
+	t := a.activeTabPtr()
+	ex, ey, ew, eh := a.editorRect()
+	if t == nil || ew <= 0 || eh <= 0 {
+		return
+	}
+	if t.IsMarkdownView() {
+		// A preview's viewport is measured in DISPLAY ROWS, and the
+		// sources editorOffscreen reads have nothing to say about it: a
+		// diagnostic's line number does not name a row, and there is no
+		// caret. So the count is the answer, the unit says what is being
+		// counted (the Find-all list's rule), and the page's own find hits
+		// are the one thing that can colour it.
+		rows := a.markdownRows(t)
+		above := offscreen{lines: t.MDScroll}
+		below := offscreen{lines: len(rows) - (t.MDScroll + eh)}
+		if t.FindQuery != "" {
+			for _, row := range t.MDHitRows(rows) {
+				switch {
+				case row < 0: // in a closed block, neither way
+				case row < t.MDScroll:
+					above.hits++
+				case row >= t.MDScroll+eh:
+					below.hits++
+				}
+			}
+		}
+		add(ex+ew-1, ey, false, "row", eh, above)
+		add(ex+ew-1, ey+eh-1, true, "row", eh, below)
+		return
+	}
+	// LastVisibleLine rather than ScrollY+eh-1: under soft wrap the lines
+	// above the bottom row take several rows each, and a line plainly on
+	// screen must not be counted as "below".
+	above, below := a.editorOffscreen(t, t.ScrollY, t.LastVisibleLine(eh))
+	if beside {
+		// The pane beside doesn't say where its caret is (Tab.RenderIdle):
+		// a marker in the accent colour means "your cursor is that way", and
+		// the cursor is over here.
+		above.caret, below.caret = false, false
+	}
+	add(ex+ew-1, ey, false, "line", eh, above)
+	add(ex+ew-1, ey+eh-1, true, "line", eh, below)
 }
 
 // drawOverflowMarkers paints them all, keeping each cell's existing

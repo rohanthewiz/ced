@@ -22,6 +22,24 @@
 // length of a call (withOtherPane): to be drawn, to be scrolled by the wheel, and
 // to be handed the keyboard by a press.
 //
+// # What the pointer is over
+//
+// The pointer may rest on the pane beside, and nobody has clicked. So whatever
+// belongs to a CELL asks for the pane drawn there, never for the one being worked
+// in:
+//
+//	what is under the pointer      viewAt: the tooltips, the change popup, a
+//	                               click on code past an open Find-all list
+//	what stands in every pane      eachPane: overflow markers, the labels of a
+//	                               page's links and of a book's footer
+//	what a file on screen shows    tabsOnScreen: blame, inlay hints, ced's own
+//	                               syntax check, the spelling word list
+//
+// None of these moves the keyboard. A press does, before it is routed
+// (focusPaneAt), so what a press lands on is always in the pane being worked in:
+// a conflict's buttons and a link take one click in either pane. The markers are
+// the exception. They only scroll, like the wheel, and leave the keyboard alone.
+//
 // # What a pane shows
 //
 //	a.tabs[i]     one *Tab per open file, for as long as it is open
@@ -161,6 +179,34 @@ func (a *App) otherPaneContains(x, y int) bool {
 	}
 	px, py, pw, ph := a.paneRect(!a.split.right)
 	return x >= px && x < px+pw && y >= py && y < py+ph
+}
+
+// viewCell is one cell of a view on the screen: which view, the cell counted from
+// the view's corner, and the view's size, as Tab.HitTest wants them.
+type viewCell struct {
+	tab        *editor.Tab
+	x, y, w, h int
+}
+
+// viewAt is the view drawn at (x, y), in whichever pane; ok is false where there is
+// none. The tab may be a second view, so it is in no list and says nothing about
+// which tab is active. Ask it for what the pointer is over.
+func (a *App) viewAt(x, y int) (c viewCell, ok bool) {
+	tab, rect := a.activeTabPtr(), a.editorRect
+	if a.otherPaneContains(x, y) {
+		// Taken from here and not from inside the swap below: there the other
+		// view of the SAME file stands behind the active Tab's pointer.
+		tab = a.split.view
+		rect = func() (ex, ey, ew, eh int) {
+			a.withOtherPane(func() { ex, ey, ew, eh = a.editorRect() })
+			return
+		}
+	}
+	ex, ey, ew, eh := rect()
+	if tab == nil || x < ex || x >= ex+ew || y < ey || y >= ey+eh {
+		return viewCell{}, false
+	}
+	return viewCell{tab: tab, x: x - ex, y: y - ey, w: ew, h: eh}, true
 }
 
 // paneSeamX is the column of the rule between the panes, -1 without one.
@@ -357,6 +403,15 @@ func (a *App) withOtherPane(fn func()) {
 	a.swapPanes()
 	defer a.swapPanes()
 	fn()
+}
+
+// eachPane runs fn with each pane on the screen as the active one, the one being
+// worked in first. beside is true for the other.
+func (a *App) eachPane(fn func(beside bool)) {
+	fn(false)
+	if a.splitShown() {
+		a.withOtherPane(func() { fn(true) })
+	}
 }
 
 // focusOtherPane gives the other pane the keyboard.

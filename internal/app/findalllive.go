@@ -276,6 +276,14 @@ func (l *findAllLive) clickAway(a *App, x, y int) bool {
 		return false
 	}
 	pos, ok := a.editorLineAt(x, y)
+	if a.otherPaneContains(x, y) {
+		// Nothing was aimed at in THIS pane, so it gets the ordinary cancel:
+		// its view goes back. The press belongs to the pane it landed in.
+		l.restore(a)
+		a.closeModal()
+		a.settleInPane(true, pos, ok)
+		return true
+	}
 	if !ok {
 		return false
 	}

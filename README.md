@@ -461,9 +461,12 @@ Closing a file closes it in both views.
 Each view needs 24 columns. When the window gets too narrow for two, only the
 one you are in is shown, and the other is back when there is room again.
 
-Hover popups, the change bars' popup and the buttons on a merge conflict work in
-the view you are in, so click into the other one first. The split isn't
-remembered when you quit.
+You can point at things in the other view without going there: a problem, a
+change bar, a link or a `▾` answers the same in both. A click goes to the view it
+is in and does its work at once, on a merge conflict's button as much as on a
+link. A click on `▴` or `▾` only scrolls, and leaves the cursor where it is.
+
+The split isn't remembered when you quit.
 
 ### Focus mode
 

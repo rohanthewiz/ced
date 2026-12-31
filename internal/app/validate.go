@@ -226,12 +226,12 @@ func (a *App) liveProblems(t *editor.Tab) []format.Problem {
 // whenever a buffer actually changed. Mirrors pluginsAfterEvent's
 // summed-EditRev signature for the same reason.
 //
-// The arm is gated on the ACTIVE tab being a validated kind: a user
-// editing Go all afternoon must not have the editor waking itself 400ms
-// after every keystroke to discover it has nothing to parse.
+// The arm is gated on a file ON THE SCREEN being of a validated kind and
+// unparsed as it stands: a user editing Go all afternoon must not have the
+// editor waking itself 400ms after every keystroke to discover it has
+// nothing to parse, a JSON file in the pane beside or not.
 func (a *App) validateAfterEvent() {
-	t := a.activeTabPtr()
-	if t == nil || t.Path == "" || !format.Validates(t.Path) {
+	if len(a.unvalidatedOnScreen()) == 0 {
 		return
 	}
 	sig := 0
@@ -243,7 +243,7 @@ func (a *App) validateAfterEvent() {
 		a.armValidateTimer()
 		return
 	}
-	// No edit — but the active tab may have just BECOME active while its
+	// No edit — but a tab may have just COME on screen while its
 	// findings were stale. That happens when a file is edited and the
 	// user switches away inside the debounce window: the tick fires
 	// against whatever tab is in front by then, and the edited one is
@@ -255,9 +255,24 @@ func (a *App) validateAfterEvent() {
 	// revision recorded for EVERY validated buffer, clean ones included
 	// — see validateTab. A file already checked at this revision arms
 	// nothing.
-	if a.validate.timer == nil && a.validate.rev[t.Path] != t.EditRev {
+	if a.validate.timer == nil {
 		a.armValidateTimer()
 	}
+}
+
+// unvalidatedOnScreen lists the files shown, in either pane, that ced checks
+// and has not checked at the revision they are at.
+func (a *App) unvalidatedOnScreen() []*editor.Tab {
+	var out []*editor.Tab
+	for _, t := range a.tabsOnScreen() {
+		if t.Path == "" || t.IsImage() || !format.Validates(t.Path) {
+			continue
+		}
+		if rev, checked := a.validate.rev[t.Path]; !checked || rev != t.EditRev {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // armValidateTimer restarts the debounce countdown. The seq bump is
@@ -285,7 +300,7 @@ func (a *App) stopValidateTimer() {
 	}
 }
 
-// handleValidateTick re-parses the active tab once typing has settled.
+// handleValidateTick re-parses what is on screen once typing has settled.
 // Only the latest arm's tick gets past the seq check, so clearing the
 // timer handle here can never orphan a countdown that is still live.
 func (a *App) handleValidateTick(e *validateEvent) {
@@ -293,7 +308,9 @@ func (a *App) handleValidateTick(e *validateEvent) {
 		return
 	}
 	a.validate.timer = nil
-	a.validateTab(a.activeTabPtr())
+	for _, t := range a.unvalidatedOnScreen() {
+		a.validateTab(t)
+	}
 }
 
 // -----------------------------------------------------------------------------

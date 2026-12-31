@@ -386,6 +386,13 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   `enterPane`, which take the keyboard from every other surface: a new one that
   can hold it is added there. After touching it run `TestPanes_RandomSessions`
   with `paneSeeds` at 1000.
+  What the POINTER is over may be in the pane beside: a tooltip, a popup or a
+  click past an open list asks `viewAt(x, y)`, never `activeTabPtr` +
+  `editorRect`; what stands in every pane (markers, link labels) is listed
+  through `eachPane`. Resting moves no keyboard. A press goes to its pane first
+  (`focusPaneAt`), so one click works in either; the overflow markers are asked
+  before that and only scroll. The pane beside shows nothing that promises a key
+  (caret colour on a marker, a picked link, a label's key line).
   Verbs: ≡ View "Split editor right" / "Focus other view" / "Close split" (no
   leader), always live, a refusal says why. Right-click has the first row with
   one view, the other two with two; on a TAB they are about the file clicked

@@ -1499,14 +1499,17 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   (`walk`) is a separate owner: starting it clears `focused`, ending it gives
   the EDITOR the keyboard. "Does the panel have the keys?" = `gitPanelHasKeys`.
   A paste aimed at it is dropped with a flash, never replayed as keys.
-- **Detail pane reads (paneread.go, N-203, N-204)**: the git panel's diff and
-  the git log's commit are asked for only through `requestGitPanelDiff` /
-  `requestGitLogDetail`. ONE read in flight per pane (`paneReads`); moving off its
-  row (or the ignore-ws switch) CANCELS it and drops its answer (`left`), the same
-  row asked again lets it finish, and the next read is for the highlight as it is
-  when the last one lands. A file asked again is owed one more read, a commit
-  isn't: it doesn't change. A read that can stop being wanted goes through
-  `gitReadOutputCtx`, its context descending from `gitReadLife`.
+- **Detail pane reads (paneread.go, N-203 to N-205)**: the git panel's diff,
+  the git log's commit and the cherry-pick preview's are asked for only
+  through `requestGitPanelDiff` / `requestGitLogDetail` / `ensureDiff`. ONE
+  read in flight per pane (`paneReads`); moving off its row (or the ignore-ws
+  switch) CANCELS it and drops its answer (`left`), the same row asked again
+  lets it finish, and the next read is for the highlight as it is when the
+  last one lands. A file asked again is owed one more read, a commit isn't: it
+  doesn't change. The preview caches, so a load left behind has
+  `cherryPickDiffGrace` to finish, and only an answer CUT short is dropped
+  (`cut`), never a whole one that came late. A read that can stop being wanted
+  goes through `gitReadOutputCtx`, its context descending from `gitReadLife`.
 - **Restore (gitrestore.go)**: one verb `restoreFile` behind three
   doors — tree "Git restore…" (repo files only), tab menu, ≡ Git
   "Restore file (discard changes)…". `checkout HEAD --` (same as the

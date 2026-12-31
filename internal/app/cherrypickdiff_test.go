@@ -8,8 +8,10 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 )
@@ -160,23 +162,23 @@ func TestCherryPickDiff_LoadsRealCommits(t *testing.T) {
 	m.toggleDiff(a)
 	_, first := cherryPickBySubject(t, m.commits, "c2 plain")
 	a.draw()
-	if !m.diff.pending[first.hash] {
+	if r := m.diff.reads.cur; r == nil || r.key != first.hash {
 		t.Fatal("drawing the pane did not ask for the diff")
 	}
 	pumpAppEvents(t, a, func() bool { _, ok := m.diff.cache[first.hash]; return ok })
 	if got := strings.Join(m.diff.cache[first.hash], "\n"); !strings.Contains(got, "c2 plain") || !strings.Contains(got, "+c2") {
 		t.Errorf("c2 diff = %q", got)
 	}
-	if m.diff.pending[first.hash] {
-		t.Error("pending not cleared")
+	if m.diff.reads.cur != nil {
+		t.Error("the load still counts as in flight")
 	}
 
 	_, merge := cherryPickBySubject(t, m.commits, "merge side")
-	got := strings.Join(loadCherryPickDiff(repo, merge.hash), "\n")
+	got := strings.Join(loadCherryPickDiff(t.Context(), repo, merge.hash), "\n")
 	if !strings.Contains(got, "+++ b/s.txt") || strings.Contains(got, "c1.txt") {
 		t.Errorf("merge diff = %q, want s.txt against the first parent only", got)
 	}
-	if got := loadCherryPickDiff(repo, "0000000000000000000000000000000000000000"); !strings.HasPrefix(got[0], "(can't show") {
+	if got := loadCherryPickDiff(t.Context(), repo, "0000000000000000000000000000000000000000"); !strings.HasPrefix(got[0], "(can't show") {
 		t.Errorf("bad hash = %v", got)
 	}
 }
@@ -187,11 +189,12 @@ func TestCherryPickDiff_LoadsRealCommits(t *testing.T) {
 func TestHandleCherryPickDiff_LandsInItsOwnDialog(t *testing.T) {
 	a := newTestApp(t, t.TempDir())
 	m := &cherryPickModal{ticked: map[string]bool{}}
-	m.diff.pending = map[string]bool{"h": true}
+	read, _ := m.diff.reads.begin("h", false)
+	defer read.cancel()
 	a.openPicker("other", []paletteItem{{label: "x", run: func(*App) {}}})
-	a.handleCherryPickDiff(&cherryPickDiffEvent{m: m, hash: "h", lines: []string{"+x"}})
-	if got := m.diff.cache["h"]; len(got) != 1 || m.diff.pending["h"] {
-		t.Errorf("cache=%v pending=%v", m.diff.cache, m.diff.pending)
+	a.handleCherryPickDiff(&cherryPickDiffEvent{m: m, hash: "h", lines: []string{"+x"}, read: read})
+	if got := m.diff.cache["h"]; len(got) != 1 || m.diff.reads.cur != nil {
+		t.Errorf("cache=%v in flight=%+v", m.diff.cache, m.diff.reads.cur)
 	}
 }
 
@@ -234,5 +237,126 @@ func TestCherryPickDiff_ChordsStepAndSplit(t *testing.T) {
 	}
 	if !paired {
 		t.Fatal("the preview did not lay a beside A")
+	}
+}
+
+// holdPreviewLoads opens a cherry-pick dialog of n commits with its preview showing
+// and h0 cached, and routes the preview's loads to the returned channel (heldRead,
+// gitpaneldiff_test.go). A cancelled one answers as the real loader does.
+func holdPreviewLoads(t *testing.T, n int) (*App, *cherryPickModal, chan *heldRead) {
+	t.Helper()
+	a := newTestApp(t, t.TempDir())
+	started := make(chan *heldRead, 64)
+	prev := cherryPickDiffLoad
+	t.Cleanup(func() { cherryPickDiffLoad = prev })
+	cherryPickDiffLoad = func(ctx context.Context, _, hash string) []string {
+		r := &heldRead{path: hash, ctx: ctx, answer: make(chan []string, 1)}
+		started <- r
+		select {
+		case lines := <-r.answer:
+			return lines
+		case <-ctx.Done():
+			return []string{"(can't show " + hash + ")"}
+		}
+	}
+	m := diffTestModal(a, n, numberedLines(1))
+	m.toggleDiff(a)
+	a.draw()
+	return a, m, started
+}
+
+// walkPreview sends one arrow to the dialog and draws, as the event loop does.
+func walkPreview(a *App, k tcell.Key) {
+	a.handleEvent(tcell.NewEventKey(k, 0, tcell.ModNone))
+	a.draw()
+}
+
+// TestCherryPickDiff_HeldArrowLoadsOnlyTheEnds is N-205: Down held in the dialog
+// loads the first commit it reaches and the one it stops on, never two at a time,
+// and a load cut short is never shown as a commit's diff.
+func TestCherryPickDiff_HeldArrowLoadsOnlyTheEnds(t *testing.T) {
+	a, m, started := holdPreviewLoads(t, 10)
+	walkPreview(a, tcell.KeyDown)
+	first := nextRead(t, a, started)
+	for range 8 {
+		walkPreview(a, tcell.KeyDown)
+	}
+	if len(started) != 0 {
+		t.Fatal("a second load started before the first had landed")
+	}
+	// Nothing answers `first`: running out of its grace is what ends it.
+	pumpAppEvents(t, a, func() bool { return m.diff.reads.cur == nil })
+	if first.ctx.Err() == nil {
+		t.Fatal("the load landed without having been cancelled")
+	}
+	if got, ok := m.diff.cache["h1"]; ok {
+		t.Fatalf("a load cut short was cached: %v", got)
+	}
+
+	a.draw() // the frame after the landing asks for the highlight as it is now
+	last := nextRead(t, a, started)
+	if last.path != "h9" {
+		t.Fatalf("loaded %s, want the commit the highlight is on, h9", last.path)
+	}
+	last.answer <- numberedLines(2)
+	pumpAppEvents(t, a, func() bool { return len(m.diff.cache["h9"]) == 2 })
+	a.draw()
+	if m.diff.reads.cur != nil || len(started) != 0 {
+		t.Fatal("still loading after the last answer")
+	}
+}
+
+// TestCherryPickDiff_CachedCommitLetsTheLoadFinish: stepping back to a commit whose
+// diff is there wants nothing, so the load under way goes on and fills the cache.
+func TestCherryPickDiff_CachedCommitLetsTheLoadFinish(t *testing.T) {
+	a, m, started := holdPreviewLoads(t, 3)
+	walkPreview(a, tcell.KeyDown)
+	load := nextRead(t, a, started)
+	walkPreview(a, tcell.KeyUp)
+	if load.ctx.Err() != nil {
+		t.Fatal("a commit that is cached cancelled another one's load")
+	}
+	load.answer <- numberedLines(3)
+	pumpAppEvents(t, a, func() bool { return len(m.diff.cache["h1"]) == 3 })
+}
+
+// TestCherryPickDiff_GraceLetsALeftLoadFinish: a load the highlight has left isn't
+// cut off at once, and what it brings within its grace is kept, so walking back
+// finds it.
+func TestCherryPickDiff_GraceLetsALeftLoadFinish(t *testing.T) {
+	prev := cherryPickDiffGrace
+	t.Cleanup(func() { cherryPickDiffGrace = prev })
+	cherryPickDiffGrace = time.Hour // a loaded machine must not run it out
+	a, m, started := holdPreviewLoads(t, 3)
+	walkPreview(a, tcell.KeyDown)
+	load := nextRead(t, a, started)
+	walkPreview(a, tcell.KeyDown)
+	if !m.diff.reads.cur.left || load.ctx.Err() != nil {
+		t.Fatalf("left = %v, ctx %v; want left and still running", m.diff.reads.cur.left, load.ctx.Err())
+	}
+	load.answer <- numberedLines(3)
+	pumpAppEvents(t, a, func() bool { return len(m.diff.cache["h1"]) == 3 })
+}
+
+// TestCherryPickDiff_WholeAnswerIsKept: git was done with a commit before the
+// highlight left it, and the answer was still in the queue. It is that commit's
+// diff all the same.
+func TestCherryPickDiff_WholeAnswerIsKept(t *testing.T) {
+	a, m, started := holdPreviewLoads(t, 3)
+	walkPreview(a, tcell.KeyDown)
+	nextRead(t, a, started).answer <- numberedLines(3)
+	for deadline := time.Now().Add(testWait); !a.screen.HasPendingEvent(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the load never answered")
+		}
+	}
+	read := m.diff.reads.cur
+	walkPreview(a, tcell.KeyDown) // the answer is posted, not handled yet
+	if read == nil || !read.left {
+		t.Fatalf("setup: the read wasn't left: %+v", read)
+	}
+	pumpAppEvents(t, a, func() bool { return m.diff.reads.cur == nil })
+	if len(m.diff.cache["h1"]) != 3 {
+		t.Fatal("a whole answer was thrown away")
 	}
 }

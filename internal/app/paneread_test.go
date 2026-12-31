@@ -72,3 +72,30 @@ func TestPaneReads_EndWithTheApp(t *testing.T) {
 		t.Fatal("the read outlives the App")
 	}
 }
+
+// TestPaneReads_Grace: a read with a grace goes on for that long after its start
+// once it is left, and no longer. One that has already run past it ends at once.
+func TestPaneReads_Grace(t *testing.T) {
+	var s paneReads
+	long, ctx := s.begin("a", false)
+	long.grace = time.Hour
+	if !s.busy("b", false) || !long.left || ctx.Err() != nil {
+		t.Fatalf("left inside its grace: %+v, ctx %v", long, ctx.Err())
+	}
+	long.cancel()
+
+	short, ctx := s.begin("a", false)
+	short.grace = time.Millisecond
+	s.busy("b", false)
+	select {
+	case <-ctx.Done():
+	case <-time.After(testWait):
+		t.Fatal("the grace never ran out")
+	}
+
+	spent, ctx := s.begin("a", false)
+	spent.grace, spent.startedAt = time.Second, time.Now().Add(-2*time.Second)
+	if s.busy("b", false); ctx.Err() == nil {
+		t.Fatal("a read past its grace goes on after it was left")
+	}
+}

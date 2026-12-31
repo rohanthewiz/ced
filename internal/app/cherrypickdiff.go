@@ -52,6 +52,16 @@
 //     (keys, clicks, a filter, a load landing) ends in a frame, so the
 //     pane's draw is the one place that sees each new highlight; asking
 //     there instead of at every mover means no mover can forget.
+//   - ONE LOAD AT A TIME (paneread.go, N-205). An arrow held down over a
+//     git taking 150ms a command had six running. When another commit's
+//     diff is wanted, the load of the one left behind gets until
+//     cherryPickDiffGrace from its start and is then cancelled, so the
+//     commit stopped on never waits long behind a big one passed on the
+//     way. Cancelling at once, as the git panel does, was tried: commits of
+//     1,500 files load in about the time of a key repeat, and all but the
+//     last were cut off just short of the cache. Resting on a commit that is
+//     cached wants nothing and cancels nothing. A whole answer is kept
+//     however far the highlight has gone, because it can't go stale.
 //   - SCROLLED WITH ALT/SHIFT + ARROWS AND THE WHEEL. The bare arrows keep
 //     walking the list — that is what makes the preview follow — so the
 //     pane takes the modified ones (Alt is safe inside a modal, and Shift
@@ -72,6 +82,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -94,14 +105,19 @@ const (
 	cherryPickDiffCacheMax = 64
 )
 
+// cherryPickDiffGrace is how long a load may run once the highlight has left
+// it. Long enough for nearly any commit to make it into the cache, short enough
+// that waiting it out isn't felt. A var only so a test can stretch it.
+var cherryPickDiffGrace = 100 * time.Millisecond
+
 // cherryPickDiffState is the preview pane's part of the dialog.
 type cherryPickDiffState struct {
 	open bool
 
-	// cache holds each loaded diff by full hash; pending marks the hashes
-	// whose load is in flight, so a redraw does not fork a second one.
-	cache   map[string][]string
-	pending map[string]bool
+	// cache holds each loaded diff by full hash; reads holds the load in
+	// flight, so a redraw does not fork a second one.
+	cache map[string][]string
+	reads paneReads
 
 	// hash is the commit scroll belongs to: when the highlight moves to
 	// another commit the scroll starts again from the top. scroll counts
@@ -120,6 +136,10 @@ type cherryPickDiffEvent struct {
 	m     *cherryPickModal
 	hash  string
 	lines []string
+	// read is the load this answers (paneread.go). cut says it was cancelled
+	// before git was done, so lines is not the commit's diff.
+	read *paneRead
+	cut  bool
 }
 
 // When satisfies tcell.Event.
@@ -128,9 +148,16 @@ func (e *cherryPickDiffEvent) When() time.Time { return e.when }
 // handleCherryPickDiff lands a loaded diff in its dialog's cache. Runs on
 // the main loop, which owns the dialog's state whether or not it is the
 // one on screen; a dialog since closed simply holds it until collected.
+//
+// A load that was cut short only frees its place: the frame drawn after this
+// event asks for the commit the highlight is on by now. read.left is not what
+// is asked here, since git may have finished just before the highlight moved.
 func (a *App) handleCherryPickDiff(e *cherryPickDiffEvent) {
 	d := &e.m.diff
-	delete(d.pending, e.hash)
+	d.reads.land(e.read)
+	if e.cut {
+		return
+	}
 	if d.cache == nil {
 		d.cache = map[string][]string{}
 	}
@@ -199,40 +226,47 @@ func (m *cherryPickModal) highlighted() (cherryPickCommit, bool) {
 }
 
 // ensureDiff starts loading the highlighted commit's diff unless it is
-// cached or already on its way. Called from the pane's draw (see the file
-// comment).
+// cached or a load is in flight, which then makes way if it is another
+// commit's. Called from the pane's draw (see the file comment), so whatever is
+// still wanted when that load lands is asked for by the next frame.
 func (m *cherryPickModal) ensureDiff(a *App) {
 	c, ok := m.highlighted()
 	if !ok || a.screen == nil {
 		return
 	}
 	d := &m.diff
-	if _, ok := d.cache[c.hash]; ok || d.pending[c.hash] {
+	if _, ok := d.cache[c.hash]; ok || d.reads.busy(c.hash, false) {
 		return
 	}
 	if len(d.cache) >= cherryPickDiffCacheMax {
 		d.cache = nil
 	}
-	if d.pending == nil {
-		d.pending = map[string]bool{}
-	}
-	d.pending[c.hash] = true
-	scr, root, hash := a.screen, a.rootDir, c.hash
+	r, ctx := d.reads.begin(c.hash, false)
+	r.grace = cherryPickDiffGrace
+	scr, root, hash, load, cancel := a.screen, a.rootDir, c.hash, cherryPickDiffLoad, r.cancel
 	go func() {
 		defer crash.Recover()
-		lines := loadCherryPickDiff(root, hash)
-		postResult(scr, &cherryPickDiffEvent{when: time.Now(), m: m, hash: hash, lines: lines})
+		defer cancel()
+		lines := load(ctx, root, hash)
+		// Asked before the deferred cancel: from there on it would always be so.
+		cut := ctx.Err() != nil
+		postResult(scr, &cherryPickDiffEvent{when: time.Now(), m: m, hash: hash, lines: lines, read: r, cut: cut})
 	}()
 }
 
+// cherryPickDiffLoad is loadCherryPickDiff behind a seam, so a test can hold a
+// load open. Read on the main loop only, at launch.
+var cherryPickDiffLoad = loadCherryPickDiff
+
 // loadCherryPickDiff returns one commit's preview: message, stat, patch.
 // Runs off the main loop. See the file comment for the merge flag and its
-// fallback; a show that fails both ways is reported in the pane.
-func loadCherryPickDiff(rootDir, hash string) []string {
+// fallback; a show that fails both ways is reported in the pane. Once ctx is
+// cancelled, what it returns means nothing.
+func loadCherryPickDiff(ctx context.Context, rootDir, hash string) []string {
 	args := []string{"-C", rootDir, "show", "--no-color", "--format=%B", "--stat", "--patch"}
-	out, err := gitReadOutput(append(args, "--diff-merges=first-parent", hash, "--")...)
+	out, err := gitReadOutputCtx(ctx, append(args, "--diff-merges=first-parent", hash, "--")...)
 	if err != nil {
-		out, err = gitReadOutput(append(args, hash, "--")...)
+		out, err = gitReadOutputCtx(ctx, append(args, hash, "--")...)
 	}
 	if err != nil {
 		return []string{"(can't show " + hash + ": " + firstLine(err.Error()) + ")"}

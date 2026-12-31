@@ -7,7 +7,8 @@
 
 // paneread.go keeps a detail pane to ONE READ AT A TIME. The pane shows what git
 // says about the highlighted row: a file's diff in the git panel
-// (gitpaneldiff.go), a commit in the git log (gitlog.go).
+// (gitpaneldiff.go), a commit in the git log (gitlog.go), or a commit in the
+// cherry-pick dialog's preview (cherrypickdiff.go).
 //
 // Every move of the highlight wants a read: an arrow, the wheel, a click. Each
 // used to start its own, and an answer for a row already left was dropped only
@@ -46,6 +47,10 @@
 //
 //	request:  if slot.busy(key, ws) { return }; r, ctx := slot.begin(key, ws); go …
 //	landing:  current := slot.land(r); show unless r.left; read again if owed
+//
+// The cherry-pick preview differs in the second half: it keeps every whole answer,
+// and its draw asks for what is missing, so there is nothing to read again. That is
+// also why its reads have a grace.
 
 package app
 
@@ -74,6 +79,11 @@ type paneRead struct {
 	// left is set when the highlight (or the whitespace switch) moved on and the
 	// read was cancelled. It implies again.
 	left bool
+	// grace is how long a read may run, counted from its start, before leaving it
+	// ends it. Zero, at once, is right where the answer would be dropped anyway. A
+	// pane that keeps its answers sets it, so that a read nearly done isn't
+	// thrown away.
+	grace time.Duration
 }
 
 // paneReads is a pane's one slot. The zero value is ready.
@@ -89,9 +99,13 @@ func (s *paneReads) busy(key string, ws bool) bool {
 		return false
 	}
 	r.again = true
-	if r.key != key || r.ws != ws {
+	if !r.left && (r.key != key || r.ws != ws) {
 		r.left = true
-		r.cancel()
+		if rest := r.grace - time.Since(r.startedAt); rest > 0 {
+			time.AfterFunc(rest, r.cancel) // a read done by then doesn't mind
+		} else {
+			r.cancel()
+		}
 	}
 	return true
 }

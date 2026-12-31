@@ -126,13 +126,20 @@ func TestCenter_ClosedBlocksFileTheSame(t *testing.T) {
 }
 
 // TestCenter_ManyTagsAreQuick is a loose budget: tags that never close must not
-// make every closing one look through all of them again.
+// make every closing one look through all of them again, nor a tag on a long line
+// have the line read again from its start. The tags are ones that can't be read,
+// which keeps the rest of the work small.
 func TestCenter_ManyTagsAreQuick(t *testing.T) {
-	src := strings.Split(strings.Repeat("<div align=\"center\">\n</p>\n", 100_000), "\n")
-	start := time.Now()
-	r := newMDRenderer(src, 40, theme.Default(), nil)
-	r.uncenter(0)
-	if d := time.Since(start); d > 5*time.Second {
-		t.Errorf("200,000 lines took %v", d)
+	const n = 40_000
+	for name, src := range map[string][]string{
+		"on a line each": append(slices.Repeat([]string{`<div "`}, n), slices.Repeat([]string{"</p>"}, n)...),
+		"on one line":    {strings.Repeat(`<div "`, n) + strings.Repeat("</p>", n)},
+	} {
+		r := newMDRenderer(src, 40, theme.Default(), nil)
+		start := time.Now()
+		r.uncenter(0)
+		if d := time.Since(start); d > 12*time.Second { // 1s with the race detector, 5 on CI at its slowest; searching takes 40 there
+			t.Errorf("%s: 80,000 tags took %v", name, d)
+		}
 	}
 }

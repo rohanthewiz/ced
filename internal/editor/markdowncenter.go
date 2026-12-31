@@ -136,12 +136,14 @@ func (r *mdRenderer) uncenter(from int) {
 		return
 	}
 	for i, tags := range cuts {
-		// From the right, so that the places to the left stay what they were.
-		slices.SortFunc(tags, func(a, b mdAlignTag) int { return b.at - a.at })
-		ln := lines[i]
+		slices.SortFunc(tags, func(a, b mdAlignTag) int { return a.at - b.at })
+		var kept strings.Builder
+		from := 0
 		for _, tag := range tags {
-			ln = ln[:tag.at] + tag.put + ln[tag.end:]
+			kept.WriteString(lines[i][from:tag.at] + tag.put)
+			from = tag.end
 		}
+		ln := kept.String() + lines[i][from:]
 		lines[i] = ln
 		if strings.TrimSpace(ln) == "" {
 			continue // a blank line parts paragraphs by itself
@@ -164,10 +166,12 @@ func mdAlignTags(ln string) []mdAlignTag {
 		return nil
 	}
 	var out []mdAlignTag
-	start := 0 // all before it is tags that may go
+	start := 0          // all before it is tags that may go
+	ticks, seen := 0, 0 // the backticks in ln[:seen], counted once: a line can be long
 	for _, m := range mdAlignTagRe.FindAllStringSubmatchIndex(ln, -1) {
 		tag := mdAlignTag{name: strings.ToLower(ln[m[4]:m[5]]), at: m[0], closes: m[3] > m[2]}
-		if strings.Count(ln[:tag.at], "`")%2 == 1 {
+		ticks, seen = ticks+strings.Count(ln[seen:tag.at], "`"), tag.at
+		if ticks%2 == 1 {
 			continue
 		}
 		if tag.closes {

@@ -186,14 +186,15 @@ func TestEnlarge(t *testing.T) {
 }
 
 // TestEncode_Fast is a loose budget: a photo of 12 megapixels made to fit a
-// large pane. It runs off the main loop, but the reader waits for it.
+// large pane. It runs off the main loop, but the reader waits for it. Very loose:
+// with the race detector it takes CI's machines 10s on a good day and 15 on a bad one.
 func TestEncode_Fast(t *testing.T) {
 	photo := image.NewYCbCr(image.Rect(0, 0, 4000, 3000), image.YCbCrSubsampleRatio420)
 	start := time.Now()
 	if _, _, err := Encode(photo, image.Pt(1600, 1200), 6<<20); err != nil {
 		t.Fatal(err)
 	}
-	if d := time.Since(start); d > 10*time.Second { // 0.1s; the race detector makes it many times that
+	if d := time.Since(start); d > 40*time.Second { // 0.1s; the race detector makes it many times that
 		t.Errorf("took %s", d)
 	}
 }

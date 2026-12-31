@@ -808,7 +808,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   Block text goes through `r.inline`, which carries the table and collects
   anchors; only `mdVisibleLen` calls `parseInline` directly (it measures).
 - `<a href>` with its `</a>` and something in it to click is a link
-  (`parseHTMLTag`); any other stays as written.
+  (`parseHTMLTag`); any other stays as written. `<img>` with a `src` is
+  `![alt](src)` (`mdImageSpans` makes both), its width and height ignored.
 - Footnotes (editor/markdownfootnote.go, N-161): two links to each other,
   `MDNotePrefix` / `MDNoteBackPrefix` fragments found by `MDRow.Names`.
   Definitions share `mdRefs` under `^label` (`mdLinkDef` refuses those).

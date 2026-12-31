@@ -63,6 +63,8 @@ func TestMDPictures_WhereTheyGo(t *testing.T) {
 			pic("a.png", "a.png", 8, 0), []string{""}, pic("b.png", "b.png", 8, 0))},
 		"not an image file": {"![plan](a.svg)", []string{"▣ plan"}},
 		"in code":           {"`![plan](a.png)`", []string{"![plan](a.png)"}},
+		"as a tag":          {`<img src="a.png" alt="plan" width="400">`, append([]string{"▣ plan"}, pic("a.png", "a.png", 8, 0)...)},
+		"a tag in a link":   {`<a href="x.md"><img src="a.png" alt="plan"></a>`, append([]string{"▣ plan"}, pic("a.png", "x.md", 8, 0)...)},
 	} {
 		if got := describe(pictureRows(tc.src, 40)); !slices.Equal(got, tc.want) {
 			t.Errorf("%s:\n got %q\nwant %q", name, got, tc.want)

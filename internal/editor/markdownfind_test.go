@@ -15,6 +15,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/rohanthewiz/ced/internal/cells"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
 
@@ -57,7 +58,8 @@ func currentText(tab *Tab) string {
 }
 
 // checkStamps verifies that every stamped cell shows the rune its stamp
-// names (a tab shows as spaces) and that furniture is all that has none.
+// names (a tab shows as spaces, and the filler behind a wide rune has that
+// rune's stamp) and that furniture is all that has none.
 func checkStamps(t *testing.T, x *mdTexts, rows []MDRow) {
 	t.Helper()
 	for i, r := range rows {
@@ -66,6 +68,9 @@ func checkStamps(t *testing.T, x *mdTexts, rows []MDRow) {
 		}
 		for j, at := range r.at {
 			if at.text == 0 {
+				continue
+			}
+			if r.Runes[j] == cells.Filler && j > 0 && r.at[j-1] == at {
 				continue
 			}
 			rs := []rune(x.get(int(at.text)).s)
@@ -384,6 +389,7 @@ func FuzzMDTexts(f *testing.F) {
 	f.Add("<details>\n!!! note\n    <details>\n    a\n    </details>\n    b\n    </details>\n")
 	f.Add("> ```mermaid\n> graph LR\n> a[\"b &lt; c<br>d\"] -- e --> f\n> ```")
 	f.Add("```mermaid\nsequenceDiagram\n\ta->>b: c\\nd\n\tb->>b: e\n```")
+	f.Add("| <img src=a.png alt='b&#9;c d'> |\n|--|\n| [<img src=e>](f) |\n\n- <IMG\n  SRC=g ALT=h>")
 	f.Fuzz(func(t *testing.T, src string) {
 		texts := layoutTexts(t, src)
 		if !slices.Equal(texts[0], texts[2]) || !slices.Equal(texts[1], texts[3]) {

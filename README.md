@@ -1773,10 +1773,11 @@ and quotes:
 - **Images** on your disk are shown under the text that names them, in a
   terminal that can (see [Images](#images)). Click one for the whole pane.
   Elsewhere, and for a small icon or an image from the web, there is only its
-  name, `▣ floor plan`, which is a link.
+  name, `▣ floor plan`, which is a link. An `<img src="…" alt="…">` tag is an
+  image too; its `width` and `height` are ignored.
 - **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written,
-  except [links](#links-in-the-markdown-preview) and a `<details>` block,
-  which opens and closes the same way.
+  except images, [links](#links-in-the-markdown-preview) and a `<details>`
+  block, which opens and closes the same way.
 
 ### Images
 

@@ -32,9 +32,10 @@
 //   - Raw HTML is passed through as literal text. Hiding it would lose
 //     content the author wrote; rendering it would need an HTML parser,
 //     which is the dependency this file exists to avoid. The exceptions
-//     lose nothing by it: <a href="x">text</a> is drawn as the link it is,
-//     <a name="x"> becomes a "#x" target and disappears (both
-//     markdownlinks.go), and so do comments (markdowncomment.go).
+//     lose nothing by it: <a href="x">text</a> is drawn as the link it is
+//     and <img src="x" alt="text"> as the image, <a name="x"> becomes a "#x"
+//     target and disappears (all markdownlinks.go), and so do comments
+//     (markdowncomment.go).
 
 package editor
 
@@ -96,19 +97,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 		// the '[' branch would claim it and leave a stray '!' behind.
 		if r == '!' && i+1 < len(rs) && rs[i+1] == '[' {
 			if alt, dest, next, ok := mdLinkAt(rs, i+1, refs); ok {
-				label := strings.TrimSpace(alt)
-				if label == "" {
-					label = "image"
-				}
-				// ▣ marks it as a thing that is not here: the terminal may
-				// not be able to show the image and the file may not even
-				// be local, so saying so is more honest than printing the
-				// alt text alone as if it were prose. It is a link to the
-				// image, which is how the reader gets to its tab (N-183).
-				// Around "[![alt](a)](b)" the outer link wins, withLink's
-				// rule. Where the image can be shown it goes below the
-				// text, and this line is its caption (markdownpicture.go).
-				emit(withLink([]mdSpan{{text: "▣ " + label, style: p.image, image: dest}}, dest))
+				emit(mdImageSpans(alt, dest, p))
 				i = next
 				continue
 			}
@@ -159,6 +148,11 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 						i = end + len("</a>")
 						continue
 					}
+				}
+				if tag.src != "" {
+					emit(mdImageSpans(tag.alt, tag.src, p))
+					i = tag.next
+					continue
 				}
 				if tag.anchor {
 					i = tag.next
@@ -239,6 +233,24 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 	}
 	flush()
 	return out
+}
+
+// mdImageSpans is what an image puts into the text it stands in, whichever
+// way it was written: ![alt](dest) or <img src="dest" alt="alt">.
+//
+// ▣ marks it as a thing that is not here: the terminal may not be able to
+// show the image and the file may not even be local, so saying so is more
+// honest than printing the alt text alone as if it were prose. It is a link
+// to the image, which is how the reader gets to its tab (N-183). In a link,
+// "[![alt](a)](b)", the outer one wins, withLink's rule. Where the image can
+// be shown it goes below the text, and this is its caption
+// (markdownpicture.go).
+func mdImageSpans(alt, dest string, p mdPalette) []mdSpan {
+	label := strings.TrimSpace(alt)
+	if label == "" {
+		label = "image"
+	}
+	return withLink([]mdSpan{{text: "▣ " + label, style: p.image, image: dest}}, dest)
 }
 
 // MarkdownInlineText renders one line of markdown to the plain text a

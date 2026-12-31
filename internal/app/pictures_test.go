@@ -490,6 +490,20 @@ func TestPagePictures(t *testing.T) {
 	}
 }
 
+// TestPagePictures_Tag: an <img> is the same image, at the same size whatever
+// width it asks for, also inside the tag that centres it.
+func TestPagePictures_Tag(t *testing.T) {
+	a, _ := pictureApp(t)
+	writeFileT(t, filepath.Join(a.rootDir, "page.md"),
+		"<p align=\"center\">\n  <img src=\"wide.png\" width=\"80\" alt=\"plan\">\n</p>\n")
+	a.openFile(filepath.Join(a.rootDir, "page.md"))
+	a.toggleMarkdownView()
+	settlePictures(t, a)
+	if got := pictureCells(t, a); got != "40x5" {
+		t.Errorf("on screen %q, want 40x5", got)
+	}
+}
+
 // TestPagePictures_Scrolled: scrolled half out of the pane, the rows that are
 // left show the lower half.
 func TestPagePictures_Scrolled(t *testing.T) {

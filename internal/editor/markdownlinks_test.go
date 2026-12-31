@@ -236,6 +236,46 @@ func TestRenderMarkdown_HTMLLinks(t *testing.T) {
 	}
 }
 
+// TestRenderMarkdown_HTMLImages pins <img> as the image ![alt](src) is: the
+// same label, a link to the file, whatever else the tag says. One that names
+// no file, or isn't a whole tag, is left as written.
+func TestRenderMarkdown_HTMLImages(t *testing.T) {
+	for src, want := range map[string]string{
+		`see <img src="a.png" alt="the plan"> now`:               "▣ the plan→a.png",
+		`<img width="400" height=300 alt='a > b' src='a.png' />`: "▣ a > b→a.png",
+		`<IMG SRC=a.png>`:                                     "▣ image→a.png",
+		`<img src="a.png" alt=" ">`:                           "▣ image→a.png",
+		`<img src="a.png?x=1&amp;y=2" alt="R&amp;D">`:         "▣ R&D→a.png?x=1&y=2",
+		"<img\n  src=\"a.png\"\n  alt=\"plan\"\n/>":           "▣ plan→a.png",
+		"## <img src=a.png alt=plan> Title":                   "▣ plan→a.png",
+		"| a |\n|---|\n| <img src=a.png alt=x> |":             "▣ x→a.png",
+		`<img src="snake_case_name.png" alt="a_b_c">`:         "▣ a_b_c→snake_case_name.png",
+		`<img src="https://x.dev/a.png" alt="web">`:           "▣ web→https://x.dev/a.png",
+		`<img src="a.png" alt="a"> <img src="b.png" alt="b">`: "▣ a→a.png|▣ b→b.png",
+		`<a href="x.md"><img src="a.png" alt="plan"></a>`:     "▣ plan→x.md",
+		`[<img src="a.png" alt="plan">](x.md)`:                "▣ plan→x.md",
+		`<img src="a.png" alt=" two&#10;lines ">`:             "▣ two lines→a.png",
+		`<img alt="plan">`:                                    "",
+		`<img src="" alt="plan">`:                             "",
+		`<img src="a.png" alt="plan`:                          "",
+		`<image src="a.png">`:                                 "",
+		`<b src="a.png" alt="plan">`:                          "",
+		"`<img src=\"a.png\">`":                               "",
+		`\<img src="a.png">`:                                  "",
+	} {
+		rows := renderRows(src, 80)
+		if got := strings.Join(linksOf(rows), "|"); got != want {
+			t.Errorf("%s: links = %q, want %q", src, got, want)
+		}
+		if drawn := strings.Contains(docText(rows), "<"); drawn != (want == "") {
+			t.Errorf("%s reads %q", src, docText(rows))
+		}
+	}
+	if _, ok := MDRowForAnchor(renderRows(`<img src="a.png" id="here">`, 60), "here"); !ok {
+		t.Error("an image's id is no longer a target")
+	}
+}
+
 // TestMDScrollTo_BeatsThePendingSync pins that an explicit target is not
 // overruled by the toggle's "open where the cursor was" at the next draw.
 func TestMDScrollTo_BeatsThePendingSync(t *testing.T) {

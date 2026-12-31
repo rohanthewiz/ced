@@ -33,7 +33,8 @@
 // parser looks the destination up (markdownrefs.go), and from there on
 // they are links like any other. So do footnotes (markdownfootnote.go) and
 // HTML's own <a href="x">text</a>, common in READMEs that centre their
-// links, where markdown's form can't be used.
+// links, where markdown's form can't be used. An <img> is read by the same
+// parser, and is the image markdown would have written (mdImageSpans).
 //
 // A link can also be PICKED from the keyboard (MDPickLink), which needs
 // whole links rather than runs: one that wraps is one stop, not two. The
@@ -212,20 +213,26 @@ const mdMaxTagLen = 1000
 
 // mdHTMLTag is what the preview takes from an opening HTML tag: the
 // "#fragment" names it defines (an id on any element, or a name on an <a>),
-// and where an <a href> goes. next is the index just past the tag.
+// where an <a href> goes, and the file and label of an <img>. next is the
+// index just past the tag.
 //
 // anchor says the tag is an anchor and nothing else, <a name="x">, with
 // nothing for a reader to see.
 type mdHTMLTag struct {
-	names  []string
-	href   string
-	anchor bool
-	next   int
+	names    []string
+	href     string
+	src, alt string
+	anchor   bool
+	next     int
 }
 
 // parseHTMLTag reads the HTML tag at rs[i], reporting false when there is
-// none or it says nothing the preview uses. Any element but an <a> keeps
-// showing, like the rest of the document's HTML.
+// none or it says nothing the preview uses. Any element but an <a> or an
+// <img> keeps showing, like the rest of the document's HTML.
+//
+// An <img>'s width and height are left aside: they are pixels on a web page,
+// and the page here gives every image the room its shape needs
+// (markdownpicture.go).
 func parseHTMLTag(rs []rune, i int) (mdHTMLTag, bool) {
 	if i+1 >= len(rs) || !unicode.IsLetter(rs[i+1]) {
 		return mdHTMLTag{}, false
@@ -234,7 +241,7 @@ func parseHTMLTag(rs []rune, i int) (mdHTMLTag, bool) {
 	if m == nil {
 		return mdHTMLTag{}, false
 	}
-	isA := strings.EqualFold(m[1], "a")
+	isA, isImg := strings.EqualFold(m[1], "a"), strings.EqualFold(m[1], "img")
 	tag := mdHTMLTag{next: i + utf8.RuneCountInString(m[0])}
 	isLink := false
 	for _, attr := range mdHTMLAttrRe.FindAllStringSubmatch(m[2], -1) {
@@ -244,12 +251,17 @@ func parseHTMLTag(rs []rune, i int) (mdHTMLTag, bool) {
 		switch key := strings.ToLower(attr[1]); {
 		case key == "href" && isA:
 			isLink, tag.href = true, strings.TrimSpace(val)
+		case key == "src" && isImg:
+			tag.src = strings.TrimSpace(val)
+		case key == "alt" && isImg:
+			// One line, like a fold's summary: "&#10;" is a line break here.
+			tag.alt = strings.Join(strings.Fields(val), " ")
 		case val != "" && (key == "id" || key == "name" && isA):
 			tag.names = append(tag.names, val)
 		}
 	}
 	tag.anchor = isA && !isLink && len(tag.names) > 0
-	return tag, tag.href != "" || len(tag.names) > 0
+	return tag, tag.href != "" || tag.src != "" || len(tag.names) > 0
 }
 
 // anchorTagClose finds the </a> that ends an anchor whose tag stops at

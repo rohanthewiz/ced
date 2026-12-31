@@ -56,14 +56,16 @@ plus the LSP work done in the seeding session itself
   tab list, including two places in one buffer. **Planned** in
   `ai_docs/editor-views-plan.md`, seven steps, and the plan's four questions are
   answered (2026-12-30: one tab strip, side by side, "Split editor right", no
-  key). **Steps 1 to 3 are built**: the text is a `Doc` embedded in `Tab`, a file
-  can have two views that keep in step, and the app shows two panes (`panes.go`,
-  `2026-1230-1729-n182-step-3-two-editor-panes`).
-  A press goes to the pane under it, the wheel turns it without that, the rule
-  between them drags, and closing a file closes it in both. **Nothing opens the
-  second pane yet.** Next is step 4, the rows: ≡ View "Split editor right",
-  "Focus other view", "Close split", and their right-click twins. Then what draws
-  over the editor (5) and the session (6); most of 7 came with step 3.
+  key). **Steps 1 to 4 are built**: the text is a `Doc` embedded in `Tab`, a file
+  can have two views that keep in step, the app shows two panes (`panes.go`,
+  `2026-1230-1729-n182-step-3-two-editor-panes`), and ≡ View "Split editor
+  right", "Focus other view" and "Close split" work them, with twins on the
+  right-click menus of a tab, the text and a preview
+  (`2026-1230-1811-n182-step-4-split-menu-rows`). Checked in tmux
+  (`checks.sh`), not in cats. Next is step 5, what draws over the editor: hover
+  labels, `▴`/`▾`, the change popup, conflict buttons, blame and a click on code
+  beside an open Find-all list answer only in the pane being worked in. Then the
+  session (6), which doesn't remember the split; most of 7 came with step 3.
 
 - **N-183** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
   **Sharp images, by the kitty graphics protocol.** Half of what was raised

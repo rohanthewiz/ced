@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-199**
+**Next ID: N-201**
 
 ## Open
 
@@ -48,26 +48,6 @@ plus the LSP work done in the seeding session itself
   answers 0 for text). Also, Chinese and Japanese prose in the preview wraps
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
-
-- **N-182** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
-  **Two editor views in one ced.** "Open in split" starts a second ced in a
-  cats pane, so the two have separate undo and don't see each other's unsaved
-  text, and outside cats there is no split at all. Wanted: two views on the
-  tab list, including two places in one buffer. **Planned** in
-  `ai_docs/editor-views-plan.md`, seven steps, and the plan's four questions are
-  answered (2026-12-30: one tab strip, side by side, "Split editor right", no
-  key). **Steps 1 to 6 are built**: the text is a `Doc` embedded in `Tab`, a file
-  can have two views that keep in step, the app shows two panes (`panes.go`,
-  `2026-1230-1729-n182-step-3-two-editor-panes`), and ≡ View "Split editor
-  right", "Focus other view" and "Close split" work them, with twins on the
-  right-click menus of a tab, the text and a preview
-  (`2026-1230-1811-n182-step-4-split-menu-rows`). Whatever the pointer is over
-  answers in either pane, and blame, inlay hints and ced's own checks cover both
-  files (`2026-1230-1903-n182-step-5-pointer-in-both-panes`). A folder reopens
-  with its split: both views at their places, the width, the one worked in
-  (`2026-1230-2153-n182-step-6-split-in-the-session`). Checked in tmux
-  (`checks.sh`), not in cats. Most of step 7 came with step 3; left of it is to
-  look at every other door that closes tabs.
 
 - **N-183** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
   **Sharp images, by the kitty graphics protocol.** Half of what was raised
@@ -280,6 +260,17 @@ and `raised`.
   (2026-12-29, by screenshot) the wave, the dots and the bar all show and read,
   on dark and light themes; a wave under a single comma is one small hook.
 
+- **N-182** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value medium
+  **Two editor views in one ced.** Built, all seven steps of
+  `ai_docs/editor-views-plan.md`: two files or two places in one file side by side
+  on one tab bar, opened and closed from ≡ View and the right-click menus, with the
+  pointer working in both, back again after a restart, and every way of closing
+  files leaving the right thing on the screen (the last in
+  `2026-1230-2230-n182-step-7-every-door-that-closes-tabs`). Checked in tmux (`checks.sh`) and
+  in the real binary on the Mac. Left: use it in cats. Click from view to view, drag
+  the line between them, rest on a problem in the other view, close a file from its
+  tab, and see whether it is plain which view has the keyboard.
+
 - **N-194** · raised `2026-1230-1505-files-between-ceds-and-finder` · value medium
   **Copy and Paste of files with Finder itself.** Built (`internal/fileclip`,
   `app/fileclip.go`) and tested between two real ceds, and from a script that
@@ -375,6 +366,24 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-2230-n182-step-7-every-door-that-closes-tabs` —
+  **N-200** · raised `2026-1230-2230-n182-step-7-every-door-that-closes-tabs` · value medium —
+  **Save & close tab was less than a save.** It wrote the file and left out what every
+  other save does after that: formatting Go, reading a theme or a word list again, a
+  plugin's save hooks. It and the Save in the dialog of a tab's × are one function
+  now (`saveThenClose`). Seen in the real binary with an unformatted Go file, which
+  the old one left as it was typed.
+
+- closed 2026-12-30, `2026-1230-2230-n182-step-7-every-door-that-closes-tabs` —
+  **N-199** · raised `2026-1230-2230-n182-step-7-every-door-that-closes-tabs` · value high —
+  **"Keep mine" could save another file than the one it was about.** A save stopped
+  because the file changed on disk was kept to be finished later, as a place in the
+  tab bar. With *Compare* the question stays open, and when a tab to the left closed
+  meanwhile, the answer wrote whichever file had that place, and not the one asked
+  about. It holds the tab itself now, and the whole gesture: Save in the dialog of the
+  × saves AND closes after "Keep mine", which it didn't.
+  `TestConflictKeepMine_SavesTheFileAskedAbout` failed on the old code's index.
 
 - closed 2026-12-30, `2026-1230-1650-n173-n197-n198-moves-to-other-disks` —
   **N-198** · raised `2026-1230-1650-n173-n197-n198-moves-to-other-disks` · value low —

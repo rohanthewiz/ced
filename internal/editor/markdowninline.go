@@ -35,7 +35,8 @@
 //     lose nothing by it: <a href="x">text</a> is drawn as the link it is
 //     and <img src="x" alt="text"> as the image, <a name="x"> becomes a "#x"
 //     target and disappears (all markdownlinks.go), and so do comments
-//     (markdowncomment.go).
+//     (markdowncomment.go) and the pair of tags that centres something
+//     (markdowncenter.go).
 
 package editor
 

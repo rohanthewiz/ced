@@ -113,6 +113,7 @@ func (r *mdRenderer) noteInk(n mdNote) (bar []mdCell, title tcell.Style) {
 func (r *mdRenderer) noteBody(i int, bar []mdCell, body []string) {
 	sub := r.sub(body, i, r.width-len(bar))
 	sub.depth++
+	sub.uncenter(0)
 	sub.walk(0) // not run: a "---" in a box is a rule, never front matter
 	sub.trimTrailingBlanks()
 	r.emitSub(sub, bar, bar)
@@ -176,7 +177,7 @@ func (r *mdRenderer) indentedBody(i int, lazy bool) (body []string, next int) {
 		}
 		if mdIndentOf(ln) < 4 {
 			_, setext := mdSetextRule(ln)
-			if carriesOn := next == j && !setext && !mdStartsBlock(ln); !lazy || !carriesOn {
+			if carriesOn := next == j && !setext && !r.startsBlock(j); !lazy || !carriesOn {
 				break
 			}
 		}
@@ -221,6 +222,7 @@ func (r *mdRenderer) admonition(i int) (next int, ok bool) {
 	if !open && !r.collect {
 		sub := r.sub(body, i+1, r.width-len(bar))
 		sub.depth++
+		sub.uncenter(0)
 		sub.fileOnly(line)
 	} else {
 		r.noteBody(i+1, bar, body)

@@ -113,6 +113,7 @@ func (r *mdRenderer) footnote(i int) (next int, ok bool) {
 	}
 	sub := r.sub(append([]string{m[2]}, body...), i, r.width-len(first))
 	sub.depth++
+	sub.uncenter(0)
 	sub.walk(0) // not run: a "---" in a note is a rule, never front matter
 	sub.trimTrailingBlanks()
 	if len(sub.out) == 0 && !apart {

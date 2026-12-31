@@ -390,6 +390,7 @@ func FuzzMDTexts(f *testing.F) {
 	f.Add("> ```mermaid\n> graph LR\n> a[\"b &lt; c<br>d\"] -- e --> f\n> ```")
 	f.Add("```mermaid\nsequenceDiagram\n\ta->>b: c\\nd\n\tb->>b: e\n```")
 	f.Add("| <img src=a.png alt='b&#9;c d'> |\n|--|\n| [<img src=e>](f) |\n\n- <IMG\n  SRC=g ALT=h>")
+	f.Add("<p align=center>\n    a\n</p>\n> <center>\n>     b</center>\n??? note\n    <div id=c align=left>\n        d</div>\n    e")
 	f.Fuzz(func(t *testing.T, src string) {
 		texts := layoutTexts(t, src)
 		if !slices.Equal(texts[0], texts[2]) || !slices.Equal(texts[1], texts[3]) {

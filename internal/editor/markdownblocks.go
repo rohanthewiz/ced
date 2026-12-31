@@ -68,6 +68,7 @@ func newMDRenderer(lines []string, width int, th theme.Theme, toggled map[int]bo
 		th:      th,
 		refs:    mdRefs{},
 		toggled: toggled,
+		breaks:  map[int]bool{},
 		texts:   &mdTexts{},
 	}
 }
@@ -119,6 +120,10 @@ type mdRenderer struct {
 	toggled   map[int]bool
 	openFolds int
 
+	// breaks are the source lines that begin a paragraph though nothing on
+	// them says so any more (markdowncenter.go).
+	breaks map[int]bool
+
 	// texts files the logical texts laid out so far: a paragraph, a list
 	// item, one table cell (markdownfind.go). Shared with sub-renderers, so
 	// a number names one text in the whole document. closed are the closed
@@ -148,6 +153,7 @@ func (r *mdRenderer) sub(lines []string, from, width int) *mdRenderer {
 		refs:    r.refs,
 		collect: r.collect,
 		toggled: r.toggled,
+		breaks:  r.breaks,
 		texts:   r.texts,
 		closed:  r.closed,
 		plain:   r.plain,
@@ -196,6 +202,7 @@ func (r *mdRenderer) run() {
 	if len(r.lines) > 0 && strings.TrimSpace(r.lines[0]) == "---" {
 		i = r.frontMatter()
 	}
+	r.uncenter(i)
 	r.walk(i)
 	r.trimTrailingBlanks()
 }
@@ -547,7 +554,7 @@ func (r *mdRenderer) blockQuote(i int) int {
 			// how people actually wrap quoted paragraphs. A blank ends
 			// the quote, and so does a line that opens a block of its
 			// own: it is no continuation of anything.
-			if strings.TrimSpace(ln) == "" || len(inner) == 0 || mdStartsBlock(ln) {
+			if strings.TrimSpace(ln) == "" || len(inner) == 0 || r.startsBlock(j) {
 				break
 			}
 			inner = append(inner, ln)
@@ -683,6 +690,9 @@ func (r *mdRenderer) paragraph(i int) int {
 		ln := r.lines[j]
 		if strings.TrimSpace(ln) == "" {
 			break
+		}
+		if j > i && r.breaks[j+r.srcBase] {
+			break // before the next question: a rule here is under no title
 		}
 		if lvl, ok := mdSetextRule(ln); ok && len(parts) > 0 {
 			r.heading(i, lvl, strings.Join(parts, " "))

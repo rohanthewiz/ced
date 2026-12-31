@@ -1775,6 +1775,9 @@ and quotes:
   Elsewhere, and for a small icon or an image from the web, there is only its
   name, `▣ floor plan`, which is a link. An `<img src="…" alt="…">` tag is an
   image too; its `width` and `height` are ignored.
+- **Tags that centre** what is between them (`<p align="center">`,
+  `<div align="center">`, `<center>`) are left out, and what they centre is
+  at the left like everything else.
 - **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written,
   except images, [links](#links-in-the-markdown-preview) and a `<details>`
   block, which opens and closes the same way.

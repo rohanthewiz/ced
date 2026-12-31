@@ -64,7 +64,7 @@ internal/editor/
   diskstamp.go                Disk version: (mtime,size,inode) stamp + content sum
   encoding.go                 Non-UTF-8 files held as Windows-1252; control-rune stand-ins
   highlight.go syntax.go      Chroma → CLASS grid (1 byte/rune) + palette; re-lex settle policy + grid patch
-  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, boxes, comments, find, diagrams,
+  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, boxes, comments, centring tags, find, diagrams,
                               the reader's place across an edit or a new layout (markdownplace.go)
   softwrap.go                 Soft-wrap layout, row-unit scroll/hit-test/Up-Down
   find.go replace.go          The one match scanner; replace current/all
@@ -845,6 +845,12 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   its lines to itself is jumped over, one in a line is dropped by the inline
   scanner. Never closed → shown. `book.proseLines` keeps the same rules for
   titles and contents lists.
+- Tags that centre (editor/markdowncenter.go, N-207): a pair of `<p align>` /
+  `<div align>` / `<center>` is cut out of the LINES before the walk
+  (`uncenter`), so what is between them is any markdown and no line comes or
+  goes. Whoever starts on fresh lines calls it (document, quote, box, note); a
+  fold's body has been through it. STRICT: a whole pair, at its line's start
+  and end, saying nothing but how to align (an `id` stays as an anchor).
 - Collapsible blocks (editor/markdownfold.go): `<details>`/`<summary>`
   draws as `▸`/`▾` + summary, closed unless `open`. The walk stays flat
   (open = carry on into the body, closed = jump past it); the summary is

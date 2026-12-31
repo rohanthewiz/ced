@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-208**
+**Next ID: N-209**
 
 ## Open
 
@@ -49,12 +49,12 @@ plus the LSP work done in the seeding session itself
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
 
-- **N-207** · raised `2026-1231-1207-n206-img-tags` · value low
-  **The tag that centres an image is shown as written.** READMEs put their logo in
-  `<p align="center">` or `<div align="center">`, and the page reads
-  `<p align="center"> ▣ Logo </p>`. The image itself is drawn (N-206). A pair of such
-  tags with nothing else to say could be left out; other HTML stays as written, so that
-  nothing the author wrote is lost.
+- **N-208** · raised `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` · value low
+  **Other tags beside a README's logo are shown as written.** What is left on such a
+  page after N-207, by how often it is in the READMEs of the Go module cache: `<br>`
+  (over 400), `<h1>` … `<h6>` around the project's name, `<code>` / `<em>` / `<b>`, and
+  `<picture>` with a `<source>` for dark mode. Each has a markdown twin, as `<img>` had:
+  a line break, a heading, a span's style, and for `<picture>` the `<img>` in it.
 
 ## Validate
 
@@ -377,6 +377,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` —
+  **N-207** · raised `2026-1231-1207-n206-img-tags` · value low —
+  **The tag that centres an image was shown as written.** A pair of `<p align>`,
+  `<div align>` or `<center>` is left out now, whatever markdown is between them
+  (`markdowncenter.go`); one that says something besides, or has no other half, stays.
+  In the 66 READMEs of the Go module cache that have such tags, 235 rows showed one and
+  none does now, and not a word else is gone. Seen in the real binary.
 
 - closed 2026-12-31, `2026-1231-1207-n206-img-tags` —
   **N-206** · raised `2026-1231-1154-n183-sharp-images` · value low —

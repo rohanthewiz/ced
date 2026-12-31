@@ -26,6 +26,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -113,6 +114,8 @@ type gitLogState struct {
 	// detailScroll counts DISPLAY rows (diffview.go): lines when
 	// unified, fewer when the patch is laid out side by side.
 	detailScroll int
+	// reads holds the `git show` in flight (paneread.go).
+	reads paneReads
 	// pane is diffview.go's layout cache and change cursor for the
 	// detail pane.
 	pane diffPane
@@ -139,6 +142,8 @@ type gitLogShowEvent struct {
 	lines []string
 	// ws says the show was asked for whitespace-blind (-w).
 	ws bool
+	// read is the read this answers (paneread.go).
+	read *paneRead
 }
 
 // When satisfies the tcell.Event interface.
@@ -338,21 +343,48 @@ func gitToplevel(rootDir string) string {
 // Detail fetching — goroutine side
 // -----------------------------------------------------------------------------
 
-// requestGitLogDetail fetches c's `git show` on a goroutine and posts
-// the result. Unlike the git panel's requestGitPanelDiff it starts a read for
-// every commit the highlight passes.
+// gitLogDetailLoad is loadGitLogDetail behind a seam, so a test can hold a read
+// open. Read on the main loop only, at launch.
+var gitLogDetailLoad = loadGitLogDetail
+
+// requestGitLogDetail asks for the `git show` of c, the highlighted commit. The
+// read runs on a goroutine and comes back as a gitLogShowEvent. One runs at a
+// time (paneread.go): with one in flight, this only notes that another is wanted.
 func (a *App) requestGitLogDetail(c gitLogCommit) {
 	if a.screen == nil || a.rootDir == "" {
 		return
 	}
-	scr := a.screen
-	root := a.rootDir
 	ws := a.diffIgnoreWS
+	if a.gitLog.reads.busy(c.Hash, ws) {
+		return
+	}
+	r, ctx := a.gitLog.reads.begin(c.Hash, ws)
+	scr, root, load, cancel := a.screen, a.rootDir, gitLogDetailLoad, r.cancel
 	go func() {
 		defer crash.Recover()
-		lines := loadGitLogDetail(root, c.Hash, ws)
-		postResult(scr, &gitLogShowEvent{when: time.Now(), hash: c.Hash, lines: lines, ws: ws})
+		defer cancel()
+		lines := load(ctx, root, c.Hash, ws)
+		postResult(scr, &gitLogShowEvent{when: time.Now(), hash: c.Hash, lines: lines, ws: ws, read: r})
 	}()
+}
+
+// landGitLogDetail takes a finished read. One that was left is dropped, and the
+// commit the highlight is on now is read instead. Being asked for the SAME commit
+// meanwhile (the tick does, until the pane shows it) owes nothing: a commit
+// doesn't change, so the answer that just came is the answer. A panel closed
+// since then asks nothing; opening it does.
+func (a *App) landGitLogDetail(e *gitLogShowEvent) {
+	current := a.gitLog.reads.land(e.read)
+	if !e.read.left {
+		a.handleGitLogShow(e)
+		return
+	}
+	if !current || !a.gitLog.open {
+		return
+	}
+	if c, ok := a.gitLogSelectedCommit(); ok {
+		a.requestGitLogDetail(c)
+	}
 }
 
 // loadGitLogDetail produces the detail pane's text: `git show` with the
@@ -365,13 +397,16 @@ func (a *App) requestGitLogDetail(c gitLogCommit) {
 // leaves out whitespace-only edits, and the stat still counts them —
 // git's own behaviour, and the stat is the honest "what the commit
 // touched".
-func loadGitLogDetail(rootDir, hash string, ws bool) []string {
+//
+// Once ctx is cancelled nobody wants the answer, and what it returns (that the
+// commit can't be loaded) isn't true: landGitLogDetail drops it.
+func loadGitLogDetail(ctx context.Context, rootDir, hash string, ws bool) []string {
 	args := []string{"-C", rootDir, "show", "--decorate",
 		"--pretty=fuller", "--stat", "--patch", "--no-color"}
 	if ws {
 		args = append(args, "-w")
 	}
-	out, err := gitReadOutput(append(args, hash)...)
+	out, err := gitReadOutputCtx(ctx, append(args, hash)...)
 	if err != nil {
 		return []string{"(unable to load commit " + hash + ")"}
 	}
@@ -381,6 +416,7 @@ func loadGitLogDetail(rootDir, hash string, ws bool) []string {
 // handleGitLogShow stores a completed detail fetch. Runs on the main
 // loop only. Results for a commit the user has already clicked away
 // from are dropped — same staleness rule as the changes panel's diffs.
+// Reached through landGitLogDetail.
 func (a *App) handleGitLogShow(e *gitLogShowEvent) {
 	if !a.gitLog.open {
 		return

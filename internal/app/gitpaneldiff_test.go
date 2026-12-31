@@ -78,8 +78,8 @@ func TestRequestGitPanelDiff_HeldArrowReadsOnlyTheEnds(t *testing.T) {
 	}
 	last.answer <- []string{"+last"}
 	pumpAppEvents(t, a, func() bool { return a.gitPanel.diffPath == last.path })
-	if a.gitPanel.read != nil || len(started) != 0 {
-		t.Fatalf("still reading after the last answer: %+v, %d started", a.gitPanel.read, len(started))
+	if a.gitPanel.reads.cur != nil || len(started) != 0 {
+		t.Fatalf("still reading after the last answer: %+v, %d started", a.gitPanel.reads.cur, len(started))
 	}
 }
 
@@ -102,7 +102,7 @@ func TestRequestGitPanelDiff_RefreshLetsTheReadFinish(t *testing.T) {
 		t.Fatalf("the finished read wasn't shown: %v", a.gitPanel.diffLines)
 	}
 	again.answer <- []string{"+new"}
-	pumpAppEvents(t, a, func() bool { return a.gitPanel.read == nil })
+	pumpAppEvents(t, a, func() bool { return a.gitPanel.reads.cur == nil })
 	if a.gitPanel.diffLines[0] != "+new" || len(started) != 0 {
 		t.Fatalf("diff = %v, %d more reads", a.gitPanel.diffLines, len(started))
 	}
@@ -151,34 +151,34 @@ func TestLandGitPanelDiff_ClosedPanelAsksNothing(t *testing.T) {
 	nextRead(t, a, started)
 	a.gitPanelMoveTo(1)
 	a.gitPanel.open = false
-	pumpAppEvents(t, a, func() bool { return a.gitPanel.read == nil })
+	pumpAppEvents(t, a, func() bool { return a.gitPanel.reads.cur == nil })
 	if len(started) != 0 {
 		t.Fatal("a closed panel asked git for a diff")
 	}
 	a.gitPanel.open = true
 	a.gitPanelSelect(1)
 	nextRead(t, a, started).answer <- nil
-	pumpAppEvents(t, a, func() bool { return a.gitPanel.read == nil })
+	pumpAppEvents(t, a, func() bool { return a.gitPanel.reads.cur == nil })
 }
 
 // TestRequestGitPanelDiff_LostAnswerDoesNotWedge: a read out for longer than
-// gitPanelReadStale no longer holds the next one back, and if its answer does
+// paneReadStale no longer holds the next one back, and if its answer does
 // come it doesn't end the count of the one that took its place.
 func TestRequestGitPanelDiff_LostAnswerDoesNotWedge(t *testing.T) {
 	a, started := holdPanelReads(t, 1)
 	a.gitPanelSelect(0)
 	lost := nextRead(t, a, started)
-	a.gitPanel.read.startedAt = time.Now().Add(-2 * gitPanelReadStale)
+	a.gitPanel.reads.cur.startedAt = time.Now().Add(-2 * paneReadStale)
 	a.gitPanelSelect(0)
 	second := nextRead(t, a, started)
-	current := a.gitPanel.read
+	current := a.gitPanel.reads.cur
 	lost.answer <- []string{"+late"}
 	pumpAppEvents(t, a, func() bool { return a.gitPanel.diffPath == lost.path })
-	if a.gitPanel.read != current {
+	if a.gitPanel.reads.cur != current {
 		t.Fatal("the late answer ended the newer read's turn")
 	}
 	second.answer <- []string{"+x"}
-	pumpAppEvents(t, a, func() bool { return a.gitPanel.read == nil })
+	pumpAppEvents(t, a, func() bool { return a.gitPanel.reads.cur == nil })
 }
 
 // TestLoadGitPanelDiff_Cancelled: a read nobody wants stops at once, the untracked

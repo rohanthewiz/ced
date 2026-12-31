@@ -195,9 +195,8 @@ type gitPanelState struct {
 	// between flipping it and the new diff arriving can't stage a hunk
 	// of the wrong kind.
 	diffWS bool
-	// read is the diff read in flight, nil when there is none
-	// (gitpaneldiff.go).
-	read *gitPanelRead
+	// reads holds the diff read in flight (gitpaneldiff.go).
+	reads paneReads
 	// pane is diffview.go's layout cache and change cursor.
 	pane diffPane
 	// revealLine, when non-zero, is 1 + the buffer line the next diff to
@@ -220,8 +219,8 @@ type gitPanelDiffEvent struct {
 	side  diffSide
 	// ws says the diff was asked for whitespace-blind (git diff -w).
 	ws bool
-	// read is the read this answers (gitpaneldiff.go).
-	read *gitPanelRead
+	// read is the read this answers (paneread.go).
+	read *paneRead
 }
 
 // When satisfies the tcell.Event interface.

@@ -14,6 +14,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -243,7 +244,7 @@ func TestLoadGitLogDetail_RealRepo(t *testing.T) {
 		t.Fatalf("setup: %d commits", len(commits))
 	}
 
-	lines := loadGitLogDetail(repo, commits[0].Hash, false)
+	lines := loadGitLogDetail(t.Context(), repo, commits[0].Hash, false)
 	joined := strings.Join(lines, "\n")
 	for _, want := range []string{"commit ", "Author:", "CommitDate:", "f.txt | 1 +", "+one"} {
 		if !strings.Contains(joined, want) {
@@ -366,7 +367,7 @@ func TestGitLog_UnusualFileNames(t *testing.T) {
 
 	a := newTestApp(t, repo)
 	a.gitLog.toplevel = a.rootDir
-	a.gitLog.detailLines = loadGitLogDetail(a.rootDir, "HEAD", false)
+	a.gitLog.detailLines = loadGitLogDetail(t.Context(), a.rootDir, "HEAD", false)
 	text := strings.Join(a.gitLog.detailLines, "\n")
 	if !strings.Contains(text, "+++ b/資料/日本語.txt") || !strings.Contains(text, " 資料/日本語.txt") {
 		t.Errorf("the name is not shown as it is:\n%s", text)
@@ -661,5 +662,115 @@ func TestGitLogSelection_CmdCCopiesTheSelection(t *testing.T) {
 	a.handleKey(tcell.NewEventKey(tcell.KeyRune, 'c', tcell.ModMeta))
 	if a.clipBuf != "commit" {
 		t.Fatalf("⌘C copied %q, want \"commit\"", a.clipBuf)
+	}
+}
+
+// holdLogReads opens a git log of n made-up commits and routes its `git show`
+// reads to the returned channel, so a test sees each one start (heldRead,
+// gitpaneldiff_test.go). A cancelled one answers as the real loader does: that
+// the commit can't be loaded.
+func holdLogReads(t *testing.T, n int) (*App, chan *heldRead) {
+	t.Helper()
+	a := newTestApp(t, t.TempDir())
+	started := make(chan *heldRead, 64)
+	prev := gitLogDetailLoad
+	t.Cleanup(func() { gitLogDetailLoad = prev })
+	gitLogDetailLoad = func(ctx context.Context, _, hash string, _ bool) []string {
+		r := &heldRead{path: hash, ctx: ctx, answer: make(chan []string, 1)}
+		started <- r
+		select {
+		case lines := <-r.answer:
+			return lines
+		case <-ctx.Done():
+			return []string{"(unable to load commit " + hash + ")"}
+		}
+	}
+	a.gitLog.open = true
+	for i := range n {
+		a.gitLog.commits = append(a.gitLog.commits, gitLogCommit{Hash: "h" + itoa(i)})
+	}
+	return a, started
+}
+
+// TestRequestGitLogDetail_HeldArrowReadsOnlyTheEnds is N-204: Down held in the
+// log's filter box reads the first commit and the one it stops on, never two at a
+// time, and what the cancelled read answers never reaches the pane.
+func TestRequestGitLogDetail_HeldArrowReadsOnlyTheEnds(t *testing.T) {
+	a, started := holdLogReads(t, 10)
+	a.gitLog.filter.open, a.gitLog.filter.focused = true, true
+	a.gitLog.detailHash, a.gitLog.detailLines = "h0", []string{"commit h0"}
+	down := func() { a.handleEvent(tcell.NewEventKey(tcell.KeyDown, 0, tcell.ModNone)) }
+	down()
+	first := nextRead(t, a, started)
+	for range 8 {
+		down()
+	}
+	if first.ctx.Err() == nil {
+		t.Fatal("the read of the commit left behind is still running")
+	}
+	if len(started) != 0 {
+		t.Fatal("a second read started before the first had landed")
+	}
+
+	last := nextRead(t, a, started)
+	if last.path != "h9" {
+		t.Fatalf("read %s, want the commit the highlight is on, h9", last.path)
+	}
+	if a.gitLog.detailHash != "h0" || a.gitLog.detailLines[0] != "commit h0" {
+		t.Fatalf("a cancelled read reached the pane: %q %v", a.gitLog.detailHash, a.gitLog.detailLines)
+	}
+	last.answer <- []string{"commit h9"}
+	pumpAppEvents(t, a, func() bool { return a.gitLog.detailHash == "h9" })
+	if a.gitLog.reads.cur != nil || len(started) != 0 {
+		t.Fatal("still reading after the last answer")
+	}
+}
+
+// TestRequestGitLogDetail_ReloadOwesNothing: the tick reloads the list and asks
+// again for a commit whose read is still out. That neither ends the read nor adds
+// another after it, since a commit doesn't change.
+func TestRequestGitLogDetail_ReloadOwesNothing(t *testing.T) {
+	a, started := holdLogReads(t, 2)
+	a.gitLogSelect(1)
+	read := nextRead(t, a, started)
+	a.applyGitLogCommits(a.gitLog.commits, false)
+	if read.ctx.Err() != nil {
+		t.Fatal("a reload cancelled the read of the same commit")
+	}
+	read.answer <- []string{"commit h1"}
+	pumpAppEvents(t, a, func() bool { return a.gitLog.detailHash == "h1" })
+	if a.gitLog.reads.cur != nil || len(started) != 0 {
+		t.Fatal("the same commit was read twice")
+	}
+}
+
+// TestRequestGitLogDetail_WhitespaceSwitch: the switch asks for the same commit
+// with another patch, so that one is read again.
+func TestRequestGitLogDetail_WhitespaceSwitch(t *testing.T) {
+	a, started := holdLogReads(t, 2)
+	a.gitLogSelect(1)
+	first := nextRead(t, a, started)
+	a.setDiffIgnoreWS(true)
+	if first.ctx.Err() == nil {
+		t.Fatal("the read with the old whitespace setting goes on")
+	}
+	nextRead(t, a, started).answer <- []string{"commit h1, -w"}
+	pumpAppEvents(t, a, func() bool { return len(a.gitLog.detailLines) > 0 })
+	if got := a.gitLog.detailLines[0]; got != "commit h1, -w" {
+		t.Fatalf("detail = %q", got)
+	}
+}
+
+// TestLandGitLogDetail_ClosedPanelAsksNothing: a panel closed with another read
+// owed starts none.
+func TestLandGitLogDetail_ClosedPanelAsksNothing(t *testing.T) {
+	a, started := holdLogReads(t, 3)
+	a.gitLogSelect(1)
+	nextRead(t, a, started)
+	a.gitLogSelect(2)
+	a.gitLog.open = false
+	pumpAppEvents(t, a, func() bool { return a.gitLog.reads.cur == nil })
+	if len(started) != 0 {
+		t.Fatal("a closed panel asked git for a commit")
 	}
 }

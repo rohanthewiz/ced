@@ -2766,7 +2766,7 @@ func (a *App) handleEvent(ev tcell.Event) {
 	case *diffEditHeadEvent:
 		a.handleDiffEditHead(e)
 	case *gitLogShowEvent:
-		a.handleGitLogShow(e)
+		a.landGitLogDetail(e)
 	case *gitLogFilterTickEvent:
 		a.handleGitLogFilterTick(e)
 	case *gitLogFilterEvent:

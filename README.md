@@ -432,7 +432,8 @@ them follows. `PgUp` / `PgDn` page the diff, and `Enter` opens the file at
 the change you're looking at. A `▸` in front of the file says the panel has
 the keyboard. Click in the editor to type there with the panel still up;
 `Esc g` or a click in the panel goes back to it, and `Esc g` once more
-closes it.
+closes it. During **Review all** the arrows change files too, and each file
+you leave is marked as read.
 
 **Resizing**: drag the splitter beside a left- or right-docked panel, or
 the header rule of a bottom-docked one. `Esc =` and `Esc -` step whatever

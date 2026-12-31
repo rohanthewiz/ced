@@ -211,7 +211,7 @@ func (a *App) startGitPanelWalk() {
 	a.gitPanel.walk = true
 	a.gitPanelSelect(a.gitPanelFirstUnreviewed())
 	a.flash("Reviewing " + plural(len(a.gitPanel.files), "file", "files") +
-		" — n/p to step, space to page, Enter to commit, q to stop")
+		" — ↑/↓ or n/p to step, space to page, Enter to commit, q to stop")
 }
 
 // gitPanelFirstUnreviewed is where a resumed survey picks up: the first
@@ -370,7 +370,10 @@ func (a *App) gitPanelWalkAtTop() bool {
 //	space        page the diff, then step at the bottom — the one-key
 //	             "keep going" that reads a long diff and a short one
 //	             with the same gesture
-//	↑ ↓ PgUp PgDn scroll this file's diff
+//	↑ ↓          previous / next file, as in the list outside a survey
+//	             (gitpanelkeys.go). ↓ stops at the last file, where n
+//	             goes on to the commit
+//	PgUp PgDn    page this file's diff
 //	Enter        stop here and commit what has been reviewed
 //	] / [        next / previous change in this file's diff
 //	h            hunk actions for this file (the Tier-0 route to the
@@ -388,12 +391,12 @@ func (a *App) handleGitPanelWalkKey(ev *tcell.EventKey) {
 		a.gitPanelWalkFinish()
 		return
 	case tcell.KeyUp:
-		a.gitPanel.diffScroll--
-		a.gitPanelClampScrolls()
+		a.gitPanelWalkStep(-1)
 		return
 	case tcell.KeyDown:
-		a.gitPanel.diffScroll++
-		a.gitPanelClampScrolls()
+		// Not gitPanelWalkNext: a held arrow runs into the end of the
+		// list, and that must not put a commit prompt on screen.
+		a.gitPanelWalkStep(1)
 		return
 	case tcell.KeyPgUp:
 		a.gitPanelWalkPage(-1)

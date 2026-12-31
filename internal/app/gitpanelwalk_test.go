@@ -204,6 +204,32 @@ func TestGitPanelWalk_KeysAndEscape(t *testing.T) {
 	}
 }
 
+// TestGitPanelWalk_ArrowsChangeFiles pins the arrows meaning the same in a survey
+// as in the list outside it: they change files, marking the one left as read. At
+// the last file Down stops; only n and Enter go on to the commit.
+func TestGitPanelWalk_ArrowsChangeFiles(t *testing.T) {
+	a := walkTestApp(t)
+	a.startGitPanelWalk()
+	press := func(k tcell.Key, want int) {
+		t.Helper()
+		a.handleKey(tcell.NewEventKey(k, 0, tcell.ModNone))
+		if a.gitPanel.selected != want {
+			t.Fatalf("%s went to %d, want %d", tcell.KeyNames[k], a.gitPanel.selected, want)
+		}
+	}
+	press(tcell.KeyUp, 0)
+	press(tcell.KeyDown, 1)
+	if !a.gitPanelIsReviewed("/p/a.go") || a.gitPanelIsReviewed("/p/b.go") {
+		t.Fatal("Down should mark the file it leaves, and only that one")
+	}
+	press(tcell.KeyDown, 2)
+	press(tcell.KeyDown, 2)
+	if a.modal != nil || !a.gitPanel.walk {
+		t.Fatalf("Down at the end: modal %T, walk %v; want the survey to stay put", a.modal, a.gitPanel.walk)
+	}
+	press(tcell.KeyUp, 1)
+}
+
 // TestGitPanelWalk_ClickOutsideReleases pins the mouse-first focus rule:
 // clicking into the editor to go fix what you spotted ends the survey,
 // so a walk still holding n / p can't type its verbs into the fix.

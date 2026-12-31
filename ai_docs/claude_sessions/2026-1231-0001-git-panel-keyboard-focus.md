@@ -34,8 +34,10 @@ seemed not to have focus when it opens.
 
 - **Esc doesn't give the keyboard up.** Esc-g could then never tell "close" from "focus".
 - **The survey stays a separate owner.** Starting it ends the list's focus, and Esc from
-  it goes to the editor, as a test has long pinned. Its ↑ ↓ still scroll the diff, with
-  n / p for files. The user was told; no answer yet.
+  it goes to the editor, as a test has long pinned.
+- **The survey's ↑ ↓ change files too**, asked for after this doc was first saved. They
+  scrolled the diff before; PgUp / PgDn, Space and the wheel do that. ↓ stops at the last
+  file, so a held arrow never opens the commit prompt, where n and Enter do.
 - **Ticking a box while the diff is being edited** leaves the keys with the edit.
 
 ## Verification

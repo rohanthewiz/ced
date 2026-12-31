@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-206**
+**Next ID: N-207**
 
 ## Open
 
@@ -49,18 +49,11 @@ plus the LSP work done in the seeding session itself
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
 
-- **N-183** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
-  **Sharp images, by the kitty graphics protocol.** Half of what was raised
-  is there: an image file has always opened in a tab, drawn in half-blocks
-  (`editor/image.go`), and since 2026-12-29 `▣ alt` in a preview is a link to
-  that tab. Half-blocks give one pixel a column, so a photo can be told from
-  a chart and a screenshot can't be read, which is also why the preview
-  doesn't draw images in the page. The protocol would fix both; unicode
-  placeholders tie an image to cells, so tcell goes on owning the screen, and
-  half-blocks stay the fallback. kitty, Ghostty and WezTerm have it; cats
-  would need cats N-109, not built. **For the user:** is it worth building
-  before cats can show it, that is, do you run ced in one of those three?
-  Step 5 of the UI plan.
+- **N-206** · raised `2026-1231-1154-n183-sharp-images` · value low
+  **An `<img>` tag on a markdown page is shown as written.** READMEs use it to give
+  an image a width or to centre it. `![alt](file)` is a label and, where the terminal
+  can, the picture (`editor/markdownpicture.go`); the tag could be read as the same
+  thing, its `width` left aside, as `<a href>` already is (`parseHTMLTag`).
 
 ## Validate
 
@@ -271,6 +264,22 @@ and `raised`.
   in the real binary on the Mac. Left: use it in cats. Click from view to view, drag
   the line between them, rest on a problem in the other view, close a file from its
   tab, and see whether it is plain which view has the keyboard.
+
+- **N-183** · raised `2026-1229-1556-ced-ui-beyond-fullscreen` · value low
+  **Sharp images, by the kitty graphics protocol.** Built in
+  `2026-1231-1154-n183-sharp-images` (`internal/kittyimg`, `app/pictures.go`,
+  `editor/markdownpicture.go`): the image tab, and the images on a markdown page.
+  What the item said was out of date twice:
+  cats has had the protocol since 2026-12-29 (its N-109), and WezTerm doesn't have
+  the placeholders this needs (its PR 7924 is open; ced asks it, and will use them
+  when it says yes). Seen in a scratch cats built from its current source, in
+  headless Chrome, with real keys: a tab, a page, scrolled half off, under the ≡
+  menu, two sizes in a split, ⌘= twice, after quitting; and the same through tmux
+  in a container with `"images": "on"`. To do:
+  - Cats.app: the one installed (2026-12-27) is from before its N-109, so it takes a
+    rebuilt app and a restarted cathost. Until then ced shows half-blocks there;
+  - Ghostty (installed here) and kitty, never tried with ced itself;
+  - over a real ssh line, whether typing stays quick while a photo loads.
 
 - **N-194** · raised `2026-1230-1505-files-between-ceds-and-finder` · value medium
   **Copy and Paste of files with Finder itself.** Built (`internal/fileclip`,

@@ -58,14 +58,6 @@ plus the LSP work done in the seeding session itself
   would shorten the wait and cost sharpness on every line, fast ones too. Do it when
   someone runs into it.
 
-- **N-212** · raised `2026-1231-1303-n208-html-tags-with-a-markdown-twin` · value low
-  **`&nbsp;`, `&lt;` and the like are shown as written on a markdown page.** Markdown
-  has them mean the character, everywhere but in code. They are in 19 of the 1,479
-  READMEs of the Go module cache, `&nbsp;` most, between the links under a logo. Only
-  attributes and diagrams decode them so far (`html.UnescapeString`). It belongs in
-  `parseInline`, beside the backslash escapes, and a `<code>` pair needs it as well: a
-  `<` can't be written there any other way. The LSP hover box would get it too.
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -390,6 +382,17 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-1328-n212-character-references` —
+  **N-212** · raised `2026-1231-1303-n208-html-tags-with-a-markdown-twin` · value low —
+  **`&nbsp;`, `&lt;` and the like were shown as written on a markdown page.** They are
+  the character they name now, in a link's address, a book's titles and the LSP hover
+  box as well, and stay as written in code (`internal/entity`, which mermaid's labels
+  are read by too). `&nbsp;` keeps two words on one line and is a plain space to find
+  and to a copy. Of the 3,454 README files in the Go module cache 47 are drawn
+  differently, and the references still showing are all in code. Seen in the real
+  binary. On the way `FuzzDraw` failed: its own check was wrong about characters two
+  cells wide, and is right now.
 
 - closed 2026-12-31, `2026-1231-1303-n208-html-tags-with-a-markdown-twin` —
   **N-208** · raised `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` · value low —

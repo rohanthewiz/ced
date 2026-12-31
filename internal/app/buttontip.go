@@ -562,7 +562,7 @@ func (a *App) toolButtonTips() []buttonTip {
 
 	if a.toolOpen(toolGit) {
 		tips = append(tips,
-			buttonTip{rect: a.gitPanelCloseRect(), text: []string{"Close the git panel"}, keyFn: (*App).menuToggleGitPanel},
+			buttonTip{rect: a.gitPanelCloseRect(), text: []string{"Close the git panel"}, keyFn: (*App).leaderGitPanel},
 			buttonTip{rect: a.gitPanelActionsRect(), text: []string{"Git actions on the ticked files", "(or the highlighted one)"}},
 			buttonTip{rect: a.gitPanelReviewRect(), text: []string{"Review the changes one file at a time"}},
 		)

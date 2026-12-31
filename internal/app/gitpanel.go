@@ -12,14 +12,14 @@
 // so it shows staged + unstaged changes combined (`git diff HEAD`) —
 // the sum of what a commit could include — not just the index.
 //
-// It is NOT a modal: the editor keeps the keyboard, the panel is
-// mouse-driven (click a file to see its diff, tick its checkbox to
+// It is NOT a modal: click a file to see its diff, tick its checkbox to
 // add it to the multi-selection, hit "Actions ▾" in the header to run
 // something over that selection, double-click a diff line to jump the
 // editor there, drag the header rule to resize, wheel to scroll, ✕ or
-// Esc-g to collapse), following the find bar's "strip that owns part
+// Esc-g to collapse. It follows the find bar's "strip that owns part
 // of the layout" precedent rather than the single-slot overlay
-// system. Esc-= / Esc-- resize from the keyboard.
+// system. Opening it gives it the keyboard, and the arrows walk the
+// file list (gitpanelkeys.go). Esc-= / Esc-- resize from the keyboard.
 //
 // House patterns in play:
 //   - Best-effort git: list/diff failures render an empty panel, never
@@ -172,6 +172,9 @@ type gitPanelState struct {
 	// walk is true while the survey owns the keyboard.
 	reviewed map[string]bool
 	walk     bool
+	// focused is true while the file list has the keyboard, never together
+	// with walk (gitpanelkeys.go).
+	focused bool
 	// diffPath is the path diffLines belong to. It lags selection while
 	// a fetch is in flight and is what makes stale async results
 	// detectable (see handleGitPanelDiff). diffSide names which of
@@ -312,6 +315,7 @@ func (a *App) setGitPanelFiles(files []gitPanelFile) {
 			a.gitPanel.diffScroll = 0
 		}
 		a.stopGitPanelWalk()
+		a.gitPanel.focused = false // nothing left to move among either
 	}
 }
 
@@ -879,6 +883,14 @@ func (a *App) gitPanelPress(x, y int) (dragMode string) {
 	if a.diffEditOn(diffSurfGit) && y > py && x > a.gitPanelDividerX() {
 		return a.diffEditPress(x, y)
 	}
+	// Any other press in the body takes the keyboard. Before the click is
+	// run, because that may hand it on: a double-click opens the file.
+	// Ticking a box beside a diff being edited leaves the keys with the
+	// edit, unless the click picked another file and so ended it.
+	editing := a.diffEditOn(diffSurfGit)
+	if y > py && !editing {
+		a.focusGitPanel()
+	}
 	// A hunk chip's press is the chip's alone: asked BEFORE the click
 	// runs it (a verb may replace the diff), and it starts no selection.
 	onChip := a.gitPanelHunkChipHit(x, y)
@@ -897,6 +909,9 @@ func (a *App) gitPanelPress(x, y int) (dragMode string) {
 		}
 	}
 	a.gitPanelClick(x, y)
+	if editing && !a.diffEditOn(diffSurfGit) {
+		a.focusGitPanel()
+	}
 	// A press on the diff text also arms a drag-select (N-087), after
 	// the click so the double-click jump keeps working — the git log's
 	// order (gitLogPress).
@@ -912,8 +927,7 @@ func (a *App) gitPanelPress(x, y int) (dragMode string) {
 // the panel's whole reason to exist is "spot something, go fix it".
 func (a *App) gitPanelClick(x, y int) {
 	if a.gitPanelCloseRect().contains(x, y) {
-		a.gitPanel.open = false
-		a.stopGitPanelWalk() // see menuToggleGitPanel
+		a.closeGitPanelTool()
 		return
 	}
 	px, py, pw, _ := a.gitPanelRect()
@@ -1354,9 +1368,19 @@ func (a *App) drawGitPanelListRow(row, px, ry, listW int) {
 // column. Current-file wins over reviewed: while the survey is standing
 // on a file, where you ARE is the more urgent fact, and the check
 // returns the moment the walk steps off it.
+//
+// The caret also marks the highlighted row while the list has the keyboard;
+// the highlight alone is there without it too, saying whose diff is shown. A
+// check wins over it there, or clicking the column on that row would show
+// nothing, and takes the caret's color instead.
 func (a *App) gitPanelReviewMark(idx int, f gitPanelFile) (rune, tcell.Color) {
 	switch {
 	case a.gitPanel.walk && idx == a.gitPanel.selected:
+		return gitPanelWalkAtGlyph, a.theme.Accent
+	case idx == a.gitPanel.selected && a.gitPanelHasKeys():
+		if a.gitPanelIsReviewed(f.Path) {
+			return gitPanelReviewGlyph, a.theme.Accent
+		}
 		return gitPanelWalkAtGlyph, a.theme.Accent
 	case a.gitPanelIsReviewed(f.Path):
 		return gitPanelReviewGlyph, a.theme.GitAdded
@@ -1550,6 +1574,7 @@ func (a *App) gitPanelRevealFile(path string) {
 	for i, f := range a.gitPanel.files {
 		if samePath(f.Path, path) {
 			a.gitPanelSelect(i)
+			a.focusGitPanel()
 			return
 		}
 	}

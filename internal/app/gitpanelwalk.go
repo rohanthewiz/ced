@@ -207,6 +207,7 @@ func (a *App) startGitPanelWalk() {
 	a.term.focused = false
 	a.chat.focused = false
 	a.treeFocus = false
+	a.gitPanel.focused = false // the list's own focus (gitpanelkeys.go)
 	a.gitPanel.walk = true
 	a.gitPanelSelect(a.gitPanelFirstUnreviewed())
 	a.flash("Reviewing " + plural(len(a.gitPanel.files), "file", "files") +
@@ -224,7 +225,7 @@ func (a *App) gitPanelFirstUnreviewed() int {
 	return 0
 }
 
-// stopGitPanelWalk ends the survey and gives the keyboard back. The
+// stopGitPanelWalk ends the survey and gives the editor the keyboard. The
 // reviewed marks stay — they are the record of what was read, not a
 // property of the mode that recorded them.
 func (a *App) stopGitPanelWalk() {

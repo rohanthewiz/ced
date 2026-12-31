@@ -479,7 +479,7 @@ func (a *App) leavePane() {
 		a.activeTabPtr().ClearFind()
 	}
 
-	a.treeFocus = false
+	a.listsYieldKeys()
 	a.term.focused = false
 	a.chat.focused = false
 	a.gitLog.filter.focused = false

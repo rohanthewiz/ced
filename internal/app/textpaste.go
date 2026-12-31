@@ -49,7 +49,7 @@ import (
 func (a *App) handlePaste(ev *tcell.EventPaste) {
 	if ev.Start() {
 		a.pasting = a.comparePasteTarget() || a.chatPasteTarget() ||
-			a.termPasteTarget() || a.editorPasteTarget() != nil
+			a.termPasteTarget() || a.gitPanelPasteTarget() || a.editorPasteTarget() != nil
 		a.pasteBuf = a.pasteBuf[:0]
 		a.pasteCR = false
 		return
@@ -77,6 +77,8 @@ func (a *App) handlePaste(ev *tcell.EventPaste) {
 		a.chatInsertPaste(string(a.pasteBuf))
 	case a.termPasteTarget():
 		a.termInsertPaste(string(a.pasteBuf))
+	case a.gitPanelPasteTarget():
+		a.flash(gitPanelPasteNote)
 	default:
 		if tab := a.editorPasteTarget(); tab != nil {
 			tab.InsertString(string(a.pasteBuf))
@@ -201,8 +203,8 @@ func flattenPaste(text string) string {
 }
 
 // editorPasteTarget returns the tab a paste should land in, or nil when
-// some other surface (modal, find bar, menu, or a focused terminal or
-// chat panel) owns the keyboard or the active tab can't accept text
+// some other surface (modal, find bar, menu, or a focused terminal, chat
+// or git panel) owns the keyboard or the active tab can't accept text
 // (none open, or an image preview). It is the single source of truth for
 // "is the editor the paste target", used both to arm accumulation and to
 // flush it, so the two can never disagree.
@@ -217,6 +219,9 @@ func (a *App) editorPasteTarget() *editor.Tab {
 		return nil
 	}
 	if a.chat.open && a.chat.focused {
+		return nil
+	}
+	if a.gitPanelHasKeys() {
 		return nil
 	}
 	tab := a.activeTabPtr()

@@ -1490,6 +1490,13 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   (openPicker); targets fall back to the highlighted row; ticks pruned on
   refresh; no-op rows omitted. Writes via `runGitCmd`; Discard/Delete
   confirm.
+- **Panel keyboard (gitpanelkeys.go)**: opening the panel, a click in its body
+  and `leaderGitPanel` (Esc g / ⌘G: focus, else toggle) set `gitPanel.focused`;
+  arrows walk the files, Enter opens one. Not on a restored layout, never on an
+  empty list. It yields where the tree does (`listsYieldKeys`). The survey
+  (`walk`) is a separate owner: starting it clears `focused`, ending it gives
+  the EDITOR the keyboard. "Does the panel have the keys?" = `gitPanelHasKeys`.
+  A paste aimed at it is dropped with a flash, never replayed as keys.
 - **Restore (gitrestore.go)**: one verb `restoreFile` behind three
   doors — tree "Git restore…" (repo files only), tab menu, ≡ Git
   "Restore file (discard changes)…". `checkout HEAD --` (same as the
@@ -1870,7 +1877,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   rows only. Paint = `FindMatch` + bold after the row.
 - **Keyboard focus (treenav.go, N-196)**: whatever takes the user to a file or
   to a place in the open one gives the keyboard to the editor (`openFile`,
-  `switchToTab`, `treeYieldsToJump` for anything that ends in `MarkJump`). Only
+  `switchToTab`, `listsYieldToJump` for anything that ends in `MarkJump`). Only
   a click on a file's row keeps it in the tree.
 - **Marks (treemarks.go)**: the tick borrows the row's leading blank cell
   (`TestMarks_TickCostsNoWidth`); keyed by PATH; `MarkedNodes` walks the

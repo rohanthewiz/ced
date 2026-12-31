@@ -188,7 +188,7 @@ func metaAccels() []metaAccel {
 		// allowlist the same day — before that the browser kept it for
 		// the address bar (see the file comment's host list).
 		{key: 'l', action: (*App).menuGoToLine, label: "Go to line"},
-		{key: 'g', action: (*App).menuToggleGitPanel, label: "Git panel"},
+		{key: 'g', action: (*App).leaderGitPanel, label: "Git panel"},
 		// ⌘E is the recent-files ring (recentfiles.go), added once 3.4
 		// gave it a picker to open — the VS Code / GoLand spelling, where
 		// the gesture people actually perform is ⌘E-Enter to flip back to

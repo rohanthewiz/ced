@@ -258,7 +258,7 @@ func leaderBindings() []leaderBinding {
 		// both are collapsed. No menu rows for these two: resize's
 		// primary surface is dragging the panel header, same as the
 		// sidebar splitter.
-		{key: 'g', action: (*App).menuToggleGitPanel, label: "Git panel"},
+		{key: 'g', action: (*App).leaderGitPanel, label: "Git panel"},
 		// 'G' commits every change in the project (gitcommitall.go) —
 		// the shifted twin of the panel that lists those changes, the
 		// way 'T' is the tree's: 'g' shows what changed, 'G' records it.

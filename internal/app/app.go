@@ -3760,6 +3760,13 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 			}
 			return
 		}
+		// The git panel has no use for text, and the buffer behind it is
+		// not where the user is. A copied FILE still pastes: that goes to
+		// a folder.
+		if ev.Rune() == 'v' && a.clipKind != clipFile && a.gitPanelPasteTarget() {
+			a.flash(gitPanelPasteNote)
+			return
+		}
 		// A live git log detail selection owns Cmd+C: the release already
 		// copied it, and falling through to cmdCopy would replace that
 		// text with the active file's path — the reflexive ⌘C after a
@@ -3883,9 +3890,15 @@ func (a *App) handleKey(ev *tcell.EventKey) {
 		return
 	}
 
-	// A running pre-commit survey owns the keyboard on the same terms:
-	// the git panel is furniture until the user starts a walk, and a
-	// walk is a pager they are driving with n / p / space. The placement
+	// The git panel's list of changed files likewise: arrows move among
+	// them and Enter opens one (gitpanelkeys.go).
+	if a.gitPanel.open && a.gitPanel.focused {
+		a.handleGitPanelKey(ev)
+		return
+	}
+
+	// A running pre-commit survey owns the keyboard on the same terms: a
+	// walk is a pager driven with n / p / space. The placement
 	// is the point — every global gesture above still works from inside
 	// the survey, and a single Esc ends it (see the Esc block), so the
 	// mode can never trap the keyboard. See gitpanelwalk.go.
@@ -4470,8 +4483,9 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 		// thing you just spotted, and a walk still holding n / p would
 		// type its verbs into that fix. The reviewed marks stay, so the
 		// header button says "Resume 3/7 ▶" when you come back.
-		if a.gitPanel.walk && !a.gitPanelContains(x, y) {
+		if !a.gitPanelContains(x, y) {
 			a.stopGitPanelWalk()
+			a.gitPanel.focused = false // …and the file list's focus
 		}
 		// The generic dock header is claimed before the panel it belongs
 		// to: it carries the ✕ — the only mouse path to putting the panel
@@ -5308,7 +5322,7 @@ func (a *App) openFile(path string) {
 			}
 			a.activeTab = i
 			a.settleSplit()
-			a.treeFocus = false // see treenav.go's focus rules
+			a.listsYieldKeys() // see treenav.go's focus rules
 			a.touchRecentFile(path)
 			return
 		}
@@ -5325,7 +5339,7 @@ func (a *App) openFile(path string) {
 	a.tabs = append(a.tabs, t)
 	a.activeTab = len(a.tabs) - 1
 	a.settleSplit()
-	a.treeFocus = false // see treenav.go's focus rules
+	a.listsYieldKeys() // see treenav.go's focus rules
 	// After the tab exists, so the ring only ever names files the editor
 	// actually got open — a NewTab that failed above returned already.
 	a.touchRecentFile(path)
@@ -6265,6 +6279,7 @@ func (a *App) draw() {
 		return
 	}
 
+	a.listsYieldToJump()
 	if a.sidebarShown {
 		// Auto-fit first: it may change sidebarWidth, and every rect
 		// helper below (tab bar, editor, panels, splitter) reads that. A
@@ -6279,7 +6294,6 @@ func (a *App) draw() {
 		} else {
 			a.tree.ActiveFile = ""
 		}
-		a.treeYieldsToJump()
 		// Same re-sync for the keyboard-focus flag: the render is the
 		// only consumer, and pushing it here beats chasing every place
 		// treeFocus flips.
@@ -6360,6 +6374,11 @@ func (a *App) draw() {
 	// panel; the find bar and the overlays below still take it back when
 	// they own the keyboard.
 	a.drawDiffEditCursor()
+	// While the git panel has the keyboard its rows show where it is, and a
+	// cursor left in the editor would say the keys go there.
+	if a.gitPanelHasKeys() {
+		a.screen.HideCursor()
+	}
 	// The generic dock header, for the tools that do not paint their
 	// own. After the panels, so a rule is never covered by the content
 	// it labels. See toolheader.go.

@@ -426,6 +426,14 @@ The file tree on the left, the git panel across the bottom:
  [ ]  M internal/app/a…   ┃ index baf0290..62b00c7 100644
 ```
 
+**The git panel opens with the keyboard.** `↑` / `↓` move through the
+changed files (`Home` / `End` for the first and last), and the diff beside
+them follows. `PgUp` / `PgDn` page the diff, and `Enter` opens the file at
+the change you're looking at. A `▸` in front of the file says the panel has
+the keyboard. Click in the editor to type there with the panel still up;
+`Esc g` or a click in the panel goes back to it, and `Esc g` once more
+closes it.
+
 **Resizing**: drag the splitter beside a left- or right-docked panel, or
 the header rule of a bottom-docked one. `Esc =` and `Esc -` step whatever
 you're working in.

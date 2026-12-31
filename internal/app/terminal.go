@@ -803,7 +803,7 @@ func (a *App) shrinkTermPanel() {
 
 // growBottomPanel / shrinkBottomPanel are the Esc-= / Esc-- targets.
 // They resize THE TOOL THE KEYBOARD IS IN when one has it (a focused
-// terminal or chat, a focused tree), and otherwise whatever the bottom
+// terminal or chat, a focused tree or git panel), and otherwise whatever the bottom
 // edge is showing — which is exactly what they did before every tool
 // became movable, since back then the only resizable panels were down
 // there. Aiming at focus first is what keeps the leader meaning "more of
@@ -829,6 +829,8 @@ func (a *App) resizeTargetDock() dockSide {
 		return a.toolDock(toolChat)
 	case a.sidebarShown && a.treeFocus:
 		return a.toolDock(toolProject)
+	case a.gitPanelHasKeys():
+		return a.toolDock(toolGit)
 	}
 	return dockBottom
 }

@@ -47,10 +47,14 @@ package app
 
 // openGitPanelTool puts the changes panel up and refreshes it
 // immediately, so the list reflects this instant rather than the last
-// 10-second tick.
+// 10-second tick. The list gets the keyboard, except when a remembered
+// layout is what opens it: that user is starting in the editor.
 func (a *App) openGitPanelTool() {
 	a.gitPanel.open = true
 	a.refreshGitPanelFiles()
+	if !a.toolLayoutLoading {
+		a.focusGitPanel()
+	}
 }
 
 // closeGitPanelTool collapses the panel. A survey cannot outlive the
@@ -58,6 +62,7 @@ func (a *App) openGitPanelTool() {
 // reopening offers "Resume 3/7 ▶".
 func (a *App) closeGitPanelTool() {
 	a.gitPanel.open = false
+	a.gitPanel.focused = false
 	a.stopGitPanelWalk()
 }
 

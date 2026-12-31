@@ -417,7 +417,7 @@ func (a *App) diffEditBegin(surf diffSurface, t *editor.Tab, old []string, label
 	// The keys go to the tab now: take them from every surface that could
 	// be holding them (the click-where-you-type rule, done for a door
 	// that may not be a click).
-	a.treeFocus = false
+	a.listsYieldKeys()
 	a.term.focused = false
 	a.chat.focused = false
 	a.stopGitPanelWalk()
@@ -484,7 +484,7 @@ func (a *App) diffEditLost() bool {
 		return true
 	}
 	if a.treeFocus || (a.term.open && a.term.focused) || (a.chat.open && a.chat.focused) ||
-		(a.gitPanel.open && a.gitPanel.walk) {
+		(a.gitPanel.open && (a.gitPanel.walk || a.gitPanel.focused)) {
 		return true
 	}
 	return s.lines != nil && !sameSlice(a.diffEditSurfaceLines(s.surf), s.lines)

@@ -38,7 +38,8 @@
 // Whatever takes the user to a file hands the focus back to the editor: a
 // click outside the sidebar, opening a file or switching to one from anywhere
 // (openFile, switchToTab), and a jump inside the one that is open, such as Go to
-// line or a find hit (treeYieldsToJump). Typing is meant for the text then, and
+// line or a find hit (listsYieldToJump). The git panel's file list follows the
+// same rule (gitpanelkeys.go). Typing is meant for the text then, and
 // before N-196 it was taken for a search in the tree. The one exception is a
 // click on a file's row: it opens the file and keeps the keyboard here, so that
 // arrows go on from there.
@@ -68,18 +69,25 @@ func (a *App) menuFocusTree() {
 	a.focusTree()
 }
 
-// treeYieldsToJump gives the keyboard to the editor when the caret has just been
-// taken somewhere there. Every jump ends in Tab.MarkJump and is shown by the
-// frame after it, so the frame is the one place that sees them all.
-func (a *App) treeYieldsToJump() {
-	if !a.treeFocus {
+// listsYieldKeys gives the keyboard to the editor from the two lists of files
+// that can hold it, the tree and the git panel's.
+func (a *App) listsYieldKeys() {
+	a.treeFocus = false
+	a.gitPanel.focused = false
+}
+
+// listsYieldToJump does so when the caret has just been taken somewhere in the
+// editor. Every jump ends in Tab.MarkJump and is shown by the frame after it, so
+// the frame is the one place that sees them all.
+func (a *App) listsYieldToJump() {
+	if !a.treeFocus && !a.gitPanel.focused {
 		return
 	}
 	// Without rows no frame will show the jump, and it would be pending, and
 	// take the focus, forever.
 	if tab := a.activeTabPtr(); tab != nil && tab.JumpPending() {
 		if _, _, _, h := a.editorRect(); h > 0 {
-			a.treeFocus = false
+			a.listsYieldKeys()
 		}
 	}
 }
@@ -92,6 +100,7 @@ func (a *App) focusTree() {
 	a.treeFocus = true
 	a.term.focused = false
 	a.chat.focused = false
+	a.gitPanel.focused = false
 	rows := a.tree.VisibleNodes()
 	if len(rows) == 0 {
 		a.tree.Selected = nil

@@ -132,7 +132,7 @@ func withLink(spans []mdSpan, dest string) []mdSpan {
 // thing is not a link at all, but "[notes](my notes.md)" is a common slip
 // and what it means is plain.
 func mdLinkDest(raw string) string {
-	s := strings.TrimSpace(raw)
+	s := strings.TrimSpace(strings.ReplaceAll(raw, "\n", " ")) // no line break here (mdJoinLines)
 	if strings.HasPrefix(s, "<") {
 		if end := strings.IndexByte(s, '>'); end > 0 {
 			return mdUnescape(s[1:end])
@@ -213,22 +213,25 @@ const mdMaxTagLen = 1000
 
 // mdHTMLTag is what the preview takes from an opening HTML tag: the
 // "#fragment" names it defines (an id on any element, or a name on an <a>),
-// where an <a href> goes, and the file and label of an <img>. next is the
-// index just past the tag.
+// where an <a href> goes, the file and label of an <img>, and the file of a
+// <source> with the pages it is for, "dark" or "light" (markdownhtml.go). name
+// is the element's, in lower case, and next the index just past the tag.
 //
 // anchor says the tag is an anchor and nothing else, <a name="x">, with
 // nothing for a reader to see.
 type mdHTMLTag struct {
+	name     string
 	names    []string
 	href     string
 	src, alt string
+	scheme   string
 	anchor   bool
 	next     int
 }
 
-// parseHTMLTag reads the HTML tag at rs[i], reporting false when there is
-// none or it says nothing the preview uses. Any element but an <a> or an
-// <img> keeps showing, like the rest of the document's HTML.
+// parseHTMLTag reads the opening HTML tag at rs[i], reporting false when there
+// is none. What to make of it is the caller's business: most elements keep
+// showing, like the rest of the document's HTML.
 //
 // An <img>'s width and height are left aside: they are pixels on a web page,
 // and the page here gives every image the room its shape needs
@@ -237,12 +240,13 @@ func parseHTMLTag(rs []rune, i int) (mdHTMLTag, bool) {
 	if i+1 >= len(rs) || !unicode.IsLetter(rs[i+1]) {
 		return mdHTMLTag{}, false
 	}
-	m := mdHTMLTagRe.FindStringSubmatch(string(rs[i:min(i+mdMaxTagLen, len(rs))]))
+	// A line break in the text (mdJoinLines) is only space inside a tag.
+	m := mdHTMLTagRe.FindStringSubmatch(strings.ReplaceAll(string(rs[i:min(i+mdMaxTagLen, len(rs))]), "\n", " "))
 	if m == nil {
 		return mdHTMLTag{}, false
 	}
-	isA, isImg := strings.EqualFold(m[1], "a"), strings.EqualFold(m[1], "img")
-	tag := mdHTMLTag{next: i + utf8.RuneCountInString(m[0])}
+	tag := mdHTMLTag{name: strings.ToLower(m[1]), next: i + utf8.RuneCountInString(m[0])}
+	isA, isImg, isSource := tag.name == "a", tag.name == "img", tag.name == "source"
 	isLink := false
 	for _, attr := range mdHTMLAttrRe.FindAllStringSubmatch(m[2], -1) {
 		// Only one of the three groups took part. "&amp;" is how a URL's
@@ -256,30 +260,18 @@ func parseHTMLTag(rs []rune, i int) (mdHTMLTag, bool) {
 		case key == "alt" && isImg:
 			// One line, like a fold's summary: "&#10;" is a line break here.
 			tag.alt = strings.Join(strings.Fields(val), " ")
+		case key == "srcset" && isSource:
+			tag.src = mdFirstOfSet(val)
+		case key == "media" && isSource:
+			if m := mdSchemeRe.FindStringSubmatch(val); m != nil {
+				tag.scheme = strings.ToLower(m[1])
+			}
 		case val != "" && (key == "id" || key == "name" && isA):
 			tag.names = append(tag.names, val)
 		}
 	}
 	tag.anchor = isA && !isLink && len(tag.names) > 0
-	return tag, tag.href != "" || tag.src != "" || len(tag.names) > 0
-}
-
-// anchorTagClose finds the </a> that ends an anchor whose tag stops at
-// from, or -1. Old documents leave anchors unclosed, so the search gives
-// up at the next <a …>: a </a> beyond that one is not ours to swallow.
-func anchorTagClose(rs []rune, from int) int {
-	for j := from; j+3 < len(rs); j++ {
-		if rs[j] != '<' {
-			continue
-		}
-		switch tag := strings.ToLower(string(rs[j : j+4])); {
-		case tag == "</a>":
-			return j
-		case strings.HasPrefix(tag, "<a "):
-			return -1
-		}
-	}
-	return -1
+	return tag, true
 }
 
 // MDRowForAnchor finds the display row a "#fragment" names (given without

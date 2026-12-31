@@ -1207,17 +1207,21 @@ func hoverReflow(src []string, markdown bool) []string {
 	// sections is three blank lines by now, and markdown reads any run
 	// of them as one break. A blank inside a fence is exempt — it is part
 	// of the code — and is the only kind of blank render leaves false.
-	kept := out[:0]
+	kept := make([]string, 0, len(out))
 	for i, ln := range out {
 		if !render[i] {
 			kept = append(kept, ln)
 			continue
 		}
-		ln = hoverInline(ln)
-		if ln == "" && len(kept) > 0 && kept[len(kept)-1] == "" {
-			continue
+		// Some servers write their line breaks as <br>, and one line is then
+		// several. Those can outnumber the lines still to be read from out,
+		// which is why kept is a list of its own.
+		for part := range strings.SplitSeq(hoverInline(ln), "\n") {
+			if part = strings.TrimRight(part, " "); part == "" && len(kept) > 0 && kept[len(kept)-1] == "" {
+				continue
+			}
+			kept = append(kept, part)
 		}
-		kept = append(kept, ln)
 	}
 	return kept
 }

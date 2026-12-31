@@ -1778,9 +1778,16 @@ and quotes:
 - **Tags that centre** what is between them (`<p align="center">`,
   `<div align="center">`, `<center>`) are left out, and what they centre is
   at the left like everything else.
-- **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written,
-  except images, [links](#links-in-the-markdown-preview) and a `<details>`
-  block, which opens and closes the same way.
+- **Line breaks**: a line ending in two spaces or a backslash ends there, and
+  so does one with a `<br>`, in a table cell as well.
+- **HTML tags that say what markdown can** are drawn as the markdown would be:
+  `<h1>` to `<h6>`, `<b>`, `<i>`, `<s>`, `<code>`, `<kbd>`, `<hr>` and the
+  like. A `<picture>` is its image, or the one it has for dark or for light
+  pages, whichever your theme makes this one.
+- **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written
+  (`<sup>`, `<table>`), except images,
+  [links](#links-in-the-markdown-preview) and a `<details>` block, which
+  opens and closes the same way.
 
 ### Images
 

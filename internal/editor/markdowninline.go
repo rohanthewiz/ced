@@ -34,9 +34,14 @@
 //     which is the dependency this file exists to avoid. The exceptions
 //     lose nothing by it: <a href="x">text</a> is drawn as the link it is
 //     and <img src="x" alt="text"> as the image, <a name="x"> becomes a "#x"
-//     target and disappears (all markdownlinks.go), and so do comments
+//     target and disappears (all markdownlinks.go), tags that markdown has a
+//     twin for are drawn as that (markdownhtml.go), and comments
 //     (markdowncomment.go) and the pair of tags that centres something
-//     (markdowncenter.go).
+//     (markdowncenter.go) disappear.
+//
+// A '\n' in the text is a line break the author asked for, which mdJoinLines
+// and <br> put there and wrapCells acts on. The ends of source lines never get
+// here: they are spaces by then.
 
 package editor
 
@@ -87,7 +92,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 		if r == '`' {
 			run := runLen(rs, i, '`')
 			if end := findRun(rs, i+run, '`', run); end >= 0 {
-				body := strings.TrimSpace(string(rs[i+run : end]))
+				body := strings.TrimSpace(strings.ReplaceAll(string(rs[i+run:end]), "\n", " "))
 				emit([]mdSpan{{text: body, style: p.inline}})
 				i = end + run
 				continue
@@ -144,24 +149,49 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 					// Only a whole one, with something in it to click.
 					// Dropping the tags of any other would lose the
 					// destination and say nothing.
-					if end := anchorTagClose(rs, tag.next); end >= 0 && strings.TrimSpace(string(rs[tag.next:end])) != "" {
+					if end := tagClose(rs, tag.next, "a"); end >= 0 && strings.TrimSpace(string(rs[tag.next:end])) != "" {
 						emit(withLink(parseNested(string(rs[tag.next:end]), p.link, p, refs, depth), tag.href))
-						i = end + len("</a>")
+						i = end + mdTagEndLen("a")
 						continue
 					}
 				}
-				if tag.src != "" {
+				if tag.name == "img" && tag.src != "" {
 					emit(mdImageSpans(tag.alt, tag.src, p))
 					i = tag.next
 					continue
 				}
 				if tag.anchor {
 					i = tag.next
-					if end := anchorTagClose(rs, tag.next); end >= 0 {
+					if end := tagClose(rs, tag.next, "a"); end >= 0 {
 						emit(parseNested(string(rs[tag.next:end]), base, p, refs, depth))
-						i = end + len("</a>")
+						i = end + mdTagEndLen("a")
 					}
 					continue
+				}
+				if tag.name == "br" {
+					lit.WriteByte('\n')
+					i = tag.next
+					continue
+				}
+				if tag.name == "picture" {
+					if img, next, ok := mdPictureAt(rs, tag.next, p.darkPage()); ok {
+						emit(mdImageSpans(img.alt, img.src, p))
+						i = next
+						continue
+					}
+				}
+				if st, ok := mdTagStyle(tag.name, base, p); ok && rs[tag.next-2] != '/' {
+					if end := tagClose(rs, tag.next, tag.name); end >= 0 && strings.TrimSpace(string(rs[tag.next:end])) != "" {
+						if mdIsHeadingName(tag.name) {
+							lit.WriteByte('\n') // a line of its own
+						}
+						emit(parseNested(string(rs[tag.next:end]), st, p, refs, depth))
+						if mdIsHeadingName(tag.name) {
+							lit.WriteByte('\n')
+						}
+						i = end + mdTagEndLen(tag.name)
+						continue
+					}
 				}
 				// Any other tag is shown, so its '<' falls through to be
 				// read as the literal text it always was.
@@ -247,7 +277,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 // be shown it goes below the text, and this is its caption
 // (markdownpicture.go).
 func mdImageSpans(alt, dest string, p mdPalette) []mdSpan {
-	label := strings.TrimSpace(alt)
+	label := strings.TrimSpace(strings.ReplaceAll(alt, "\n", " "))
 	if label == "" {
 		label = "image"
 	}
@@ -260,6 +290,8 @@ func mdImageSpans(alt, dest string, p mdPalette) []mdSpan {
 // styles thrown away, so it exists for callers that draw markdown into
 // a plain text box (the LSP hover tooltip) and should agree with the
 // preview on every rune without keeping a second scanner in step.
+//
+// A <br> in it is a "\n" in the result.
 //
 // It does not know about blocks: a list marker, heading marker or
 // indentation passes through as the literal text it is.
@@ -412,7 +444,7 @@ func isMDPunct(r rune) bool {
 // inside identifiers from opening emphasis, and to keep a bare URL from
 // being recognised mid-word.
 func isMDBoundary(r rune) bool {
-	return r == ' ' || r == '\t' || strings.ContainsRune("([{<\"'*_~-,;:!?", r)
+	return r == ' ' || r == '\t' || r == '\n' || strings.ContainsRune("([{<\"'*_~-,;:!?", r)
 }
 
 // isMDAutolink reports whether the body of a <…> is a URL rather than an
@@ -452,5 +484,5 @@ func bareURLLen(rs []rune, i int) int {
 
 // isMDURLEnd reports whether r terminates a bare URL.
 func isMDURLEnd(r rune) bool {
-	return r == ' ' || r == '\t' || r == '<' || r == '>' || r == '`' || r == '"'
+	return r == ' ' || r == '\t' || r == '\n' || r == '<' || r == '>' || r == '`' || r == '"'
 }

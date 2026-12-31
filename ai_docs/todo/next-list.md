@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-212**
+**Next ID: N-213**
 
 ## Open
 
@@ -49,13 +49,6 @@ plus the LSP work done in the seeding session itself
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
 
-- **N-208** · raised `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` · value low
-  **Other tags beside a README's logo are shown as written.** What is left on such a
-  page after N-207, by how often it is in the READMEs of the Go module cache: `<br>`
-  (over 400), `<h1>` … `<h6>` around the project's name, `<code>` / `<em>` / `<b>`, and
-  `<picture>` with a `<source>` for dark mode. Each has a markdown twin, as `<img>` had:
-  a line break, a heading, a span's style, and for `<picture>` the `<img>` in it.
-
 - **N-210** · raised `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` · value low
   **Through tmux on a slow ssh, typing still waits for a photo.** N-209 has ced send a
   picture only as fast as the terminal says it arrives. tmux answers that question
@@ -64,6 +57,14 @@ plus the LSP work done in the seeding session itself
   `"images": "on"`, since ced shows no pictures in tmux otherwise. A smaller budget there
   would shorten the wait and cost sharpness on every line, fast ones too. Do it when
   someone runs into it.
+
+- **N-212** · raised `2026-1231-1330-n208-html-tags-with-a-markdown-twin` · value low
+  **`&nbsp;`, `&lt;` and the like are shown as written on a markdown page.** Markdown
+  has them mean the character, everywhere but in code. They are in 19 of the 1,479
+  READMEs of the Go module cache, `&nbsp;` most, between the links under a logo. Only
+  attributes and diagrams decode them so far (`html.UnescapeString`). It belongs in
+  `parseInline`, beside the backslash escapes, and a `<code>` pair needs it as well: a
+  `<` can't be written there any other way. The LSP hover box would get it too.
 
 ## Validate
 
@@ -389,6 +390,16 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-1330-n208-html-tags-with-a-markdown-twin` —
+  **N-208** · raised `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` · value low —
+  **Other tags beside a README's logo were shown as written.** `<h1>` … `<h6>`, `<br>`,
+  `<hr>`, the tags for bold, italic, struck and code, and `<picture>` are drawn as their
+  markdown twins now (`markdownhtml.go`). One twin wasn't there: the preview ignored
+  markdown's own line break, two spaces or a backslash at a line's end, and draws it now.
+  A heading shows its image, or a logo in an `<h1>` would have gone. In 1,479 READMEs of
+  the Go module cache no such tag shows outside code any more, and all 914,249 other
+  words are still there. Seen in the real binary.
 
 - closed 2026-12-31, `2026-1231-1330-n208-html-tags-with-a-markdown-twin` —
   **N-211** · raised `2026-1231-1330-n208-html-tags-with-a-markdown-twin` · value medium —

@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -954,6 +955,16 @@ func TestHoverLines_ReflowsProseParagraphs(t *testing.T) {
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("hoverLines =\n%q\nwant\n%q", got, want)
+	}
+}
+
+// TestHoverLines_BreaksWrittenAsTags: a <br> starts a line, and a hover of more
+// lines than it had to begin with loses none of them.
+func TestHoverLines_BreaksWrittenAsTags(t *testing.T) {
+	got := hoverLines("a<br>b<br/>c<br><br><br>d\n\ne `<br>`\n\nf", true)
+	want := []string{"a", "b", "c", "", "d", "", "e <br>", "", "f"}
+	if !slices.Equal(got, want) {
+		t.Errorf("hoverLines = %q, want %q", got, want)
 	}
 }
 

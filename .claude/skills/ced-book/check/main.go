@@ -52,9 +52,9 @@ var (
 	// diagramRe is the opening fence of a diagram.
 	diagramRe = regexp.MustCompile("^\\s*(?:```+|~~~+)\\s*(?i:mermaid)\\b")
 	// rawRe is a DRAWN row that still has its markup: a box, GitHub alert,
-	// fold or comment that isn't written quite right. Quote bars may stand before it. A space may not: code rows
+	// fold, comment or heading tag that isn't written quite right. Quote bars may stand before it. A space may not: code rows
 	// have one, and markup shown in code is meant to be seen.
-	rawRe = regexp.MustCompile(`^(?:▎ )*(?:!!!|\?\?\?\+?|\[!\w+\]|<!--|</?details|<summary)(?:[\s>]|$)`)
+	rawRe = regexp.MustCompile(`^(?:▎ )*(?:!!!|\?\?\?\+?|\[!\w+\]|<!--|</?details|<summary|</?h[1-6])(?:[\s>]|$)`)
 	// buriedRe is a list item or table row with a page link that does not
 	// open it, which the contents list passes over: "- **[A](a.md)**".
 	buriedRe = regexp.MustCompile(`^\s*(?:(?:[-*+]|\d+[.)])\s+[^\[\s]|\|).*\]\([^)]*\.(?:md|markdown)[)#>]`)

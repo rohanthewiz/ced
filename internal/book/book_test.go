@@ -99,6 +99,19 @@ func TestLoad_FileNamesOrderTheRest(t *testing.T) {
 		"part|X|part/x.md")
 }
 
+// TestLoad_HeadingTagsAreTitles: a cover that centres its title can only do it with
+// a tag, and the title is that all the same, not the first heading after it.
+func TestLoad_HeadingTagsAreTitles(t *testing.T) {
+	dir := write(t, map[string]string{
+		"README.md": "<div align=\"center\"><h1 class=\"x\">My <b>Book</b></h1></div>\n\n## Install\n",
+		"1.md":      "<h2 align=\"center\">\n  <img src=\"a.png\" alt=\"Logo\">\n  One<br>and\n  a half\n</h2>\n\n# Later\n",
+		"2.md":      "<h1><img src=\"a.png\" alt=\"Logo\"></h1>\n\n# Two\n",
+		"3.md":      "<h1>never closed\n\n# Three</h1>\n",
+		"4.md":      "<h1>a</h2>\n# Four\n",
+	})
+	want(t, outline(t, dir), "|My Book|README.md", "|One and a half|1.md", "|Two|2.md", "|Three|3.md", "|Four|4.md")
+}
+
 // TestLoad_CommentsAreNotRead pins that a commented-out chapter is out of
 // the list, that a comment above the title doesn't hide it, and that one
 // left open, or shown in a code span, hides nothing.

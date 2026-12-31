@@ -35,7 +35,8 @@
 // a language), block quotes to any depth, ordered / unordered / task
 // lists, GFM pipe tables, thematic breaks, YAML front matter, and the
 // inline run — emphasis, strong, strikethrough, code spans, links,
-// images and autolinks. Links may be inline or by reference
+// images, autolinks and line breaks, and the HTML tags that say one of these
+// (markdownhtml.go). Links may be inline or by reference
 // (markdownrefs.go). Mermaid diagrams are drawn (markdownmermaid.go), and
 // images where the terminal can show them (markdownpicture.go). It
 // is a READER, so nothing here is round-trippable and nothing needs to be:

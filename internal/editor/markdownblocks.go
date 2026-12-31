@@ -170,7 +170,9 @@ func (r *mdRenderer) textCells(src int, spans []mdSpan) []mdCell {
 	if r.collect || len(cells) == 0 {
 		return cells
 	}
-	n := r.texts.add(mdText{src: src + r.srcBase, s: mdSpansText(spans), closed: r.closed})
+	// A line break is a space to a search, as the end of any other row is.
+	s := strings.ReplaceAll(mdSpansText(spans), "\n", " ")
+	n := r.texts.add(mdText{src: src + r.srcBase, s: s, closed: r.closed})
 	for i := range cells {
 		cells[i].at.text = int32(n)
 	}
@@ -243,6 +245,9 @@ func (r *mdRenderer) block(i int) int {
 		return next
 	}
 	if next, ok := r.fold(i); ok {
+		return next
+	}
+	if next, ok := r.htmlHeading(i); ok {
 		return next
 	}
 	if next, ok := r.admonition(i); ok {
@@ -403,6 +408,9 @@ func (r *mdRenderer) heading(src, lvl int, text string) {
 	case 2:
 		r.emit(-1, repeatCells('─', r.width, r.pal.rule2))
 	}
+	// Below the rule: the rule is part of the heading, the image is not. A logo
+	// is in one more often than anywhere else.
+	r.pictures(spans, 0)
 }
 
 // thematicBreak renders "---" / "***" / "___" as a full-width rule.
@@ -644,7 +652,7 @@ func (r *mdRenderer) listItem(i int) int {
 		if mdIndentOf(ln) <= indent || r.closesFold(ln) {
 			break
 		}
-		text = append(text, strings.TrimSpace(ln))
+		text = append(text, ln)
 	}
 
 	pad := strings.Repeat("  ", level)
@@ -655,7 +663,7 @@ func (r *mdRenderer) listItem(i int) int {
 	} else {
 		head = append(head, styleCells(marker+" ", r.pal.bullet)...)
 	}
-	body := strings.Join(text, " ")
+	body := mdJoinLines(text)
 
 	// A task box replaces the "[ ]" the source spells out. Three cells
 	// either way, so a mixed list stays aligned.
@@ -677,14 +685,39 @@ func (r *mdRenderer) listItem(i int) int {
 	return j
 }
 
-// paragraph consumes a run of prose, joining its lines the way markdown
-// does (a single newline is a space) and word-wrapping the result.
+// mdJoinLines makes one text of the source lines of a paragraph or a list item,
+// the way markdown does: where a line ends means nothing, unless it ends in two
+// spaces or a backslash, and then the author wants the break. That one is a "\n"
+// in the text, as a <br> is.
+func mdJoinLines(lines []string) string {
+	var b strings.Builder
+	for i, ln := range lines {
+		text := strings.TrimSpace(ln)
+		if i == len(lines)-1 {
+			b.WriteString(text) // nothing below to break from
+			break
+		}
+		sep := byte(' ')
+		if strings.HasSuffix(ln, "  ") {
+			sep = '\n'
+		} else if slashes := len(ln) - len(strings.TrimRight(ln, `\`)); slashes%2 == 1 {
+			text, sep = text[:len(text)-1], '\n' // two are an escaped one
+		}
+		b.WriteString(text)
+		b.WriteByte(sep)
+	}
+	return b.String()
+}
+
+// paragraph consumes a run of prose, joining its lines (mdJoinLines) and
+// word-wrapping the result.
 //
 // It also owns SETEXT headings, because they can only be recognised from
 // inside a paragraph: "Title" followed by "===" is a heading, and the
 // same "===" after a blank line is nothing at all.
 func (r *mdRenderer) paragraph(i int) int {
 	var parts []string
+	inLink := false
 	j := i
 	for ; j < len(r.lines); j++ {
 		ln := r.lines[j]
@@ -695,24 +728,30 @@ func (r *mdRenderer) paragraph(i int) int {
 			break // before the next question: a rule here is under no title
 		}
 		if lvl, ok := mdSetextRule(ln); ok && len(parts) > 0 {
-			r.heading(i, lvl, strings.Join(parts, " "))
+			r.heading(i, lvl, mdJoinLines(parts))
 			return j + 1
 		}
 		// A block that can interrupt a paragraph ends it. A line that
 		// could be a setext rule never gets here as a thematic break —
 		// the branch above already claimed that case.
 		if j > i && mdStartsBlock(ln) {
-			break
+			if _, _, _, heading := mdHeadingTag(ln); !heading || !inLink {
+				break
+			}
 		}
-		parts = append(parts, strings.TrimSpace(ln))
+		parts = append(parts, ln)
+		inLink = mdLinkStaysOpen(ln, inLink)
 	}
 	if len(parts) == 0 {
 		return j + 1
 	}
-	text := strings.Join(parts, " ")
+	text := mdJoinLines(parts)
 	spans := r.inline(text, r.pal.base)
-	if strings.TrimSpace(mdSpansText(spans)) == "" && (len(r.pending) > 0 || strings.Contains(text, mdCommentOpen)) {
-		return j // anchors, which mark what comes next, or comments: nothing to draw
+	if s := mdSpansText(spans); strings.TrimSpace(s) == "" &&
+		(len(r.pending) > 0 || strings.Contains(text, mdCommentOpen) || strings.Contains(s, "\n")) {
+		// Anchors, which mark what comes next, comments, or a <br> between two
+		// blocks, which are apart already: nothing to draw.
+		return j
 	}
 	r.emitWrapped(i, nil, nil, spans)
 	r.pictures(spans, 0)
@@ -787,10 +826,12 @@ func (r *mdRenderer) table(i, cols int, aligns []int) int {
 	lens := make([][]int, cols)
 	for _, rw := range rows {
 		for c := 0; c < cols && c < len(rw.cells); c++ {
-			n, word := mdVisibleLen(rw.cells[c], r.pal, r.refs)
-			widths[c] = max(widths[c], n)
+			// The lines of a cell with breaks in it wrap each on its own, so
+			// they count as if they were cells one below the other.
+			lines, word := mdVisibleLen(rw.cells[c], r.pal, r.refs)
+			widths[c] = max(widths[c], slices.Max(lines))
 			words[c] = max(words[c], word)
-			lens[c] = append(lens[c], n)
+			lens[c] = append(lens[c], lines...)
 		}
 	}
 	// " x │ " per column: one pad each side plus a separator between.
@@ -891,8 +932,8 @@ func (r *mdRenderer) table(i, cols int, aligns []int) int {
 const mdTallRow = 3
 
 // fitColumns narrows widths, each column's natural width, until the set
-// takes no more than avail. lens holds the length of every cell of a
-// column, words its longest word.
+// takes no more than avail. lens holds the length of every line there is in
+// a column before any wrapping, words its longest word.
 //
 // Every column starts at its longest word, so a path or an identifier
 // stays in one piece: half a path is worth less than a taller row. What is
@@ -1056,6 +1097,10 @@ func alignCells(cells []mdCell, width, align int, pad tcell.Style) []mdCell {
 // breaking any single word longer than the line (a URL, a long
 // identifier) rather than letting it run off the pane.
 //
+// A '\n' ends the line wherever it is, and is on no row itself. Two of them
+// leave an empty one, and so do more, as any number of blank lines is one blank
+// between blocks. At either end of the text there is nothing to part.
+//
 // It is the only code that breaks a link in two, so it is also what marks
 // the second half (mdCell.cont): whatever is then done with the lines, the
 // mark is on the cell that needs it.
@@ -1066,6 +1111,7 @@ func wrapCells(cells []mdCell, width int) [][]mdCell {
 	var out [][]mdCell
 	var line []mdCell
 	var word []mdCell
+	fresh := true // nothing since the start or the last break
 
 	flushWord := func() {
 		if len(word) == 0 {
@@ -1089,6 +1135,17 @@ func wrapCells(cells []mdCell, width int) [][]mdCell {
 	}
 
 	for _, c := range cells {
+		if c.r == '\n' {
+			flushWord()
+			switch n := len(out); {
+			case len(line) > 0:
+				out, line = append(out, line), nil
+			case fresh && n > 0 && len(out[n-1]) > 0:
+				out = append(out, nil)
+			}
+			fresh = true
+			continue
+		}
 		if c.r == ' ' || c.r == '\t' {
 			flushWord()
 			// A space at a wrap boundary is dropped rather than carried
@@ -1099,10 +1156,14 @@ func wrapCells(cells []mdCell, width int) [][]mdCell {
 			continue
 		}
 		word = append(word, c)
+		fresh = false
 	}
 	flushWord()
 	if len(line) > 0 {
 		out = append(out, line)
+	}
+	if n := len(out); n > 0 && len(out[n-1]) == 0 {
+		out = out[:n-1] // breaks at the end
 	}
 	// Trailing spaces are an artifact of the loop above, never content.
 	for i := range out {
@@ -1137,16 +1198,19 @@ func hardWrap(cells []mdCell, width int) [][]mdCell {
 	return append(out, cells)
 }
 
-// mdVisibleLen is how many columns a cell's text will occupy once its
-// markup is gone, and how many its longest word does — what the table
-// layout has to measure. A word is what wrapCells won't break unless it
-// must: anything between two spaces.
-func mdVisibleLen(s string, p mdPalette, refs mdRefs) (total, word int) {
+// mdVisibleLen is how many columns each line of a cell's text will occupy
+// once its markup is gone, one line unless there are breaks in it, and how many
+// its longest word does — what the table layout has to measure. A word is what
+// wrapCells won't break unless it must: anything between two spaces.
+func mdVisibleLen(s string, p mdPalette, refs mdRefs) (lines []int, word int) {
 	text := mdSpansText(parseInline(s, p.base, p, refs, 0))
 	for _, w := range strings.Fields(text) {
 		word = max(word, cells.Width(w))
 	}
-	return cells.Width(text), word
+	for ln := range strings.SplitSeq(text, "\n") {
+		lines = append(lines, cells.Width(strings.TrimSpace(ln)))
+	}
+	return lines, word
 }
 
 // mdSpansText is the plain text of a run of spans: what will be read,
@@ -1295,11 +1359,15 @@ func mdStartsBlock(s string) bool {
 	if _, _, _, ok := mdListItem(s); ok {
 		return true
 	}
+	if _, _, _, ok := mdHeadingTag(s); ok {
+		return true
+	}
 	return mdQuoteDepth(s) > 0 || mdThematicBreak(s) || mdFoldCloses(s) || mdDetailsRe.MatchString(s) ||
 		mdCommentOpens(s) || mdAdmonitionStarts(s) || mdNoteStarts(s)
 }
 
-// mdThematicBreak recognises "---" / "***" / "___" with optional spaces.
+// mdThematicBreak recognises "---" / "***" / "___" with optional spaces, and
+// <hr>.
 func mdThematicBreak(s string) bool {
 	if mdIndentOf(s) > 3 {
 		return false
@@ -1313,7 +1381,7 @@ func mdThematicBreak(s string) bool {
 			return true
 		}
 	}
-	return false
+	return t[0] == '<' && mdRuleTagRe.MatchString(strings.TrimSpace(s))
 }
 
 // mdQuoteDepth counts the leading ">" markers on a line.
@@ -1348,7 +1416,8 @@ func mdStripQuote(s string) string {
 }
 
 // mdListItem recognises a list marker, returning the indent, the ordered
-// marker ("" for a bullet), and the text after it.
+// marker ("" for a bullet), and the text after it, with the spaces at its end,
+// which may ask for a line break (mdJoinLines).
 func mdListItem(s string) (indent int, marker, rest string, ok bool) {
 	indent = mdIndentOf(s)
 	t := strings.TrimLeft(s, " \t")
@@ -1357,7 +1426,7 @@ func mdListItem(s string) (indent int, marker, rest string, ok bool) {
 	}
 	if c := t[0]; c == '-' || c == '*' || c == '+' {
 		if len(t) > 1 && (t[1] == ' ' || t[1] == '\t') {
-			return indent, "", strings.TrimSpace(t[1:]), true
+			return indent, "", strings.TrimLeft(t[1:], " \t"), true
 		}
 		return 0, "", "", false
 	}
@@ -1380,7 +1449,7 @@ func mdListItem(s string) (indent int, marker, rest string, ok bool) {
 	if err != nil {
 		return 0, "", "", false
 	}
-	return indent, strconv.Itoa(num) + string(t[n]), strings.TrimSpace(t[n+1:]), true
+	return indent, strconv.Itoa(num) + string(t[n]), strings.TrimLeft(t[n+1:], " \t"), true
 }
 
 // mdTaskBox recognises a "[ ]" / "[x]" prefix on a list item's text. The

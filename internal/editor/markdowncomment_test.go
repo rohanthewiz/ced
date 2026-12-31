@@ -29,7 +29,7 @@ func TestRenderMarkdown_CommentsAreHidden(t *testing.T) {
 		{"before a sentence", "a\n<!-- x --> b", []string{"a b"}},
 		{"in a list item", "- a <!-- x -->\n- b", []string{"• a", "• b"}},
 		{"in a quote", "> <!-- x -->\n> a", []string{"▎ a"}},
-		{"in a table", "| a |\n| --- |\n| b <!-- x --> |", []string{"│ a  │", "├────┤", "│ b  │"}},
+		{"in a table", "| a |\n| --- |\n| b <!-- x --> |", []string{"│ a │", "├───┤", "│ b │"}},
 		{"the short forms", "a <!--> b <!---> c", []string{"a b c"}},
 	} {
 		got := renderMD(c.src, 24)

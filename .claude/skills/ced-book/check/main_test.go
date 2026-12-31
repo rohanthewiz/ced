@@ -55,15 +55,15 @@ func TestCheck_Findings(t *testing.T) {
 	got, n := run(t, map[string]string{
 		"README.md": "# Book\n\n- [One](1.md)\n- **[Two](2.md)**\n- [Gone](gone.md)\n- [Spaced](<a b.md>)\n\nAgain: [here](a%20b.md).\n",
 		"1.md": "# One\n\n<!-- never closed\n\n!!! tip\nnot indented\n\n```\n[not a link](nope.md)\n" + strings.Repeat("x", 84) + "\n```\n\n" +
-			"> [!NOTE] Title\n> x\n\n<details>\nno end\n",
+			"> [!NOTE] Title\n> x\n\n<h2>no end\n\n<details>\nno end\n",
 		"2.md": "# Two\n", "3.md": "# Three\n", "a b.md": "# Spaced\n",
 	})
 	fix, look, ok := strings.Cut(got, "\nLook at (2):")
-	if !ok || n != 7 {
+	if !ok || n != 8 {
 		t.Fatalf("%d to fix:\n%s", n, got)
 	}
 	for _, s := range []string{"README.md:5: links to gone.md", "1.md:3: shown as typed: <!--", "1.md:5: shown as typed: !!! tip",
-		"1.md:13: shown as typed: > [!NOTE] Title", "1.md:16: shown as typed: <details>", "2.md: in no contents list", "3.md: in no contents list"} {
+		"1.md:13: shown as typed: > [!NOTE] Title", "1.md:16: shown as typed: <h2>", "1.md:18: shown as typed: <details>", "2.md: in no contents list", "3.md: in no contents list"} {
 		if !strings.Contains(fix, s) {
 			t.Errorf("Fix lacks %q:\n%s", s, got)
 		}

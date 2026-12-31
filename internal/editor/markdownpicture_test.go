@@ -58,6 +58,7 @@ func TestMDPictures_WhereTheyGo(t *testing.T) {
 		"by reference":  {"![plan][p]\n\n[p]: a.png", append([]string{"▣ plan"}, pic("a.png", "a.png", 8, 0)...)},
 		"in a link":     {"[![plan](a.png)](https://x.dev)", append([]string{"▣ plan"}, pic("a.png", "https://x.dev", 8, 0)...)},
 		"in a list":     {"- ![plan](a.png)", append([]string{"• ▣ plan"}, pic("a.png", "a.png", 8, 2)...)},
+		"in a heading":  {"# ![plan](a.png)", append([]string{"▣ plan", strings.Repeat("━", 40)}, pic("a.png", "a.png", 8, 0)...)},
 		"in a quote":    {"> ![plan](a.png)", append([]string{"▎ ▣ plan"}, pic("a.png", "a.png", 8, 2)...)},
 		"two": {"![a](a.png) ![b](b.png)", slices.Concat([]string{"▣ a ▣ b"},
 			pic("a.png", "a.png", 8, 0), []string{""}, pic("b.png", "b.png", 8, 0))},
@@ -70,12 +71,10 @@ func TestMDPictures_WhereTheyGo(t *testing.T) {
 			t.Errorf("%s:\n got %q\nwant %q", name, got, tc.want)
 		}
 	}
-	// In a heading or a table the label is all there is.
-	for _, src := range []string{"# ![plan](a.png)", "| a |\n|---|\n| ![plan](a.png) |"} {
-		for _, r := range pictureRows(src, 40) {
-			if r.Picture != nil {
-				t.Errorf("%q has a picture", src)
-			}
+	// In a table the label is all there is.
+	for _, r := range pictureRows("| a |\n|---|\n| ![plan](a.png) |", 40) {
+		if r.Picture != nil {
+			t.Error("a table has a picture")
 		}
 	}
 }

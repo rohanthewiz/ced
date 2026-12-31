@@ -163,7 +163,8 @@ func TestMDRowForAnchor_FindsHTMLAnchors(t *testing.T) {
 		"ends a quote":     {"> q\n>\n> <a name=x></a>\n\ntext", "x", "text"},
 		"above code":       {"p\n\n<a name=x></a>\n\n    code", "x", "code"},
 		"at the end":       {"p\n\nlast\n\n<a name=\"x\"></a>", "x", "last"},
-		"another element":  {"p\n\n<h2 id=\"x\">T</h2>", "x", "<h2 id=\"x\">T</h2>"},
+		"a heading's tag":  {"p\n\n<h2 id=\"x\">T</h2>", "x", "T"},
+		"another element":  {"p\n\n<u id=\"x\">T</u>", "x", "<u id=\"x\">T</u>"},
 		"a heading first":  {"# X\n\n<a name=x></a>text", "x", "X"},
 		"spaced name":      {"p\n\n<a name=\"x y\"></a>text", "x y", "text"},
 	} {
@@ -190,7 +191,7 @@ func TestRenderMarkdown_AnchorTagsAreNotDrawn(t *testing.T) {
 		"<a name=\"x\">unclosed":                "unclosed",
 		"<a name=x> <a href=y>z</a>":            "z",
 		"<a id=\"x\" href=\"y\">z</a>":          "z",
-		"a < b, <b>c</b>, <a>d</a>":             "a < b, <b>c</b>, <a>d</a>",
+		"a < b, <u>c</u>, <a>d</a>":             "a < b, <u>c</u>, <a>d</a>",
 		"[<a name=\"x\"></a>text](u.md)":        "text",
 		"<a name=\"a_b\"></a>x_y <a name='>'>z": "x_y z",
 	} {
@@ -220,7 +221,7 @@ func TestRenderMarkdown_HTMLLinks(t *testing.T) {
 		`<a href="x.md"></a>`:                           "",
 		`<a href="x.md">never closed`:                   "",
 		`<a href="">t</a>`:                              "",
-		`<b href="x.md">t</b>`:                          "",
+		`<u href="x.md">t</u>`:                          "",
 		"`<a href=\"x.md\">t</a>`":                      "",
 	} {
 		rows := renderRows(src, 60)

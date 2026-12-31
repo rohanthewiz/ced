@@ -65,6 +65,8 @@ const (
 	// list, and maxHeadBytes how much of a chapter for its title.
 	maxIndexBytes = 256 << 10
 	maxHeadBytes  = 8 << 10
+	// maxHeadingLines bounds a heading written as a tag.
+	maxHeadingLines = 20
 )
 
 // ErrNoPages is returned for a folder with no markdown anywhere in it.
@@ -380,7 +382,11 @@ var (
 	boldRe    = regexp.MustCompile(`^\s*(?:\*\*(.+?)\*\*|__(.+?)__):?\s*$`)
 	headingRe = regexp.MustCompile(`^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$`)
 	fenceRe   = regexp.MustCompile("^ {0,3}(```+|~~~+)(.*)$")
-	schemeRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]+:`)
+	// headTagRe is a line that starts with an <h1> … <h6>, which one that
+	// centres may stand before, and headPairRe such a heading to its end.
+	headTagRe  = regexp.MustCompile(`(?i)^ {0,3}(?:<(?:p|div|center)(?:\s[^<>]*)?>\s*)*<h[1-6][\s>]`)
+	headPairRe = regexp.MustCompile(`(?i)<h([1-6])(?:\s[^<>]*)?>(.*?)</h([1-6])\s*>`)
+	schemeRe   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]+:`)
 )
 
 // readContents lists the entries of a page's contents list.
@@ -507,6 +513,9 @@ func pageTitle(path string) string {
 				return t
 			}
 		}
+		if t := tagHeading(lines[i:]); t != "" {
+			return t
+		}
 		// Setext: a line of text underlined with "=".
 		if i > 0 {
 			under := strings.TrimSpace(line)
@@ -517,6 +526,25 @@ func pageTitle(path string) string {
 	}
 	base := filepath.Base(path)
 	return prettyName(strings.TrimSuffix(base, filepath.Ext(base)))
+}
+
+// tagHeading is the text of a heading written as a tag, <h1 align="center">, that
+// starts on the first of lines, or "". Covers have them, to centre the title, and
+// the page draws them as headings (editor/markdownhtml.go). As there, a blank line
+// ends the search for the closing tag; no title is maxHeadingLines long.
+func tagHeading(lines []string) string {
+	if !headTagRe.MatchString(lines[0]) {
+		return ""
+	}
+	end := 1
+	for end < min(len(lines), maxHeadingLines) && strings.TrimSpace(lines[end]) != "" {
+		end++
+	}
+	m := headPairRe.FindStringSubmatch(strings.Join(lines[:end], " "))
+	if m == nil || m[1] != m[3] {
+		return ""
+	}
+	return plainText(m[2])
 }
 
 // prettyName turns "03-getting_started" into "03 getting started".
@@ -530,8 +558,9 @@ func prettyName(s string) string {
 }
 
 var (
-	mdLinkRe = regexp.MustCompile(`!?\[([^\[\]]*)\]\([^)]*\)`)
-	mdTagRe  = regexp.MustCompile(`</?[A-Za-z][^>]*>`)
+	mdLinkRe  = regexp.MustCompile(`!?\[([^\[\]]*)\]\([^)]*\)`)
+	mdTagRe   = regexp.MustCompile(`</?[A-Za-z][^>]*>`)
+	mdBreakRe = regexp.MustCompile(`(?i)<br\s*/?>`)
 	// mdMarkRe is emphasis and code marks. A single underscore is not one:
 	// it is far more often part of a name.
 	mdMarkRe = regexp.MustCompile("\\*+|__|`+|~~")
@@ -541,6 +570,7 @@ var (
 // panel draws titles as plain text, so the marks would show as noise.
 func plainText(s string) string {
 	s = mdLinkRe.ReplaceAllString(s, "$1")
+	s = mdBreakRe.ReplaceAllString(s, " ")
 	s = mdTagRe.ReplaceAllString(s, "")
 	s = mdMarkRe.ReplaceAllString(s, "")
 	s = strings.NewReplacer(`\[`, "[", `\]`, "]", `\_`, "_", `\#`, "#").Replace(s)

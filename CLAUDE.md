@@ -64,7 +64,7 @@ internal/editor/
   diskstamp.go                Disk version: (mtime,size,inode) stamp + content sum
   encoding.go                 Non-UTF-8 files held as Windows-1252; control-rune stand-ins
   highlight.go syntax.go      Chroma → CLASS grid (1 byte/rune) + palette; re-lex settle policy + grid patch
-  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, boxes, comments, centring tags, find, diagrams,
+  markdown*.go                Markdown preview: flag, row cache, blocks, inline spans, folds, boxes, comments, centring tags, HTML tags with a twin, find, diagrams,
                               the reader's place across an edit or a new layout (markdownplace.go)
   softwrap.go                 Soft-wrap layout, row-unit scroll/hit-test/Up-Down
   find.go replace.go          The one match scanner; replace current/all
@@ -852,6 +852,17 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   goes. Whoever starts on fresh lines calls it (document, quote, box, note); a
   fold's body has been through it. STRICT: a whole pair, at its line's start
   and end, saying nothing but how to align (an `id` stays as an anchor).
+- HTML tags with a TWIN in markdown (editor/markdownhtml.go, N-208) are drawn as
+  the twin, cell for cell (`TestHTML_DrawnAsTheTwin`): h1–h6 and `<hr>` as blocks,
+  b / i / s / code / kbd and theirs inline, `<picture>` as its image (or its
+  source for this page's darkness). A tag with no twin (`<sup>`) stays: dropping it
+  changes what is said. STRICT: a whole pair with something in it. An `<hN>` where
+  no block can be is bold on its own line, and one inside an open `<a>` doesn't end
+  the paragraph (`mdLinkStaysOpen`), or the link would be cut in two.
+- A LINE BREAK is a `\n` in a block's text, from `<br>` or from `mdJoinLines` (a
+  source line ending in two spaces or a backslash); only `wrapCells` acts on it.
+  Whatever takes text out of there for something else (an attribute, a URL, a code
+  span, find's texts) makes a space of it. Join source lines through `mdJoinLines`.
 - Collapsible blocks (editor/markdownfold.go): `<details>`/`<summary>`
   draws as `▸`/`▾` + summary, closed unless `open`. The walk stays flat
   (open = carry on into the body, closed = jump past it); the summary is
@@ -874,7 +885,8 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   they are (`MDRow.Picture`), only where the terminal shows pictures: never
   half-blocks, too coarse to read at that size. The size comes from the app
   (`Tab.MDPictureFor`); when its answers change, `picturesChanged`. Local files
-  only, nothing is fetched. Paragraphs and list items, not tables.
+  only, nothing is fetched. Paragraphs, list items and headings (below the rule),
+  not tables.
 - Mermaid (internal/mermaid, editor/markdownmermaid.go, N-167): flowchart /
   graph, stateDiagram and sequenceDiagram, a layout engine of ced's own.
   ALL OR NOTHING: a statement the parser doesn't know refuses the diagram,

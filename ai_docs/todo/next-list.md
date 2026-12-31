@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-201**
+**Next ID: N-202**
 
 ## Open
 
@@ -366,6 +366,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-30, `2026-1230-2250-n201-commit-tests-wait-for-git` —
+  **N-201** · raised `2026-1230-2250-n201-commit-tests-wait-for-git` · value medium —
+  **A test that commits could end while git was still writing**, and then failed on
+  deleting its repository, which turned CI red after a push that hadn't touched it.
+  The four places that waited for the commit to be in the log wait for ced's receipt
+  now, so git is done (`pumpCommitted`). With a git made slow by a hook the old tests
+  fail every time and the new ones pass.
 
 - closed 2026-12-30, `2026-1230-2230-n182-step-7-every-door-that-closes-tabs` —
   **N-200** · raised `2026-1230-2230-n182-step-7-every-door-that-closes-tabs` · value medium —

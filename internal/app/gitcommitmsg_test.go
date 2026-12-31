@@ -109,9 +109,7 @@ func TestGitCommitFiles_CommitsOnlyTheTargets(t *testing.T) {
 	a := newTestApp(t, repo)
 	a.refreshGitStatus()
 	a.gitCommitFiles([]gitPanelFile{{Path: file, Rel: "f.txt", Code: " M"}}, "Change f")
-	pumpAppEvents(t, a, func() bool {
-		return strings.Contains(gitOut(t, repo, "log", "-1", "--pretty=%s"), "Change f")
-	})
+	pumpCommitted(t, a, repo, "Change f")
 
 	if names := gitOut(t, repo, "show", "--name-only", "--pretty=", "HEAD"); names != "f.txt" {
 		t.Errorf("commit touched %q, want just f.txt", names)
@@ -596,9 +594,7 @@ func TestCommitPromptTrailer_CommitsWithAndWithoutIt(t *testing.T) {
 	target := []gitPanelFile{{Path: file, Rel: "f.txt", Code: " M"}}
 	a.openCommitPromptDraft(target, "Add the first thing", true)
 	a.modal.(*promptModal).submit(a)
-	pumpAppEvents(t, a, func() bool {
-		return strings.Contains(gitOut(t, repo, "log", "-1", "--pretty=%s"), "Add the first thing")
-	})
+	pumpCommitted(t, a, repo, "Add the first thing")
 	want := commitTrailerLine(a.chatAgent())
 	if body := gitOut(t, repo, "log", "-1", "--pretty=%B"); !strings.Contains(body, want) {
 		t.Fatalf("commit body = %q, want the trailer %q", body, want)
@@ -613,9 +609,7 @@ func TestCommitPromptTrailer_CommitsWithAndWithoutIt(t *testing.T) {
 		t.Fatalf("the click missed the chip: label %q", got)
 	}
 	pm.submit(a)
-	pumpAppEvents(t, a, func() bool {
-		return strings.Contains(gitOut(t, repo, "log", "-1", "--pretty=%s"), "Add the second thing")
-	})
+	pumpCommitted(t, a, repo, "Add the second thing")
 	if body := gitOut(t, repo, "log", "-1", "--pretty=%B"); strings.Contains(body, "Co-Authored-By") {
 		t.Fatalf("chip off, but the commit still carries a trailer: %q", body)
 	}

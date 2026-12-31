@@ -26,15 +26,13 @@ func commitAllPrompt(t *testing.T, a *App) *promptModal {
 }
 
 // submitCommitAll types msg into the open commit-all prompt, presses
-// Enter, and waits for the commit to land in the log.
+// Enter, and waits for the commit to be done.
 func submitCommitAll(t *testing.T, a *App, repo, msg string) {
 	t.Helper()
 	pm := commitAllPrompt(t, a)
 	pm.field.insertString(msg)
 	pm.submit(a)
-	pumpAppEvents(t, a, func() bool {
-		return gitOut(t, repo, "log", "-1", "--pretty=%s") == msg
-	})
+	pumpCommitted(t, a, repo, msg)
 }
 
 // TestMenuGitCommitAll_CommitsEveryKindOfChange pins the verb's promise

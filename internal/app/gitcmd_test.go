@@ -54,6 +54,18 @@ func pumpAppEvents(t *testing.T, a *App, cond func() bool) {
 	}
 }
 
+// pumpCommitted waits until repo's last commit is subject and ced has heard that the
+// command is done, which is when its receipt names that commit. The log alone is too
+// early: git moves HEAD and then goes on writing in .git, and a test that ends there
+// can have its repository deleted under a git still at work ("directory not empty").
+func pumpCommitted(t *testing.T, a *App, repo, subject string) {
+	t.Helper()
+	pumpAppEvents(t, a, func() bool {
+		return a.commitReceipt.hash == gitOut(t, repo, "rev-parse", "HEAD") &&
+			gitOut(t, repo, "log", "-1", "--pretty=%s") == subject
+	})
+}
+
 // gitOut runs a git command in cwd and returns its trimmed stdout —
 // the read-side twin of gitRun for assertions that need the output.
 func gitOut(t *testing.T, cwd string, args ...string) string {

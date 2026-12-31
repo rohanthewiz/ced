@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -536,6 +537,101 @@ func TestMDTaskBox_IsNotALink(t *testing.T) {
 	} {
 		if _, _, ok := mdTaskBox(s); ok != want {
 			t.Errorf("mdTaskBox(%q) = %v, want %v", s, ok, want)
+		}
+	}
+}
+
+// TestNoBreakSpace: it keeps words together and a line's indentation in place, is
+// where a line gives that has to, and is a space to whoever finds or copies it.
+func TestNoBreakSpace(t *testing.T) {
+	for name, c := range map[string]struct {
+		src   string
+		width int
+		want  []string
+	}{
+		"keeps two words together": {"aaa bbb&nbsp;ccc", 10, []string{"aaa", "bbb ccc"}},
+		"typed as itself":          {"aaa bbb\u00a0ccc", 10, []string{"aaa", "bbb ccc"}},
+		"indents":                  {"&nbsp;&nbsp;&emsp;aaa", 10, []string{"    aaa"}},
+		"gives when it must":       {"aaa&nbsp;|&nbsp;bbb&nbsp;|&nbsp;ccc", 10, []string{"aaa | bbb", "| ccc"}},
+		"a run of them gives once": {"aaaaaa&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;bbb", 8, []string{"aaaaaa", "bbb"}},
+		"an indented long word":    {"&nbsp;&nbsp;aaaaaaaaaa", 8, []string{"aaaaaaaa", "aa"}},
+		"an indented one in reach": {"&nbsp;&nbsp;aa&nbsp;bbbb", 7, []string{"  aa", "bbbb"}},
+		"nothing but":              {"a " + strings.Repeat("&nbsp;", 30) + " b", 8, []string{"a", "b"}},
+		"a header with some in front": {"| " + strings.Repeat("&nbsp;", 20) + "Name | b |\n|--|--|\n| c | " + strings.Repeat("dd ", 30) + "|", 30,
+			nil},
+		"between two blocks":       {"a\n\n&nbsp;\n\nb", 10, []string{"a", "", "b"}},
+		"on a line between breaks": {"a<br>&nbsp;<br>b", 10, []string{"a", "", "b"}},
+		"in a table": {"| a&nbsp;b | c |\n|--|--|\n| &nbsp;d | e |", 40,
+			[]string{"│ a b │ c │", "├─────┼───┤", "│  d  │ e │"}},
+		"a stretched header": {"| a" + strings.Repeat("&nbsp;", 40) + " | b |\n|--|--|\n| c | dd dd dd |", 20,
+			[]string{"│ a │ b        │", "├───┼──────────┤", "│ c │ dd dd dd │"}},
+	} {
+		got := htmlRowsAt(c.src, c.width)
+		if c.want == nil { // the name on the header's first line is what counts
+			if !strings.Contains(got[0], "Name") {
+				t.Errorf("%s: %q", name, got)
+			}
+			continue
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s:\n got %q\nwant %q", name, got, c.want)
+		}
+	}
+	texts := mdPlainTexts([]string{"one&nbsp;two &lt;three&gt;"}, nil)
+	if len(texts.list) != 1 || texts.list[0].s != "one two <three>" {
+		t.Errorf("texts %+v", texts.list)
+	}
+}
+
+// htmlRowsAt is a page's rows as text at a width.
+func htmlRowsAt(src string, width int) (out []string) {
+	for _, r := range RenderMarkdown(strings.Split(src, "\n"), width, theme.Default()) {
+		out = append(out, r.String())
+	}
+	return out
+}
+
+// TestReferences_AreNoStructure: a reference makes no block and no table column,
+// and a heading's anchor goes by what it says.
+func TestReferences_AreNoStructure(t *testing.T) {
+	for src, want := range map[string][]string{
+		"&#35; a":                          {"# a"},
+		"&#42; a":                          {"* a"},
+		"&gt; a":                           {"> a"},
+		"a\n&#45;&#45;&#45;":               {"a ---"},
+		"| a&#124;b |\n|--|\n| c&vert;d |": {"│ a|b │", "├─────┤", "│ c|d │"},
+	} {
+		if got := htmlRowsAt(src, 40); !slices.Equal(got, want) {
+			t.Errorf("%q is drawn as %q, want %q", src, got, want)
+		}
+	}
+	rows := RenderMarkdown([]string{"## Q&amp;A &lt;T&gt; &amp; more"}, 40, theme.Default())
+	if i, ok := MDRowForAnchor(rows, "qa-t--more"); !ok || rows[i].String() != "Q&A <T> & more" {
+		t.Errorf("anchor %q on %q", rows[0].Anchor, rows[0].String())
+	}
+	src := []string{"```", "a &lt; b", "```", "", "    c &amp; d"}
+	if got := strings.Join(htmlRowsAt(strings.Join(src, "\n"), 40), "\n"); !strings.Contains(got, "a &lt; b") || !strings.Contains(got, "c &amp; d") {
+		t.Errorf("code is drawn as %q", got)
+	}
+}
+
+// TestReferences_ManyAreQuick is a loose budget: neither a '&' nor a no-break space
+// may have the rest of the line looked through for it.
+func TestReferences_ManyAreQuick(t *testing.T) {
+	const n = 50_000
+	for name, src := range map[string]string{
+		"ampersands":      strings.Repeat("&", n),
+		"references":      strings.Repeat("&amp;", n),
+		"no-break spaces": strings.Repeat("&nbsp;", n) + "a",
+		"words on them":   strings.Repeat("a&nbsp;", n),
+		"after a URL":     "https://a.dev/" + strings.Repeat("&copy;", n),
+	} {
+		start := time.Now()
+		RenderMarkdown([]string{src}, 60, theme.Default())
+		if d := time.Since(start); d > 10*time.Second {
+			t.Errorf("%s: %v", name, d)
+		} else {
+			t.Logf("%s: %v", name, d)
 		}
 	}
 }

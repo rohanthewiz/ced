@@ -42,13 +42,23 @@
 // A '\n' in the text is a line break the author asked for, which mdJoinLines
 // and <br> put there and wrapCells acts on. The ends of source lines never get
 // here: they are spaces by then.
+//
+// A character reference, "&lt;" or "&nbsp;" (internal/entity), is the character
+// it names and never markup: "&#42;a&#42;" is an a between two asterisks. That is
+// so everywhere but in code, a link's destination included. In a <code> pair it
+// holds as well, there being no other way to write a '<' there.
 
 package editor
 
 import (
 	"strings"
 
+	"unicode"
+	"unicode/utf8"
+
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/rohanthewiz/ced/internal/entity"
 )
 
 // parseInline turns one line of markdown into styled spans, starting
@@ -85,6 +95,14 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 			continue
 		}
 
+		if r == '&' {
+			if text, n := entityAt(rs, i); n > 0 {
+				lit.WriteString(text)
+				i += n
+				continue
+			}
+		}
+
 		// Code spans win over every other delimiter, per the spec and
 		// for the obvious practical reason: "`**`" is a literal pair of
 		// asterisks, and a reader looking at a document ABOUT markdown
@@ -103,7 +121,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 		// the '[' branch would claim it and leave a stray '!' behind.
 		if r == '!' && i+1 < len(rs) && rs[i+1] == '[' {
 			if alt, dest, next, ok := mdLinkAt(rs, i+1, refs); ok {
-				emit(mdImageSpans(alt, dest, p))
+				emit(mdImageSpans(mdUnescape(alt), dest, p))
 				i = next
 				continue
 			}
@@ -136,7 +154,8 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 			if end := indexRuneFrom(rs, i+1, '>'); end >= 0 {
 				body := string(rs[i+1 : end])
 				if isMDAutolink(body) {
-					emit([]mdSpan{{text: body, style: p.link, link: body}})
+					url := entity.Decode(body)
+					emit([]mdSpan{{text: url, style: p.link, link: url}})
 					i = end + 1
 					continue
 				}
@@ -202,7 +221,7 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 		// boundary, or "see:https://" style text would light up mid-word.
 		if (r == 'h' || r == 'H') && (i == 0 || isMDBoundary(rs[i-1])) {
 			if n := bareURLLen(rs, i); n > 0 {
-				url := string(rs[i : i+n])
+				url := entity.Decode(string(rs[i : i+n]))
 				emit([]mdSpan{{text: url, style: p.link, link: url}})
 				i += n
 				continue
@@ -291,7 +310,8 @@ func mdImageSpans(alt, dest string, p mdPalette) []mdSpan {
 // a plain text box (the LSP hover tooltip) and should agree with the
 // preview on every rune without keeping a second scanner in step.
 //
-// A <br> in it is a "\n" in the result.
+// A <br> in it is a "\n" in the result, and a no-break space an ordinary one:
+// servers write "&nbsp;" to indent, which the box does with spaces.
 //
 // It does not know about blocks: a list marker, heading marker or
 // indentation passes through as the literal text it is.
@@ -300,7 +320,7 @@ func MarkdownInlineText(s string) string {
 	for _, sp := range parseInline(s, tcell.StyleDefault, mdPalette{}, nil, 0) {
 		b.WriteString(sp.text)
 	}
-	return b.String()
+	return strings.ReplaceAll(b.String(), string(entity.NoBreakSpace), " ")
 }
 
 // MarkdownLinkOnly reports whether s, trimmed, is exactly one inline
@@ -314,7 +334,7 @@ func MarkdownLinkOnly(s string) (text, dest string, ok bool) {
 	if !ok || next != len(rs) {
 		return "", "", false
 	}
-	return text, dest, true
+	return text, mdLinkDest(dest), true
 }
 
 // parseNested recurses into the text inside a delimiter pair (emphasis, a
@@ -382,6 +402,15 @@ func closingBracket(rs []rune, i int) int {
 		}
 	}
 	return -1
+}
+
+// entityAt reads the character reference at rs[i]: the text it stands for, which
+// may be none, and its length. n is 0 when there is none.
+func entityAt(rs []rune, i int) (text string, n int) {
+	if rs[i] != '&' {
+		return "", 0
+	}
+	return entity.At(string(rs[i:min(i+entity.MaxLen, len(rs))]))
 }
 
 // runLen counts how many consecutive copies of r start at rs[i].
@@ -459,6 +488,10 @@ func isMDAutolink(s string) bool {
 // starting at rs[i], or 0 if there isn't one. Trailing punctuation is
 // excluded so "see https://x.com." doesn't underline the sentence's
 // full stop.
+//
+// A character reference counts as what it stands for, so "&amp;" is part of the
+// URL and "&nbsp;" and "&gt;" end it. At the end it isn't part of it either,
+// GitHub's rule: it is the "&copy;" after an address, not in it.
 func bareURLLen(rs []rune, i int) int {
 	low := strings.ToLower(string(rs[i:min(i+8, len(rs))]))
 	var n int
@@ -471,15 +504,38 @@ func bareURLLen(rs []rune, i int) int {
 		return 0
 	}
 	for i+n < len(rs) && !isMDURLEnd(rs[i+n]) {
+		if text, k := entityAt(rs, i+n); k > 0 {
+			if c, _ := utf8.DecodeRuneInString(text); text == "" || isMDURLEnd(c) || unicode.IsSpace(c) {
+				break
+			}
+			n += k
+			continue
+		}
 		n++
 	}
 	for n > 0 && strings.ContainsRune(".,;:!?)]}'\"", rs[i+n-1]) {
-		n--
+		n -= max(1, entityBefore(rs[i:i+n]))
 	}
 	if n <= 8 {
 		return 0
 	}
 	return n
+}
+
+// entityBefore is the length of the character reference rs ends with, or 0.
+func entityBefore(rs []rune) int {
+	if len(rs) == 0 || rs[len(rs)-1] != ';' {
+		return 0
+	}
+	for k := 2; k <= min(len(rs), entity.MaxLen); k++ {
+		if rs[len(rs)-k] == '&' {
+			if _, n := entityAt(rs, len(rs)-k); n == k {
+				return k
+			}
+			return 0
+		}
+	}
+	return 0
 }
 
 // isMDURLEnd reports whether r terminates a bare URL.

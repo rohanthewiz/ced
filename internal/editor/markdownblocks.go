@@ -36,6 +36,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/rohanthewiz/ced/internal/cells"
+	"github.com/rohanthewiz/ced/internal/entity"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
 
@@ -170,14 +171,19 @@ func (r *mdRenderer) textCells(src int, spans []mdSpan) []mdCell {
 	if r.collect || len(cells) == 0 {
 		return cells
 	}
-	// A line break is a space to a search, as the end of any other row is.
-	s := strings.ReplaceAll(mdSpansText(spans), "\n", " ")
-	n := r.texts.add(mdText{src: src + r.srcBase, s: s, closed: r.closed})
+	// A line break is a space to a search, as the end of any other row is, and so
+	// is a no-break space: nobody can see which one it is. Rune for rune, as the
+	// cells count by that.
+	n := r.texts.add(mdText{src: src + r.srcBase, s: mdToSpaces.Replace(mdSpansText(spans)), closed: r.closed})
 	for i := range cells {
 		cells[i].at.text = int32(n)
 	}
 	return cells
 }
+
+// mdToSpaces makes ordinary spaces of the characters that only wrapCells tells
+// from one.
+var mdToSpaces = strings.NewReplacer("\n", " ", string(entity.NoBreakSpace), " ")
 
 // inline parses a block's text and notes the HTML anchors in it for the
 // row the block is about to emit. The collecting walk gets no text: where
@@ -748,9 +754,9 @@ func (r *mdRenderer) paragraph(i int) int {
 	text := mdJoinLines(parts)
 	spans := r.inline(text, r.pal.base)
 	if s := mdSpansText(spans); strings.TrimSpace(s) == "" &&
-		(len(r.pending) > 0 || strings.Contains(text, mdCommentOpen) || strings.Contains(s, "\n")) {
-		// Anchors, which mark what comes next, comments, or a <br> between two
-		// blocks, which are apart already: nothing to draw.
+		(len(r.pending) > 0 || strings.Contains(text, mdCommentOpen) || strings.ContainsAny(s, "\n"+string(entity.NoBreakSpace))) {
+		// Anchors, which mark what comes next, comments, or a <br> or &nbsp;
+		// between two blocks, which are apart already: nothing to draw.
 		return j
 	}
 	r.emitWrapped(i, nil, nil, spans)
@@ -867,7 +873,7 @@ func (r *mdRenderer) table(i, cols int, aligns []int) int {
 		names[n] = r.pending
 		if n > 0 {
 			tallest = max(tallest, heights[n])
-			clear = clear && len(wrapped[n][0]) == 1
+			clear = clear && len(wrapped[n][0]) == 1 && !mdBlankCells(wrapped[n][0][0])
 		}
 	}
 	r.pending = outer
@@ -1093,9 +1099,17 @@ func alignCells(cells []mdCell, width, align int, pad tcell.Style) []mdCell {
 	}
 }
 
+// mdEndSpaces are the spaces a line doesn't end in.
+const mdEndSpaces = " \t" + string(entity.NoBreakSpace)
+
 // wrapCells word-wraps cells to width, breaking on spaces and hard-
 // breaking any single word longer than the line (a URL, a long
 // identifier) rather than letting it run off the pane.
+//
+// A no-break space is part of the word it is in, which is what it is for. But a
+// word that has to be broken is broken at one rather than anywhere else: a line of
+// links with &nbsp; between them is one long "word". From here on it is a space
+// like any other, so that what is copied from the page is plain text.
 //
 // A '\n' ends the line wherever it is, and is on no row itself. Two of them
 // leave an empty one, and so do more, as any number of blank lines is one blank
@@ -1127,8 +1141,9 @@ func wrapCells(cells []mdCell, width int) [][]mdCell {
 		for len(word) > width {
 			// The line is empty here: anything on it was flushed above.
 			var row []mdCell
-			row, word = splitCells(word, width)
-			out = append(out, row)
+			if row, word = splitWord(word, width); len(row) > 0 {
+				out = append(out, row)
+			}
 		}
 		line = append(line, word...)
 		word = nil
@@ -1165,16 +1180,58 @@ func wrapCells(cells []mdCell, width int) [][]mdCell {
 	if n := len(out); n > 0 && len(out[n-1]) == 0 {
 		out = out[:n-1] // breaks at the end
 	}
-	// Trailing spaces are an artifact of the loop above, never content.
+	// Trailing spaces are an artifact of the loop above, never content. No-break
+	// ones are the author's, and can't be seen there either.
 	for i := range out {
-		for len(out[i]) > 0 && out[i][len(out[i])-1].r == ' ' {
+		for len(out[i]) > 0 && strings.ContainsRune(mdEndSpaces, out[i][len(out[i])-1].r) {
 			out[i] = out[i][:len(out[i])-1]
+		}
+		for k := range out[i] {
+			if out[i][k].r == entity.NoBreakSpace {
+				out[i][k].r = ' '
+			}
 		}
 		if i > 0 && linkContinues(out[i-1], out[i]) {
 			out[i][0].cont = true
 		}
 	}
 	return out
+}
+
+// splitWord cuts a line of at most width cells off a word longer than that: at the
+// last no-break space in reach, else where the line ends. As at any other break,
+// the spaces there are dropped.
+//
+// Spaces the word begins with indent it, and are no place to break it. They are
+// given up first, row being empty then: the name in a narrow column would else come
+// below as many blank lines as its author stretched the column with.
+func splitWord(word []mdCell, width int) (row, rest []mdCell) {
+	lead := 0
+	for lead < len(word) && word[lead].r == entity.NoBreakSpace {
+		lead++
+	}
+	for k := width; k > lead; k-- {
+		if word[k].r != entity.NoBreakSpace {
+			continue
+		}
+		row, rest = word[:k:k], word[k:]
+		for row[len(row)-1].r == entity.NoBreakSpace {
+			row = row[:len(row)-1]
+		}
+		for len(rest) > 0 && rest[0].r == entity.NoBreakSpace {
+			rest = rest[1:]
+		}
+		return row, rest
+	}
+	if lead > 0 {
+		return nil, word[lead:]
+	}
+	return splitCells(word, width)
+}
+
+// mdBlankCells reports whether there is nothing to see in a line.
+func mdBlankCells(line []mdCell) bool {
+	return !slices.ContainsFunc(line, func(c mdCell) bool { return c.r != ' ' })
 }
 
 // hardWrap splits cells into fixed-width chunks without looking for word
@@ -1201,14 +1258,18 @@ func hardWrap(cells []mdCell, width int) [][]mdCell {
 // mdVisibleLen is how many columns each line of a cell's text will occupy
 // once its markup is gone, one line unless there are breaks in it, and how many
 // its longest word does — what the table layout has to measure. A word is what
-// wrapCells won't break unless it must: anything between two spaces.
+// wrapCells won't break unless it must. It breaks one at a no-break space first,
+// so those end a word here too (Fields): a column is never kept wider than the
+// window has room for by words the author only wanted side by side.
 func mdVisibleLen(s string, p mdPalette, refs mdRefs) (lines []int, word int) {
 	text := mdSpansText(parseInline(s, p.base, p, refs, 0))
 	for _, w := range strings.Fields(text) {
 		word = max(word, cells.Width(w))
 	}
 	for ln := range strings.SplitSeq(text, "\n") {
-		lines = append(lines, cells.Width(strings.TrimSpace(ln)))
+		// Without what wrapCells drops. A header stretched with &nbsp; for GitHub
+		// has most of them at its end.
+		lines = append(lines, cells.Width(strings.TrimRight(strings.TrimLeft(ln, " \t"), mdEndSpaces)))
 	}
 	return lines, word
 }

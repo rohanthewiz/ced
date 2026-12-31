@@ -52,6 +52,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/rohanthewiz/ced/internal/entity"
 )
 
 const (
@@ -416,7 +418,7 @@ func readContents(path string) []entry {
 		if m == nil || (m[1] == "" && strings.TrimSpace(m[5]) != "") {
 			continue
 		}
-		link := m[3] + m[4] // one of the two is empty
+		link := entity.Decode(m[3] + m[4]) // one of the two is empty
 		dest, _, _ := strings.Cut(link, "#")
 		dest = unescapePath(dest)
 		if !IsPage(dest) || schemeRe.MatchString(link) || strings.HasPrefix(dest, "/") {
@@ -561,18 +563,30 @@ var (
 	mdLinkRe  = regexp.MustCompile(`!?\[([^\[\]]*)\]\([^)]*\)`)
 	mdTagRe   = regexp.MustCompile(`</?[A-Za-z][^>]*>`)
 	mdBreakRe = regexp.MustCompile(`(?i)<br\s*/?>`)
-	// mdMarkRe is emphasis and code marks. A single underscore is not one:
-	// it is far more often part of a name.
-	mdMarkRe = regexp.MustCompile("\\*+|__|`+|~~")
+	// mdMarkRe is what a text's characters are written with: a code span, a
+	// character reference, and the marks of emphasis. A single underscore is
+	// not one: it is far more often part of a name.
+	mdMarkRe = regexp.MustCompile("`+[^`]+`+|&[#0-9A-Za-z]+;|\\*+|__|`+|~~")
 )
 
 // plainText strips the inline markdown a title is likely to carry. The
 // panel draws titles as plain text, so the marks would show as noise.
+//
+// In one go, so that "&ast;" stays the asterisk it is, and what is in a code
+// span stays as written: a chapter on `&nbsp;` is called that.
 func plainText(s string) string {
 	s = mdLinkRe.ReplaceAllString(s, "$1")
 	s = mdBreakRe.ReplaceAllString(s, " ")
 	s = mdTagRe.ReplaceAllString(s, "")
-	s = mdMarkRe.ReplaceAllString(s, "")
+	s = mdMarkRe.ReplaceAllStringFunc(s, func(m string) string {
+		switch m[0] {
+		case '&':
+			return entity.Decode(m)
+		case '`':
+			return strings.Trim(m, "`")
+		}
+		return ""
+	})
 	s = strings.NewReplacer(`\[`, "[", `\]`, "]", `\_`, "_", `\#`, "#").Replace(s)
 	return strings.Join(strings.Fields(s), " ")
 }

@@ -56,6 +56,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rohanthewiz/ced/internal/entity"
 )
 
 // MDLink is one clickable run on a display row: rune columns [Start, End)
@@ -126,7 +128,7 @@ func withLink(spans []mdSpan, dest string) []mdSpan {
 
 // mdLinkDest reduces what sits between a link's parentheses to its
 // destination: a trailing "title" is dropped, <angle brackets> come off,
-// and backslash escapes are resolved.
+// and backslash escapes and character references are resolved.
 //
 // A space followed by anything but a title is kept. The spec says such a
 // thing is not a link at all, but "[notes](my notes.md)" is a common slip
@@ -146,18 +148,28 @@ func mdLinkDest(raw string) string {
 	return mdUnescape(s)
 }
 
-// mdUnescape drops the backslash from every escaped punctuation rune.
+// mdUnescape is the plain text of a link's destination or an image's label: the
+// backslash is dropped from every escaped punctuation rune, and a character
+// reference is what it stands for. In one pass, as "\&amp;" is an escaped '&'
+// and no reference.
 func mdUnescape(s string) string {
-	if !strings.ContainsRune(s, '\\') {
+	if !strings.ContainsAny(s, `\&`) {
 		return s
 	}
-	rs := []rune(s)
 	var b strings.Builder
-	for i := 0; i < len(rs); i++ {
-		if rs[i] == '\\' && i+1 < len(rs) && isMDPunct(rs[i+1]) {
-			i++
+	for i := 0; i < len(s); {
+		if s[i] == '\\' && i+1 < len(s) && isMDPunct(rune(s[i+1])) {
+			b.WriteByte(s[i+1])
+			i += 2
+			continue
 		}
-		b.WriteRune(rs[i])
+		if text, n := entity.At(s[i:]); n > 0 {
+			b.WriteString(text)
+			i += n
+			continue
+		}
+		b.WriteByte(s[i])
+		i++
 	}
 	return b.String()
 }

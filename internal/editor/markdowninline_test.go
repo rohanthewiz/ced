@@ -201,6 +201,87 @@ func TestMarkdownInlineText_ReadsLikeThePreview(t *testing.T) {
 	}
 }
 
+// TestMarkdownInlineText_References: what servers write for a '<' and to indent
+// is read, and the indentation is spaces, which the box knows how to wrap.
+func TestMarkdownInlineText_References(t *testing.T) {
+	for in, want := range map[string]string{
+		"a List&lt;T&gt; &amp; more":   "a List<T> & more",
+		"&nbsp;&nbsp;&nbsp;&nbsp;item": "    item",
+		"`&lt;` is <code>&lt;</code>":  "&lt; is <",
+	} {
+		if got := MarkdownInlineText(in); got != want {
+			t.Errorf("MarkdownInlineText(%q) = %q, want %q", in, got, want)
+		}
+	}
+	const line = `[docs](https://x.dev/?a=1&amp;b=2 "The docs")`
+	if _, dest, ok := MarkdownLinkOnly(line); !ok || dest != "https://x.dev/?a=1&b=2" {
+		t.Errorf("MarkdownLinkOnly(%q) = %q, %v", line, dest, ok)
+	}
+}
+
+// TestParseInline_References: a character reference is the character, everywhere
+// but in code, and never the markup that character would be.
+func TestParseInline_References(t *testing.T) {
+	for src, want := range map[string]string{
+		"a &lt;b&gt; c &amp; d &copy; &#8212; &#x2014;": "a <b> c & d © — —",
+		"&lt;b&gt;a&lt;/b&gt;":                          "<b>a</b>",
+		"&#42;a&#42; &#96;b&#96; &#91;c](d) &#126;~e~~": "*a* `b` [c](d) ~~e~~",
+		"**a &lt; b** *&ast;*":                          "a < b *",
+		"&amp;lt; \\&lt;":                               "&lt; &lt;",
+		"`&lt;` ``&nbsp;``":                             "&lt; &nbsp;",
+		"<code>a &lt; b</code> <kbd>&larr;</kbd>":       "a < b ←",
+		"R&D, AT&T; &nothing; &lt &copy 2026":           "R&D, AT&T; &nothing; &lt &copy 2026",
+		"a&zwj;b&#8203;c &#27;[31m":                     "abc &#27;[31m",
+		"a&nbsp;_b_&nbsp;c":                             "a b c",
+		"a&#10;b&#9;c":                                  "a b c",
+		"[a &amp; b](x) ![c &gt; d](y) ![\\*e\\*](z)":   "a & b ▣ c > d ▣ *e*",
+		"![&nbsp;](x)":                                  "▣ image",
+		"<img src=x alt='&amp;lt;'>":                    "▣ &lt;", // read once
+	} {
+		if got := inlineText(parseFixture(src)); got != want {
+			t.Errorf("parseInline(%q) = %q, want %q", src, got, want)
+		}
+	}
+}
+
+// TestParseInline_ReferencesInLinks: a destination is read as text is, however the
+// link is written, and a bare URL ends where a reference says it does.
+func TestParseInline_ReferencesInLinks(t *testing.T) {
+	const url = "https://a.dev/?x=1&y=2"
+	refs := mdRefs{}
+	label, dest, _ := mdLinkDef([]string{"[r]: https://a.dev/?x=1&amp;y=2"}, 0)
+	refs.define(label, dest)
+	p := inlinePalette()
+	for src, want := range map[string]string{
+		"[t](https://a.dev/?x=1&amp;y=2) b":         "t→" + url + "| b",
+		"[t](<https://a.dev/?x=1&amp;y=2> \"c\") b": "t→" + url + "| b",
+		"[t][r] b":                       "t→" + url + "| b",
+		"<https://a.dev/?x=1&amp;y=2> b": url + "→" + url + "| b",
+		"https://a.dev/?x=1&amp;y=2 b":   url + "→" + url + "| b",
+		"https://a.dev/?x=1&y=2 b":       url + "→" + url + "| b",
+		"https://a.dev&nbsp;&nbsp;b":     "https://a.dev→https://a.dev|  b",
+		"&lt;https://a.dev&gt; b":        "<|https://a.dev→https://a.dev|> b",
+		"&quot;https://a.dev&quot;":      "\"|https://a.dev→https://a.dev|\"",
+		"https://a.dev&#8203;b":          "https://a.dev→https://a.dev|b",
+		"https://a.dev/x&copy;&amp;. b":  "https://a.dev/x→https://a.dev/x|©&. b",
+		"https://a.dev/x&copy=1; b":      "https://a.dev/x&copy=1→https://a.dev/x&copy=1|; b",
+		"[t](a\\&amp;b)":                 "t→a&amp;b",
+		"[t](a?b=&amp;amp;)":             "t→a?b=&amp;",
+		"https://&nbsp;b":                "https:// b",
+	} {
+		var got []string
+		for _, sp := range parseInline(src, p.base, p, refs, 0) {
+			if sp.link != "" {
+				sp.text += "→" + sp.link
+			}
+			got = append(got, sp.text)
+		}
+		if g := strings.Join(got, "|"); g != want {
+			t.Errorf("parseInline(%q) = %q, want %q", src, g, want)
+		}
+	}
+}
+
 // TestMarkdownLinkOnly pins the "whole line is one link" test: a lone
 // link answers with both halves, surrounding text or a reference-style
 // link does not.

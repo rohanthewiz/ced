@@ -180,6 +180,7 @@ func FuzzRenderMarkdown(f *testing.F) {
 	f.Add("<a href=x><img src=a.png\nalt='b &#10; c'></a> <img src=\"\"> <img id=d src='e")
 	f.Add("<div align=center id='a\"b'><p align=\"right\">\n\n[c]\n    [c]: d</p></div>\n---\n<center></center>")
 	f.Add("<a href=x>a<br><br>b  \nc</a> <kbd>`</kbd>`</kbd>\n<h4 id='d'><em>e</h4>\n[f  \ng](h  \n'i')")
+	f.Add("https://a.dev/&amp;b&copy;&nbsp;c <http://a&lt;b> [&#91;d](e&amp;\\&f) &#27;&shy;\n![&nbsp;](g&#32;h)\n\n[i&amp;]: &j;")
 	f.Fuzz(func(t *testing.T, src string) {
 		lines := strings.Split(src, "\n")
 		for _, width := range []int{mdMinContent, 60} {

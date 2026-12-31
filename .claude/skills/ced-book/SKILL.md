@@ -156,6 +156,7 @@ and `--` regions), show as their source; the checker says which and why.
 | an image, `![…](…)` or `<img>` | its alt text, a link that opens the picture in a tab; a PNG, JPEG or GIF beside the page also shows below it, but only in some terminals; a tag's `width` is ignored | alt text that carries the point |
 | `<p align="center">`, `<div align="center">`, `<center>` | the tags are left out, and what they centre is at the left | nothing, it reads fine |
 | `<h1>` … `<h6>`, `<br>`, `<hr>`, `<b>`, `<i>`, `<s>`, `<code>`, `<kbd>` | what the same thing in markdown looks like; an `<h1>` is a page's title too | nothing, it reads fine |
+| `&nbsp;`, `&lt;`, `&#8212;` | the character, but not in backticks or a code block | nothing, it reads fine |
 | `<picture>` | its image, or the source it has for dark or light pages | nothing, it reads fine |
 | other HTML: `<sup>`, `<table>`, a bare `<p>` or `<div>` | as written | markdown, or leave it out |
 

@@ -14,12 +14,12 @@
 package mermaid
 
 import (
-	"html"
 	"regexp"
 	"strings"
 	"unicode"
 
 	"github.com/rohanthewiz/ced/internal/cells"
+	"github.com/rohanthewiz/ced/internal/entity"
 )
 
 // tagRe matches the markup a label may hold. Mermaid's labels are HTML, but
@@ -27,9 +27,21 @@ import (
 // label are taken for tags.
 var tagRe = regexp.MustCompile(`(?i)^<(br\s*/?|/?(?:b|i|u|em|strong|small|code|sub|sup|span|div|p)(?:\s[^<>]*)?)>`)
 
-// entityRe matches an HTML entity, or mermaid's own spelling of one with a
-// '#' for the '&', which its grammar has another use for.
-var entityRe = regexp.MustCompile(`^[&#](?:#?[0-9]{1,7}|[A-Za-z][A-Za-z0-9]{1,30});`)
+// entityAt reads the HTML entity s begins with: the text it stands for and how
+// long it is, 0 for none. Mermaid has a spelling of its own, with a '#' for the
+// '&', which its grammar has another use for: "#quot;" and, for a number, "#35;".
+func entityAt(s string) (text string, n int) {
+	if s[0] == '&' {
+		return entity.At(s)
+	}
+	if len(s) > 1 && s[1] >= '0' && s[1] <= '9' {
+		if text, n = entity.At("&" + s); n > 0 {
+			n--
+		}
+		return text, n
+	}
+	return entity.At("&" + s[1:])
+}
 
 // newLabel reads runes [from, to) of a source line as a label, or returns
 // nil when there is no text in them.
@@ -62,20 +74,12 @@ func newLabel(line int, src []rune, from, to int) *Label {
 				continue
 			}
 		case '&', '#':
-			if m := entityRe.FindString(rest); m != "" {
-				ref := "&" + m[1:]
-				if src[i] == '#' && m[1] >= '0' && m[1] <= '9' {
-					ref = "&#" + m[1:]
+			if s, n := entityAt(rest); n > 0 {
+				for _, r := range s {
+					add(r, i)
 				}
-				// Not one that only starts like an entity: HTML would read
-				// "&nothing;" as "¬hing;".
-				if s := html.UnescapeString(ref); s != ref && (s == ";" || !strings.HasSuffix(s, ";")) {
-					for _, r := range s {
-						add(r, i)
-					}
-					i += len(m) // an entity is ASCII
-					continue
-				}
+				i += n
+				continue
 			}
 		case '\\': // a typed \n, which mermaid breaks the line at
 			if i+1 < to && src[i+1] == 'n' {

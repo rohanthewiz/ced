@@ -393,6 +393,7 @@ func FuzzMDTexts(f *testing.F) {
 	f.Add("<p align=center>\n    a\n</p>\n> <center>\n>     b</center>\n??? note\n    <div id=c align=left>\n        d</div>\n    e")
 	f.Add("<h1>a  \n<br>b\n</h1>\n> <h2 id=c><b>d\\\n</b> <picture><source srcset=e><img src=f></picture></h2>\n<hr>")
 	f.Add("<details>\n<summary><i>a</i><br></summary>\n<h3>b\n</details>\n</h3>\n| <code>c<br><br>d</code> |\n|--|\n- <br>  \n  e")
+	f.Add("| &nbsp;&nbsp;a&nbsp;b&nbsp; | &emsp; |\n|--|--|\n| 日&nbsp;本&zwj;c | [d&nbsp;e](f) |\n\n&nbsp;\n\n- &lt;b&gt;&#10;<br>&nbsp;")
 	f.Fuzz(func(t *testing.T, src string) {
 		texts := layoutTexts(t, src)
 		if !slices.Equal(texts[0], texts[2]) || !slices.Equal(texts[1], texts[3]) {

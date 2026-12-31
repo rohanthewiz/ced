@@ -1780,6 +1780,9 @@ and quotes:
   at the left like everything else.
 - **Line breaks**: a line ending in two spaces or a backslash ends there, and
   so does one with a `<br>`, in a table cell as well.
+- **Character references** are the character they name, in a link's address
+  too: `&lt;` is `<`, `&copy;` is `©`, and `&nbsp;` is a space the line isn't
+  broken at. In code they are shown as written.
 - **HTML tags that say what markdown can** are drawn as the markdown would be:
   `<h1>` to `<h6>`, `<b>`, `<i>`, `<s>`, `<code>`, `<kbd>`, `<hr>` and the
   like. A `<picture>` is its image, or the one it has for dark or for light

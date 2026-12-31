@@ -968,6 +968,16 @@ func TestHoverLines_BreaksWrittenAsTags(t *testing.T) {
 	}
 }
 
+// TestHoverLines_References: servers write "&lt;" for a type's bracket and "&nbsp;"
+// to indent, and the box shows what they mean, except in code.
+func TestHoverLines_References(t *testing.T) {
+	got := hoverLines("a List&lt;T&gt;\n\n&nbsp;&nbsp;item\n\n&nbsp;\n\n```\nx &lt; y\n```\n\n[docs](https://x.dev/?a=1&amp;b=2)", true)
+	want := []string{"a List<T>", "", "  item", "", "x &lt; y", "", "https://x.dev/?a=1&b=2"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
 // TestHoverLines_PlaintextKeepsTheSignatureApart pins the plaintext
 // shape gopls sends when asked for it (and servers that ignore ced's
 // markdown preference may send): no fence, no blank line between the

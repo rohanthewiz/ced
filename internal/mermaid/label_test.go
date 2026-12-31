@@ -26,6 +26,8 @@ func TestNewLabel(t *testing.T) {
 		"a &lt; b &amp;&amp; c":    "a < b && c",
 		"#quot;x#quot; #35;1":      `"x" #1`,
 		"R&D, #1 and &nothing;":    "R&D, #1 and &nothing;",
+		"a&#x3c;b #lt; &#35; #;":   "a<b < # #;",
+		"a&nbsp;&nbsp;b&#8203;c":   "a bc",
 		"tab\there":                "tab here",
 		"<br/>first<br/><br/>last": "first\nlast",
 	} {

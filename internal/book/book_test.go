@@ -185,6 +185,23 @@ func TestLoad_CapIsReported(t *testing.T) {
 	}
 }
 
+// TestPlainText: a title reads as it does on its page.
+func TestPlainText(t *testing.T) {
+	for in, want := range map[string]string{
+		"**Setup** and *use* of ~~it~~":       "Setup and use of it",
+		"[The `x` flag](x.md)":                "The x flag",
+		"Q&amp;A: a &lt; b":                   "Q&A: a < b",
+		"The&nbsp;end &ast;":                  "The end *",
+		"The `&nbsp;` in `__init__`":          "The &nbsp; in __init__",
+		"R&D; &nothing;":                      "R&D; &nothing;",
+		"my_file \\[1\\] <a id=\"x\"></a>end": "my_file [1] end",
+	} {
+		if got := plainText(in); got != want {
+			t.Errorf("plainText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // TestNaturalLess pins the ordering's corners.
 func TestNaturalLess(t *testing.T) {
 	sorted := []string{"1-a", "02-b", "2-c", "10-a", "a", "A2", "a10", "b"}

@@ -115,6 +115,7 @@ internal/unpack/              Archive extraction (zip, tar, gz, bz2): staged, co
                               tools.go (7z, rar, xz through bsdtar / xz), rar.go (a .rar's parts, and
                               whether it is all there), locked.go (encrypted zips)
 internal/crash/               Goroutine panic guard (Recover/SetHandler); rescue folders
+internal/entity/              HTML's character references (`&nbsp;`, `&#8212;`) as text for a terminal
 internal/cells/               Text in terminal cells: width, cut, clip, wrap, draw; the filler form
 internal/child/               Detached children: Setsid, group kill on ctx, WaitDelay; GitEnv
 internal/clipboard/           OSC 52; inside tmux also `tmux load-buffer -w` (TmuxLoadBuffer seam, N-151)
@@ -863,6 +864,14 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   source line ending in two spaces or a backslash); only `wrapCells` acts on it.
   Whatever takes text out of there for something else (an attribute, a URL, a code
   span, find's texts) makes a space of it. Join source lines through `mdJoinLines`.
+- Character references (internal/entity, N-212): `entity.At` is the ONE reader, for
+  the page, link destinations, a book's titles and mermaid labels; never
+  `html.UnescapeString` on text (it takes `&copy=2` in a URL for a ©), which is for
+  a tag's ATTRIBUTES. Read by `parseInline`, so what one names is never markup, and
+  not at all in a code span or block. A control character's stays as written, an
+  invisible one's is nothing. A no-break space is one until `wrapCells`, which keeps
+  words together by it and hands on a plain space (so do find's texts): nothing
+  after it sees U+00A0.
 - Collapsible blocks (editor/markdownfold.go): `<details>`/`<summary>`
   draws as `▸`/`▾` + summary, closed unless `open`. The walk stays flat
   (open = carry on into the body, closed = jump past it); the summary is

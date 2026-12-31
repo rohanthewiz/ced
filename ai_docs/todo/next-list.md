@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-204**
+**Next ID: N-205**
 
 ## Open
 
@@ -62,14 +62,14 @@ plus the LSP work done in the seeding session itself
   before cats can show it, that is, do you run ced in one of those three?
   Step 5 of the UI plan.
 
-- **N-203** · raised `2026-1231-0001-git-panel-keyboard-focus` · value low
-  **An arrow held down in the git panel asks git about every file it passes.**
-  Each row selected starts its own `git diff` pair (`requestGitPanelDiff`), and
-  an answer for a row already left is dropped only when it arrives. Not measured.
-  On a small repository it can't be felt; in a large one with many changed files
-  it may be a pile of git processes for one keypress held. One read in flight,
-  then the row the highlight is on by then, would do. The survey's `n` and the
-  wheel share the path. Do it when someone notices.
+- **N-204** · raised `2026-1231-0825-n203-git-panel-one-read-in-flight` · value low
+  **An arrow held down in the git log asks git about every commit it passes.**
+  Up and Down in the filter box move the highlight, and each commit selected starts
+  its own `git show` (`requestGitLogDetail`); an answer for a commit already left is
+  dropped only when it arrives. The git panel had the same fault: with a git taking
+  150ms a command, ten ran at once, and with a fast one nothing piled up. Its cure
+  (`gitpaneldiff.go`: one read in flight, one left behind is cancelled) would do here.
+  Not measured for the log. Do it when someone notices.
 
 ## Validate
 
@@ -376,6 +376,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-0825-n203-git-panel-one-read-in-flight` —
+  **N-203** · raised `2026-1231-0001-git-panel-keyboard-focus` · value low —
+  **An arrow held down in the git panel asked git about every file it passed.** One read
+  is in flight now, a read of a file the highlight has left is cancelled, and the next is
+  for the file it is on by then (`gitpaneldiff.go`). Measured over 120 key repeats: with
+  git slowed to 150ms a command, ten processes at once became one. At normal speed nothing
+  piled up before either, with 60,000 files in the repository.
 
 - closed 2026-12-31, `2026-1231-0001-git-panel-keyboard-focus` —
   **N-202** · raised `2026-1231-0001-git-panel-keyboard-focus` · value high —

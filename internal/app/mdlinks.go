@@ -95,7 +95,11 @@ func (a *App) mdLinkAt(x, y int) string {
 	}
 	// Column 0 is the cell after the preview's margin.
 	left, _ := t.MDLayout(ew)
-	l, _ := rows[row].LinkAt(x - ex - left)
+	col := x - ex - left
+	if rows[row].PictureCovers(col) {
+		return rows[row].Picture.Dest // an image is as good as its label
+	}
+	l, _ := rows[row].LinkAt(col)
 	return l.Dest
 }
 
@@ -354,14 +358,19 @@ func (a *App) mdLinkTips() []buttonTip {
 	left, _ := t.MDLayout(ew)
 	var tips []buttonTip
 	for i := 0; i < eh && t.MDScroll+i < len(rows); i++ {
-		for _, l := range rows[t.MDScroll+i].Links {
-			x := ex + left + l.Start
-			w := min(l.End-l.Start, ex+ew-x)
-			if w <= 0 {
-				continue
+		tip := func(start, end int, dest, keys string) {
+			x := ex + left + start
+			if w := min(end-start, ex+ew-x); w > 0 {
+				tips = append(tips, buttonTip{rect: btnRect{x: x, y: ey + i, w: w},
+					text: []string{mdLinkTipText(dest)}, keys: keys})
 			}
-			tips = append(tips, buttonTip{rect: btnRect{x: x, y: ey + i, w: w},
-				text: []string{mdLinkTipText(l.Dest)}, keys: "Tab, then Enter"})
+		}
+		row := rows[t.MDScroll+i]
+		for _, l := range row.Links {
+			tip(l.Start, l.End, l.Dest, "Tab, then Enter")
+		}
+		if p := row.Picture; p != nil { // Tab stops at its label
+			tip(row.PictureCol, row.PictureCol+p.Cols, p.Dest, "")
 		}
 	}
 	return tips

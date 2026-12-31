@@ -100,14 +100,15 @@ func parseInline(s string, base tcell.Style, p mdPalette, refs mdRefs, depth int
 				if label == "" {
 					label = "image"
 				}
-				// ▣ marks it as a thing that is not here: the viewer
-				// cannot show the image (that is the image TAB's job,
-				// and the file may not even be local), so saying so is
-				// more honest than printing the alt text alone as if it
-				// were prose. It is a link to the image, which is how the
-				// reader gets to that tab (N-183). Around "[![alt](a)](b)"
-				// the outer link wins, withLink's rule.
-				emit(withLink([]mdSpan{{text: "▣ " + label, style: p.image}}, dest))
+				// ▣ marks it as a thing that is not here: the terminal may
+				// not be able to show the image and the file may not even
+				// be local, so saying so is more honest than printing the
+				// alt text alone as if it were prose. It is a link to the
+				// image, which is how the reader gets to its tab (N-183).
+				// Around "[![alt](a)](b)" the outer link wins, withLink's
+				// rule. Where the image can be shown it goes below the
+				// text, and this line is its caption (markdownpicture.go).
+				emit(withLink([]mdSpan{{text: "▣ " + label, style: p.image, image: dest}}, dest))
 				i = next
 				continue
 			}

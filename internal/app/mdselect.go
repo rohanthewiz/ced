@@ -174,7 +174,8 @@ func (a *App) markdownAutoScroll(t *editor.Tab) {
 
 // mdSelText is the selected text: each row's runes between the ends,
 // trailing padding trimmed (code rows are padded to the slab's width),
-// one line per display row.
+// one line per display row. The rows of an image have no text and are left out:
+// its label is copied, and twenty empty lines under it would be in the way.
 func (a *App) mdSelText() string {
 	start, end, ok := a.mdSelRange()
 	if !ok {
@@ -182,7 +183,11 @@ func (a *App) mdSelText() string {
 	}
 	rows := a.markdownRows(a.mdSel.tab)
 	var b strings.Builder
+	first := true
 	for r := start.row; r <= end.row && r < len(rows); r++ {
+		if rows[r].Picture != nil {
+			continue
+		}
 		rs := rows[r].Runes
 		from, to := 0, len(rs)
 		if r == start.row {
@@ -191,9 +196,10 @@ func (a *App) mdSelText() string {
 		if r == end.row {
 			to = min(end.col, len(rs))
 		}
-		if r > start.row {
+		if !first {
 			b.WriteByte('\n')
 		}
+		first = false
 		if from < to {
 			// Stripped: a selected wide character comes with the
 			// filler that holds its second cell.

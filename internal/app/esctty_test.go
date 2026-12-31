@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/rohanthewiz/ced/internal/kittyimg"
 )
 
 // scriptTty hands out one write per Read, as a terminal does.
@@ -84,6 +86,72 @@ func TestEscTty_Read(t *testing.T) {
 			t.Errorf("%s: read %q, want %q", name, got, tc.want)
 		}
 	}
+}
+
+// TestEscTty_Replies: an answer about a picture goes to whoever asked and not to
+// tcell, however it is cut up, and never takes anything typed with it.
+func TestEscTty_Replies(t *testing.T) {
+	const ok, bad = "\x1b_Gi=31;OK\x1b\\", "\x1b_Gi=7,p=1;ENOENT:gone\x1b\\"
+	const mark = "\x1b[27;17u"
+	for name, tc := range map[string]struct {
+		writes []string
+		want   string // for tcell
+		ids    string
+	}{
+		"alone":                  {[]string{ok, "q"}, "q", "31 "},
+		"between keys":           {[]string{"a" + ok + "b"}, "ab", "31 "},
+		"two":                    {[]string{ok + bad}, "", "31 7!"},
+		"cut":                    {[]string{ok[:6], ok[6:] + "b"}, "b", "31 "},
+		"cut in its start":       {[]string{"a" + ok[:2], ok[2:]}, "a", "31 "},
+		"cut in its end":         {[]string{ok[:len(ok)-1], "\\b"}, "b", "31 "},
+		"cut after the esc":      {[]string{"\x1b", ok[1:]}, ok, "31 "},
+		"after an esc":           {[]string{"\x1b" + ok}, "\x1b", "31 "},
+		"after a double esc":     {[]string{"\x1b\x1b" + ok, "q"}, "\x1b[27;3uq", "31 "},
+		"esc, answer, mouse":     {[]string{"\x1b" + ok + "\x1b[<35;6;4M"}, "\x1b" + mark + "\x1b[<35;6;4M", "31 "},
+		"its end lost, a key":    {[]string{"\x1b_Gi=31;O", "\r", "x"}, "\rx", ""},
+		"its end lost, a mouse":  {[]string{"\x1b_Gi=31;O", "\x1b[<35;6;4M"}, "\x1b[<35;6;4M", ""},
+		"its end lost, typing":   {[]string{"\x1b_Gi=31;O", strings.Repeat("x", maxReply), "y"}, "y", ""},
+		"no answer, some letter": {[]string{"\x1b_x"}, "\x1b_x", ""},
+	} {
+		tty := &escTty{Tty: &scriptTty{writes: tc.writes}}
+		ids := ""
+		tty.onReply(func(r kittyimg.Reply) {
+			ids += fmt.Sprintf("%d%s", r.ID, map[bool]string{true: "!", false: " "}[r.Err != ""])
+		})
+		if got := readAll(t, tty, 128); got != tc.want || ids != tc.ids {
+			t.Errorf("%s: tcell gets %q and the answers are %q, want %q and %q", name, got, ids, tc.want, tc.ids)
+		}
+	}
+	// With nobody asking, everything goes by as it always did.
+	if got := readAll(t, &escTty{Tty: &scriptTty{writes: []string{ok}}}, 128); got != ok {
+		t.Errorf("read %q, want it untouched", got)
+	}
+}
+
+// FuzzEscTty_Replies: with an answer put anywhere among other input, in reads cut
+// anywhere, the answer arrives once and tcell gets all the rest in order.
+func FuzzEscTty_Replies(f *testing.F) {
+	f.Add("abc", "def", uint8(3))
+	f.Add("\r\n", "[B", uint8(1))
+	f.Fuzz(func(t *testing.T, before, after string, step uint8) {
+		// Input with an ESC in it is respelled on purpose; other tests have that.
+		if strings.Contains(before+after, "\x1b") || step == 0 {
+			t.Skip()
+		}
+		var writes []string
+		for s := before + "\x1b_Gi=31;OK\x1b\\" + after; s != ""; {
+			n := min(int(step), len(s))
+			if strings.HasPrefix(s[n:], "_G") {
+				n++ // after its ESC: that one tcell sees (TestEscTty_Replies)
+			}
+			writes, s = append(writes, s[:n]), s[n:]
+		}
+		tty, answers := &escTty{Tty: &scriptTty{writes: writes}}, 0
+		tty.onReply(func(kittyimg.Reply) { answers++ })
+		if got := readAll(t, tty, 128); got != before+after || answers != 1 {
+			t.Errorf("tcell gets %q and there were %d answers, want %q and 1", got, answers, before+after)
+		}
+	})
 }
 
 // TestEscTty_TcellSeesTheDoubleTap runs the bytes through tcell's own parser:

@@ -1478,6 +1478,9 @@ type App struct {
 	// built App. See undercolor.go.
 	underlineColor bool
 
+	// pics is what the terminal knows of the images ced shows (pictures.go).
+	pics pictureState
+
 	// cursorStyle is the terminal cursor's shape, from "cursor" in
 	// loadUserConfig. The zero value leaves it to the terminal, as a
 	// directly built App does. See cursorstyle.go.
@@ -2320,6 +2323,7 @@ func New(rootDir string) (*App, error) {
 	// crashsafety.go.
 	a.installCrashSafety()
 	defer a.recoverRun()
+	a.initPictures(scr)
 	a.setActiveFolder(tree.Root.Path)
 	a.loadUserConfig()
 	// Record the visit before anything else can fail: this is what makes
@@ -2459,6 +2463,7 @@ func (a *App) loadUserConfig() {
 	a.remote.enabled = cfg.Remote
 	a.terminalPref = cfg.Terminal
 	a.underlineColor = resolveUnderlineColor(cfg.UnderlineColor, hostEnv)
+	a.pics.how = pictureSupport(cfg.Images, hostEnv)
 	a.cursorStyle = resolveCursorStyle(cfg.Cursor)
 	// Themes last: loadThemes and applyThemeName both flash on failure,
 	// and a color problem is the least urgent thing in this function —
@@ -2571,6 +2576,8 @@ func (a *App) Close() {
 	// said, BEFORE Fini: tcell writes the mouse-off sequences last and
 	// returns, so a release or motion report still in flight would land
 	// in the shell that gets the pane back. See ttydrain.go.
+	// Pictures go first, so that an answer about one is swallowed as well.
+	a.closePictures()
 	a.drainPendingInput()
 	if a.screen != nil {
 		a.screen.Fini()
@@ -2737,6 +2744,10 @@ func (a *App) handleEvent(ev tcell.Event) {
 		a.handlePluginEditTick(e)
 	case *validateEvent:
 		a.handleValidateTick(e)
+	case *pictureSentEvent:
+		a.handlePictureSent(e)
+	case *pictureReplyEvent:
+		a.handlePictureReply(e)
 	case *spellDictEvent:
 		a.handleSpellDict(e)
 	case *zipDoneEvent:
@@ -3044,6 +3055,7 @@ func (a *App) refreshTreePipeline(gitInline bool) {
 		a.finderTickRebuild(changed)
 	}
 	a.bookRefresh()
+	a.picturesRefresh()
 	a.reconcileOpenTabsWithDisk()
 	a.requestOpenTabDiffs()
 	// Files rewritten or deleted behind a language server's back (a
@@ -5390,6 +5402,10 @@ func (a *App) wireTab(t *editor.Tab) {
 // wireView is the part of wireTab that belongs to a view and not to its
 // file: a second view of an open file needs it as well (panes.go).
 func (a *App) wireView(t *editor.Tab) {
+	doc := t.Doc // not t: two views of a file trade places (SwapViews)
+	t.MDPictureFor = func(dest string, maxCols int) (string, int, int, bool) {
+		return a.pagePicture(doc.Path, dest, maxCols)
+	}
 	// The diagnostics source registers after git so on a line that is
 	// both changed and broken, the diagnostic dot wins the mark cell.
 	// Precedence in the single gutter cell runs git < plugin < LSP: a
@@ -6271,6 +6287,8 @@ func (a *App) quitAskingToSave() {
 // The action modal — if open — is drawn last so it sits on top of everything.
 func (a *App) draw() {
 	defer a.mendWideRunes() // after everything, whichever way this returns
+	defer a.picturesAfterFrame()
+	a.picturesFrame()
 	a.screen.Clear()
 	a.applyCursorStyle()
 
@@ -6335,6 +6353,7 @@ func (a *App) draw() {
 		// diagnostic cache both move without telling anyone. diagnote.go.
 		a.stampDiagCaretNote(tab)
 		tab.Render(a.screen, a.theme, ex, ey, ew, eh)
+		a.paintPictures()
 		a.paintMarkdownSelection()
 	} else {
 		a.drawEmptyEditor()

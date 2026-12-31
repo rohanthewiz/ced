@@ -128,6 +128,10 @@ type mdRenderer struct {
 
 	// plain leaves out the syntax colouring, for a caller after the texts.
 	plain bool
+
+	// picture finds room for an image; nil where none can be shown
+	// (markdownpicture.go).
+	picture MDPictureFunc
 }
 
 // sub is a renderer for some of r's lines, the first of them line from,
@@ -147,6 +151,7 @@ func (r *mdRenderer) sub(lines []string, from, width int) *mdRenderer {
 		texts:   r.texts,
 		closed:  r.closed,
 		plain:   r.plain,
+		picture: r.picture,
 	}
 }
 
@@ -602,6 +607,7 @@ func (r *mdRenderer) emitSub(sub *mdRenderer, first, cont []mdCell) {
 		out := &r.out[len(r.out)-1]
 		out.Anchor, out.Level = row.Anchor, row.Level
 		out.Names = append(out.Names, row.Names...)
+		out.Picture, out.PictureRow, out.PictureCol = row.Picture, row.PictureRow, row.PictureCol+len(prefix)
 	}
 	r.pending = append(r.pending, sub.pending...)
 }
@@ -658,7 +664,9 @@ func (r *mdRenderer) listItem(i int) int {
 		body = remainder
 	}
 	cont := repeatCells(' ', len(head), r.pal.base)
-	r.emitWrapped(i, head, cont, r.inline(body, r.pal.base))
+	spans := r.inline(body, r.pal.base)
+	r.emitWrapped(i, head, cont, spans)
+	r.pictures(spans, len(head))
 	return j
 }
 
@@ -697,6 +705,7 @@ func (r *mdRenderer) paragraph(i int) int {
 		return j // anchors, which mark what comes next, or comments: nothing to draw
 	}
 	r.emitWrapped(i, nil, nil, spans)
+	r.pictures(spans, 0)
 	return j
 }
 

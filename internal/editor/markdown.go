@@ -36,7 +36,8 @@
 // lists, GFM pipe tables, thematic breaks, YAML front matter, and the
 // inline run — emphasis, strong, strikethrough, code spans, links,
 // images and autolinks. Links may be inline or by reference
-// (markdownrefs.go). Mermaid diagrams are drawn (markdownmermaid.go). It
+// (markdownrefs.go). Mermaid diagrams are drawn (markdownmermaid.go), and
+// images where the terminal can show them (markdownpicture.go). It
 // is a READER, so nothing here is round-trippable and nothing needs to be:
 // the source is one keystroke away.
 
@@ -87,6 +88,10 @@ const mdMinContent = 20
 // Runes has one entry per screen cell: a character two cells wide is
 // followed by a cells.Filler, so an index into it is a column (widecells.go).
 // String is the text without them.
+//
+// Picture is the image this row shows a strip of, the PictureRow'th from its
+// top, starting in column PictureCol; the runes are blanks for the app to paint
+// it over (markdownpicture.go).
 type MDRow struct {
 	Runes  []rune
 	Styles []tcell.Style
@@ -96,16 +101,21 @@ type MDRow struct {
 	Level  int
 	Names  []string
 	at     []mdAt
+
+	Picture                *MDPicture
+	PictureRow, PictureCol int
 }
 
 // mdSpan is a run of text sharing one style, the inline parser's output.
 // link is the destination when the run belongs to a link, else "". anchor
-// names an HTML anchor written at this point; such a span has no text.
+// names an HTML anchor written at this point; such a span has no text. image
+// is the file of an image the run is the label of.
 type mdSpan struct {
 	text   string
 	style  tcell.Style
 	link   string
 	anchor string
+	image  string
 }
 
 // mdCell is one screen cell: a rune, or the filler after a wide one, with
@@ -376,6 +386,7 @@ func (t *Tab) MarkdownRows(th theme.Theme, width int) []MDRow {
 	}
 	t.mdMarkTop()
 	r := newMDRenderer(t.Buffer.Lines, width, th, t.mdFoldState())
+	r.picture = t.MDPictureFor
 	t.mdRows = r.render()
 	t.setMDTexts(r.texts)
 	t.mdWidth = width

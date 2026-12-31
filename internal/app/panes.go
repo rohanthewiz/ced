@@ -683,6 +683,7 @@ func (a *App) drawOtherPane() {
 	a.withOtherPane(func() {
 		x, y, w, h := a.editorRect()
 		a.activeTabPtr().RenderIdle(a.screen, a.theme, x, y, w, h)
+		a.paintPictures()
 		a.drawBookFooter()
 	})
 	_, y, _, h := a.editorArea()

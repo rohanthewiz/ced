@@ -110,6 +110,12 @@
 //	{"underlinecolor": "off"}
 //	                        // always a plain underline. No ≡ row —
 //	                        // hand-edited only.
+//	{"images": "auto"}      // default; images are drawn sharp when the
+//	                        // terminal says it can, in coloured blocks
+//	                        // otherwise (app/pictures.go)
+//	{"images": "on"}        // it can, don't ask: over ssh, or in a tmux
+//	                        // with allow-passthrough on
+//	{"images": "off"}       // always blocks. No ≡ row — hand-edited only.
 //
 // The loader is best-effort the same way customactions is: missing
 // file → defaults, malformed file → error returned for the app to
@@ -138,6 +144,17 @@ const (
 	UnderlineColorAuto UnderlineColorMode = "auto"
 	UnderlineColorOn   UnderlineColorMode = "on"
 	UnderlineColorOff  UnderlineColorMode = "off"
+)
+
+// ImagesMode is whether ced draws images with the kitty graphics protocol.
+// "auto" asks the terminal, but only one the environment says can be asked;
+// the other two are for when that is hidden (ssh, tmux) or unwanted.
+type ImagesMode string
+
+const (
+	ImagesAuto ImagesMode = "auto"
+	ImagesOn   ImagesMode = "on"
+	ImagesOff  ImagesMode = "off"
 )
 
 // CursorMode is the shape of the terminal's cursor in ced. "bar" is the
@@ -463,6 +480,10 @@ type Config struct {
 	// wrong, not a preference anyone flips twice.
 	UnderlineColor UnderlineColorMode
 
+	// Images gates sharp images. Defaults to auto. Hand-edited only, for the
+	// same reason.
+	Images ImagesMode
+
 	// Cursor is the cursor's shape. Defaults to bar. Hand-edited only, for
 	// the same reason.
 	Cursor CursorMode
@@ -480,7 +501,7 @@ const (
 // config file is present (or every field in it is blank). Centralised
 // so tests and the loader can't drift from each other.
 func Defaults() Config {
-	return Config{Icons: IconsAuto, AutoSave: true, AutoSaveDelay: DefaultAutoSaveDelay, TermDock: TermDockBottom, FindAllDock: FindAllDockTop, BlameStyle: BlameStyleBands, DiffView: DiffViewUnified, ExecMarks: true, TreeAutoFit: true, WordHL: true, InlayHints: true, DiagNote: true, SpellCheck: true, Copilot: true, Suggestions: true, ChatContext: true, ChatWrite: true, Plugins: true, Remote: true, Session: true, CommitMsgTrailer: true, Terminal: TerminalAuto, UnderlineColor: UnderlineColorAuto, Cursor: CursorBar}
+	return Config{Icons: IconsAuto, AutoSave: true, AutoSaveDelay: DefaultAutoSaveDelay, TermDock: TermDockBottom, FindAllDock: FindAllDockTop, BlameStyle: BlameStyleBands, DiffView: DiffViewUnified, ExecMarks: true, TreeAutoFit: true, WordHL: true, InlayHints: true, DiagNote: true, SpellCheck: true, Copilot: true, Suggestions: true, ChatContext: true, ChatWrite: true, Plugins: true, Remote: true, Session: true, CommitMsgTrailer: true, Terminal: TerminalAuto, UnderlineColor: UnderlineColorAuto, Images: ImagesAuto, Cursor: CursorBar}
 }
 
 // fileFormat mirrors the on-disk JSON shape. We decode into this and
@@ -520,6 +541,7 @@ type fileFormat struct {
 	Terminal      string `json:"terminal,omitempty"`
 	// UnderlineColor is "underlinecolor": auto / on / off.
 	UnderlineColor string `json:"underlinecolor,omitempty"`
+	Images         string `json:"images,omitempty"`
 	Cursor         string `json:"cursor,omitempty"`
 
 	// The tag is lowercase like every other key here. encoding/json
@@ -1057,6 +1079,18 @@ func Load(path string) (Config, error) {
 		errs = append(errs, fmt.Errorf(
 			"%s: underlinecolor must be %q, %q, or %q (got %q)",
 			path, UnderlineColorAuto, UnderlineColorOn, UnderlineColorOff, ff.UnderlineColor,
+		))
+	}
+
+	switch mode := ImagesMode(strings.ToLower(strings.TrimSpace(ff.Images))); mode {
+	case "":
+		// field omitted — keep default
+	case ImagesAuto, ImagesOn, ImagesOff:
+		cfg.Images = mode
+	default:
+		errs = append(errs, fmt.Errorf(
+			"%s: images must be %q, %q, or %q (got %q)",
+			path, ImagesAuto, ImagesOn, ImagesOff, ff.Images,
 		))
 	}
 

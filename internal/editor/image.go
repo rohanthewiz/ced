@@ -13,8 +13,10 @@
 // single cell encodes two vertical pixels of the source image.
 //
 // Resolution is capped by the terminal grid (a typical full-screen view
-// is roughly 160 effective vertical pixels), but the approach has two
-// big advantages over Sixel / iTerm2 / Kitty graphics:
+// is roughly 160 effective vertical pixels). Where the terminal takes real
+// pixels the app paints the picture over this drawing (app/pictures.go); it
+// is what shows until then, and everywhere else, because it has two big
+// advantages over Sixel / iTerm2 / Kitty graphics:
 //
 //   1. It works in *every* truecolor-capable terminal, including macOS
 //      Terminal where none of the image protocols are supported.

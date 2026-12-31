@@ -50,13 +50,21 @@
 // Only what a terminal sends by itself is a report here: the mouse and the
 // focus. ESC in front of any other sequence is how some terminals spell Alt with
 // an arrow key, and stays what it was.
+//
+// ANSWERS ABOUT PICTURES (N-183) come the same way as the keys, and tcell has no
+// event for them: it reads past them. They are taken out here for whoever asked
+// (onReply), before the above, so that an Esc typed just before one isn't lost
+// to it either.
 
 package app
 
 import (
 	"bytes"
+	"sync/atomic"
 
 	"github.com/gdamore/tcell/v2"
+
+	"github.com/rohanthewiz/ced/internal/kittyimg"
 )
 
 var (
@@ -85,11 +93,18 @@ type escTty struct {
 	raw  []byte // escTtyRead bytes, made at the first read
 	// pending is set while the last thing the terminal sent is a bare ESC.
 	pending bool
+	// reply gets the answers about pictures; nil until somebody asks. It is
+	// set on the main loop and read in tcell's input loop.
+	reply atomic.Pointer[func(kittyimg.Reply)]
+	cut   []byte // the start of an answer whose end is still to come
 }
+
+// maxReply is the most of an answer that is waited for. They are a line long.
+const maxReply = 512
 
 // Read implements io.Reader.
 func (t *escTty) Read(p []byte) (int, error) {
-	if len(t.rest) == 0 {
+	for len(t.rest) == 0 { // a read may hold an answer and nothing else
 		if t.raw == nil {
 			t.raw = make([]byte, escTtyRead)
 		}
@@ -97,16 +112,81 @@ func (t *escTty) Read(p []byte) (int, error) {
 		if n == 0 || err != nil {
 			return copy(p, t.raw[:n]), err
 		}
-		t.rest = t.spell(t.raw[:n])
+		if in := t.takeReplies(t.raw[:n]); len(in) > 0 {
+			t.rest = t.spell(in, n == escTtyRead)
+		}
 	}
 	n := copy(p, t.rest)
 	t.rest = t.rest[n:]
 	return n, nil
 }
 
-// spell is one read from the terminal as tcell should see it. The header has
-// the why of each case.
-func (t *escTty) spell(in []byte) []byte {
+// onReply hands every answer about a picture to fn from now on. fn is called in
+// tcell's input loop.
+func (t *escTty) onReply(fn func(kittyimg.Reply)) {
+	t.reply.Store(&fn)
+}
+
+// takeReplies is what a read leaves for tcell once the answers in it are out.
+//
+// One that is cut in two is held until its end comes. An answer is printable
+// text to its end, so the first byte that isn't shows that the end was lost, and
+// what was held is dropped: tcell would go on looking for that end, and take
+// everything typed for part of the answer.
+//
+// Cut after its very first byte, that ESC is with tcell already. Then the rest
+// goes there too, for its parser to read past, and is only listened in on.
+func (t *escTty) takeReplies(in []byte) []byte {
+	fn := t.reply.Load()
+	if fn == nil {
+		return in
+	}
+	take := func(s []byte) {
+		if r, ok := kittyimg.ParseReply(string(s)); ok {
+			(*fn)(r)
+		}
+	}
+	if rest, ok := bytes.CutPrefix(in, []byte(kittyimg.ReplyStart[1:])); ok && t.pending && len(t.cut) == 0 {
+		if s, _, ok := bytes.Cut(rest, []byte(kittyimg.ReplyEnd)); ok {
+			take(s)
+		}
+		return in
+	}
+	in = append(t.cut, in...)
+	t.cut = nil
+	var out []byte
+	for {
+		before, from, ok := bytes.Cut(in, []byte(kittyimg.ReplyStart))
+		out = append(out, before...)
+		if !ok {
+			// Or the start itself is cut. Two bytes of it are held as well:
+			// tcell reads them as the start of something long, not as a key.
+			if half := kittyimg.ReplyStart[:2]; bytes.HasSuffix(out, []byte(half)) {
+				t.cut = []byte(half)
+				out = out[:len(out)-len(half)]
+			}
+			return out
+		}
+		n := 0
+		for n < len(from) && from[n] >= ' ' && from[n] < 0x7f {
+			n++
+		}
+		tail := from[n:]
+		switch {
+		case bytes.HasPrefix(tail, []byte(kittyimg.ReplyEnd)):
+			take(from[:n])
+			tail = tail[len(kittyimg.ReplyEnd):]
+		case n <= maxReply && bytes.HasPrefix([]byte(kittyimg.ReplyEnd), tail): // none of the end yet, or half
+			t.cut = bytes.Clone(in[len(before):])
+			return out
+		}
+		in = tail
+	}
+}
+
+// spell is one read from the terminal as tcell should see it; full says it was
+// as much as is asked for at once. The header has the why of each case.
+func (t *escTty) spell(in []byte, full bool) []byte {
 	out := make([]byte, 0, len(in)+len(escMark))
 	from := 0 // in[:from] is in out already
 	for i := range in {
@@ -127,7 +207,7 @@ func (t *escTty) spell(in []byte) []byte {
 	t.pending = tail[len(tail)-1] == '\x1b'
 	// A full read may have been cut anywhere, so its end says nothing:
 	// ESC ESC [ B is Alt+Down on some terminals.
-	if len(in) < escTtyRead && bytes.HasSuffix(tail, escEsc) {
+	if !full && bytes.HasSuffix(tail, escEsc) {
 		t.pending = false
 		return append(append(out, tail[:len(tail)-len(escEsc)]...), altEsc...)
 	}

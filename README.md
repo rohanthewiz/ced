@@ -1770,9 +1770,36 @@ and quotes:
   Other kinds (`pie`, `gantt`, `classDiagram`, …), and a diagram with a
   statement ced doesn't know, show as their source, as does one the pane is
   too narrow for, which says so.
+- **Images** on your disk are shown under the text that names them, in a
+  terminal that can (see [Images](#images)). Click one for the whole pane.
+  Elsewhere, and for a small icon or an image from the web, there is only its
+  name, `▣ floor plan`, which is a link.
 - **HTML comments** (`<!-- … -->`) are not shown. Other HTML is, as written,
   except [links](#links-in-the-markdown-preview) and a `<details>` block,
   which opens and closes the same way.
+
+### Images
+
+A PNG, JPEG or GIF opens in a tab, as large as the pane allows. In a
+terminal with the kitty graphics protocol and its Unicode placeholders the
+picture is sharp, and images show on markdown pages as well. Those are cats
+(a version from 2026-12-29 or later), kitty, Ghostty and Rio. Everywhere
+else a tab draws it in coloured half-blocks, enough to tell a photo from a
+chart.
+
+ced asks the terminal the first time there is an image to show. It can't
+tell inside tmux, or when ssh hides which terminal you use. If yours can
+show images, say so in `~/.config/ced/config.json`:
+
+```jsonc
+{ "images": "auto" }   // default: ask, where the terminal is known to answer
+{ "images": "on" }     // it can, don't ask
+{ "images": "off" }    // always half-blocks
+```
+
+In tmux, `"on"` also needs `set -g allow-passthrough on` in `~/.tmux.conf`.
+Over ssh a photo is sent with fewer pixels, to keep typing quick on a slow
+line.
 
 ### Finding in a preview
 
@@ -1803,7 +1830,7 @@ In a markdown preview (`Esc v`), click a link to follow it:
 | `#section` | Scrolls to the heading, named the way GitHub names them, or to an HTML anchor (`<a name="section">`, or any tag with that `id`) |
 | `[1]`, a footnote's mark | Goes to the note; the same mark in front of the note goes back up to the text |
 | `main.go`, `main.go#L42` | Opens the file, on that line |
-| `▣ floor plan`, an image | Opens the picture in a tab of its own (PNG, JPEG, GIF), drawn in coloured half-blocks; any other kind opens as a file |
+| `▣ floor plan`, an image | Opens the picture in a tab of its own (PNG, JPEG, GIF; see [Images](#images)); any other kind opens as a file |
 | `docs/` | Shows the folder in the file tree |
 | `https://…`, `mailto:…` | Opens your browser or mail app. With no desktop (Linux over SSH) the link is copied instead |
 
@@ -3629,6 +3656,7 @@ ced doesn't know is kept untouched when a ≡ row rewrites the file.
 | `"theme"` | `tokyo-night` / any theme name | The colour theme. ≡ View → *Theme: …*. See [Themes](#themes). |
 | `"terminal"` | `auto` / `ced` / `cats` / `tmux` / a command line | What *Open in terminal* opens; a command line runs from the folder with `{{DIR}}` replaced. Hand-edited. |
 | `"underlinecolor"` | `auto` / `on` / `off` | Whether underlines may have a colour and a shape: tab groups, and the wave under a problem (needs a terminal that parses it). Hand-edited. |
+| `"images"` | `auto` / `on` / `off` | Whether images are drawn sharp, in a terminal that can (see [Images](#images)). Hand-edited. |
 | `"cursor"` | `bar` / `terminal` | The text cursor: a thin blinking bar, or whatever your terminal is set to. Hand-edited. |
 | `"commitmsgtrailer"` | `on` / `off` | `Co-Authored-By` on commit messages the chat agent drafted. ≡ Git → *AI commit trailer: …*. |
 

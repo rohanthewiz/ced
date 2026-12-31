@@ -70,6 +70,9 @@ type frameScreen struct {
 	fresh bool
 	// cursorX, cursorY is where the cursor was last put, x -1 when hidden.
 	cursorX, cursorY int
+	// beforeFini runs once, before the terminal is handed back, whichever way
+	// ced ends (pictures.go).
+	beforeFini func()
 }
 
 // newFrameScreen wraps scr.
@@ -195,6 +198,15 @@ func (f *frameScreen) Show() {
 		f.Screen.LockRegion(0, 0, w, h, false)
 	}
 	f.Screen.Show()
+}
+
+// Fini hands the terminal back.
+func (f *frameScreen) Fini() {
+	if fn := f.beforeFini; fn != nil {
+		f.beforeFini = nil
+		fn()
+	}
+	f.Screen.Fini()
 }
 
 // repaintAll makes the next Show send every cell.

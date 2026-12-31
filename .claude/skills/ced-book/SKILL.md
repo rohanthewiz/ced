@@ -153,7 +153,7 @@ and `--` regions), show as their source; the checker says which and why.
 | `> [!NOTE] Title` | the tag shows in the quote | the tag on a line by itself, or a boxed note |
 | front matter | shown, muted, above the page | leave it out |
 | a `pie`, `gantt`, `classDiagram`, … in `mermaid` | its source | a flowchart or a table, or say it in words |
-| an image | its alt text, a link that opens the picture in a tab | alt text that carries the point |
+| an image | its alt text, a link that opens the picture in a tab; a PNG, JPEG or GIF beside the page also shows below it, but only in some terminals | alt text that carries the point |
 
 If the folder also feeds a website that needs one of these, don't strip it
 without asking. Say what the reader in ced will see, and let the owner

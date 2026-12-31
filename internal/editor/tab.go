@@ -126,8 +126,11 @@ type Tab struct {
 	// the collapsible blocks the reader opened or closed, valid for
 	// revision mdFoldsRev (markdownfold.go). mdSeen and mdTop are what they
 	// and the scroll are found again by after an edit or a new layout
-	// (markdownplace.go).
+	// (markdownplace.go). MDPictureFor finds room for the page's images, nil
+	// for none (markdownpicture.go); a caller whose answers change must
+	// InvalidateMarkdown.
 	mdPendingTop int
+	MDPictureFor MDPictureFunc
 	MDMeasure    int
 	mdFolds      map[int]bool
 	mdFoldsRev   int

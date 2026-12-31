@@ -77,6 +77,9 @@ internal/editor/
   ghost.go                    Ghost-text display form + render-row splice
   widecells.go                Preview cells and scroll for characters two cells wide
   conflict.go lens.go         Conflict-marker blocks + resolvers; clickable end-of-line lens
+  markdownpicture.go          Room on a preview's page for its images (blank rows the app paints)
+internal/kittyimg/            kitty graphics protocol by Unicode placeholders: sequences, replies, cells,
+                              scaling + PNG within a byte budget
 internal/mermaid/             Mermaid as text: parsers (flowchart, state, sequence), layered layout, canvas
 internal/book/                Folder of markdown → pages in reading order (contents list, mkdocs nav, names)
 internal/diff/diff.go         Patience line differ + unified rendering
@@ -122,7 +125,8 @@ internal/app/
   crashsafety.go              Panic / SIGHUP / SIGTERM / tty-loss exits: rescue, Fini, re-panic
   recovered.go                ≡ File "Recovered edits…": this project's rescues (crash.List), open / compare
   inputburst.go               One frame per wheel/motion burst
-  esctty.go                   A double Esc written at once, respelled for tcell's parser
+  esctty.go                   A double Esc written at once, respelled for tcell's parser; takes the
+                              terminal's answers about pictures out of the input
   framescreen.go              Back buffer between draw and tcell: a frame sends only the cells that changed
   tickpace.go                 Refresh tick paced by focus (10s / 30s, focus-in refresh)
   modal.go leader.go whichkey.go  Modal slot; leader table + namespaces; which-key band
@@ -145,6 +149,7 @@ internal/app/
   book.go bookpanel.go        Book mode: page turning, footer, place; the Contents tool window
   booksearch.go               ≡ View ▸ Book "Find in book…": every page's text as drawn, listed by chapter
   mdselect.go                 Markdown preview drag-select: display-row space, copy on release
+  pictures.go                 Sharp images (image tab, preview pages): ask the terminal, upload, paint
   mdlinks.go                  Markdown preview links: click, or Tab + Enter, follows (file / anchor / folder / browser)
   lsp*.go hovermodal.go diagtip.go diagnote.go diagmerge.go
   lspwatch.go                 workspace/didChangeWatchedFiles: stat-polls watched files, tells gopls
@@ -220,7 +225,7 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   repo file. Parsers of what ced didn't write get a `Fuzz*` (LSP frames,
   ndjson, compiler output, conflict markers, SQL lexer, JSON check, the
   read→EncodedBytes round trip, the markdown renderer and its text
-  stamps, mermaid diagrams); a fuzz find is fixed with a unit test
+  stamps, mermaid diagrams, answers about pictures); a fuzz find is fixed with a unit test
   and its `testdata/fuzz` entry committed. A perf fix adds a loose
   budget test beside its benchmark. `newTestApp` takes `testing.TB`.
 - `make test` (race detector) / `make coverage`. Run tests locally before a
@@ -855,8 +860,13 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   ends a paragraph. Ink = STATUS colours (`noteStyles`), never syntax ones.
   GitHub's `> [!NOTE]` is the same box (`mdAlert`): its five kinds, the tag
   alone on the quote's first line, a body; anything else stays a quote.
-  Images aren't drawn in the page on purpose: half-blocks are too coarse to
-  read at that size. `▣ alt` is a link to the image tab (N-183).
+- Images (editor/markdownpicture.go, app/pictures.go, N-183): `▣ alt` stays, as
+  the link and the caption, so find, Tab and the reader's place know nothing of
+  images. Below the text go ROWS OF BLANKS that say which strip of which image
+  they are (`MDRow.Picture`), only where the terminal shows pictures: never
+  half-blocks, too coarse to read at that size. The size comes from the app
+  (`Tab.MDPictureFor`); when its answers change, `picturesChanged`. Local files
+  only, nothing is fetched. Paragraphs and list items, not tables.
 - Mermaid (internal/mermaid, editor/markdownmermaid.go, N-167): flowchart /
   graph, stateDiagram and sequenceDiagram, a layout engine of ced's own.
   ALL OR NOTHING: a statement the parser doesn't know refuses the diagram,
@@ -898,6 +908,25 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   Each context menu carries only ONE of Preview/Stop Preview (tree:
   keyed by the clicked file via `previewingPath`; previewed editor pane
   gets `openPreviewContext`).
+
+### Sharp images (internal/kittyimg, app/pictures.go)
+- The pixels go to the terminal once, past tcell; what is DRAWN are ordinary
+  cells of U+10EEEE (row, column, id in marks and colour), through `a.screen`.
+  So scrolling, overlays and clipping need no code. Whatever restyles a cell
+  must keep its FOREGROUND, which is the picture's id.
+- The terminal is ASKED, at the first picture, never at startup, and only one the
+  environment names (`pictureSupport`, on undercolor.go's sniff): Apple's
+  Terminal prints the question. An OK isn't enough for WezTerm, which has no
+  placeholders. `"images": "on"` = don't ask, don't wait for answers (tmux).
+- No cell is painted before the terminal's OK (`written` + `answered`); until
+  then, and after any refusal, half-blocks stay / the page has no gap.
+- Every picture command goes through `pictureOut`: an upload holds its lock and
+  runs off the loop, the main loop only ever `try`s. Never write one another
+  way: nothing may come between the pieces of an upload but tcell's frames.
+- One upload at a time, for what the last frame wanted (`want`). A new size of
+  a picture that is there is a `Place`, no pixels, unless `sharpIn` says no.
+- `frameScreen.Fini` clears the terminal (`beforeFini`), so a crash does too.
+- Tests: an App built directly shows none; `pictureApp` + `fakeTerminal`.
 
 ### Book mode (internal/book, app/book.go, bookpanel.go)
 - gkdocs is NOT the engine (HTML over HTTP, needs mkdocs.yml, all

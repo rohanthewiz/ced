@@ -1821,6 +1821,27 @@ func TestLoadUnderlineColorValues(t *testing.T) {
 	}
 }
 
+// TestLoad_Images covers the three words, the default, and a word that isn't
+// one of them: reported, and the default kept.
+func TestLoad_Images(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	for body, want := range map[string]ImagesMode{
+		`{}`:                  ImagesAuto,
+		`{"images":"auto"}`:   ImagesAuto,
+		`{"images":" ON "}`:   ImagesOn,
+		`{"images":"off"}`:    ImagesOff,
+		`{"images":"sixels"}`: ImagesAuto,
+	} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(p)
+		if cfg.Images != want || (err != nil) != strings.Contains(body, "sixels") {
+			t.Errorf("Load(%s) = %q, %v, want %q", body, cfg.Images, err, want)
+		}
+	}
+}
+
 // TestLoad_Cursor covers the cursor shape: a bar unless told otherwise, and
 // a value ced doesn't know is an error that leaves the default.
 func TestLoad_Cursor(t *testing.T) {

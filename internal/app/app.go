@@ -5437,6 +5437,18 @@ func (a *App) saveTabAt(idx int) bool {
 		return false
 	}
 	tab := a.tabs[idx]
+	return a.saveTab(tab, func(app *App) { app.saveTabAt(app.tabIndexOf(tab)) })
+}
+
+// saveTab is saveTabAt for a gesture that is more than the save: again is that
+// gesture. It runs when the save was stopped by a question (the file changed on
+// disk, the text doesn't fit the file's encoding) and the user's answer is to
+// write it.
+//
+// The answer can come much later: "Compare" leaves the question open behind the ⚠
+// on the tab. So again finds its tab by pointer. An index would by then name
+// whatever file has moved into that slot, and write that one.
+func (a *App) saveTab(tab *editor.Tab, again func(*App)) bool {
 	if tab.Path == "" {
 		a.flash("Saving untitled tabs is not supported yet")
 		return false
@@ -5447,18 +5459,13 @@ func (a *App) saveTabAt(idx int) bool {
 	// the user answers "Keep mine". Reporting failure is correct — the
 	// caller (dirty-close, save-all-and-quit) must not proceed as though
 	// the bytes landed.
-	if !a.saveGuard(tab, func(app *App) { app.saveTabAt(idx) }) {
+	if !a.saveGuard(tab, again) {
 		return false
 	}
 	if err := tab.Save(); err != nil {
 		// A Windows-1252 file holding a character it can't write is a
-		// question, not a failure (encoding.go). Resumed by pointer: the
-		// index may name another tab by the time the answer comes.
-		if a.offerUTF8Save(tab, err, func(app *App) {
-			if i := app.tabIndexOf(tab); i >= 0 {
-				app.saveTabAt(i)
-			}
-		}) {
+		// question, not a failure (encoding.go).
+		if a.offerUTF8Save(tab, err, again) {
 			return false
 		}
 		a.flash(fmt.Sprintf("Save failed: %v", err))
@@ -5487,7 +5494,7 @@ func (a *App) saveTabAt(idx int) bool {
 	// formatter (when configured + trusted, or the builtin Go pass)
 	// reloads the buffer asynchronously via formatDoneEvent — see
 	// format.go. Explicit saves are loud: prompts and flashes allowed.
-	a.runFormatOnSave(idx, false)
+	a.runFormatOnSave(a.tabIndexOf(tab), false)
 	// Plugin save hooks run after the write lands, same reasoning as
 	// format-on-save: a broken hook must never stop the user's save
 	// from reaching disk.
@@ -5551,19 +5558,31 @@ func (a *App) requestCloseTab(idx int) {
 	a.openDirtyClose(
 		"Unsaved changes",
 		name+" has unsaved changes.",
-		func(app *App) {
-			// Save → close. saveTabAt flashes its own error, in which
-			// case we keep the tab around so the user can react.
-			if i := app.tabIndexOf(tab); i >= 0 && app.saveTabAt(i) {
-				app.closeTab(app.tabIndexOf(tab))
-			}
-		},
+		func(app *App) { app.saveThenClose(tab) },
 		func(app *App) {
 			if i := app.tabIndexOf(tab); i >= 0 {
 				app.closeTab(i)
 			}
 		},
 	)
+}
+
+// saveThenClose saves tab and closes it: ≡ File "Save & close tab", and the Save of
+// requestCloseTab's dialog. It is a save like any other, so Go is formatted, and a
+// theme or a word list is read again.
+//
+// A save that failed has said so, and the tab stays for the user to react. One that
+// was stopped by a question runs the whole gesture again once the answer is to write
+// it: a file saved and still open is not what was asked for. The tab needn't be the
+// active one by then. Another ced can hand over a file to open while the question is
+// up (remote.go).
+func (a *App) saveThenClose(tab *editor.Tab) {
+	if a.tabIndexOf(tab) < 0 {
+		return
+	}
+	if a.saveTab(tab, func(app *App) { app.saveThenClose(tab) }) {
+		a.closeTab(a.tabIndexOf(tab))
+	}
 }
 
 // undoTrimAfterEvent flashes, once per tab, when its undo history has
@@ -6055,29 +6074,9 @@ func (a *App) menuSave() {
 // fails the close is aborted so we don't lose the user's edits.
 func (a *App) menuSaveAndClose() {
 	a.closeMenu()
-	tab := a.activeTabPtr()
-	if tab == nil || tab.Path == "" {
-		return
+	if tab := a.activeTabPtr(); tab != nil && tab.Path != "" {
+		a.saveThenClose(tab)
 	}
-	// Guarded like every other write (reconcile.go). The resume re-runs
-	// the whole gesture — save AND close — because that is what the user
-	// asked for; answering the prompt should not leave them with a saved
-	// file and an open tab.
-	if !a.saveGuard(tab, func(app *App) { app.menuSaveAndClose() }) {
-		return
-	}
-	if err := tab.Save(); err != nil {
-		// Same question as saveTabAt; a Yes re-runs the whole gesture,
-		// the saveGuard rule above.
-		if a.offerUTF8Save(tab, err, (*App).menuSaveAndClose) {
-			return
-		}
-		a.flash(fmt.Sprintf("Save failed: %v", err))
-		return
-	}
-	a.refreshGitStatus()
-	a.flash(fmt.Sprintf("Saved %s — closed", filepath.Base(tab.Path)))
-	a.closeTab(a.activeTab)
 }
 
 // menuClose closes the active tab via the same dirty-tab confirmation flow

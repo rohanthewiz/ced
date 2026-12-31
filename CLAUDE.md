@@ -393,6 +393,9 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   (`focusPaneAt`), so one click works in either; the overflow markers are asked
   before that and only scroll. The pane beside shows nothing that promises a key
   (caret colour on a marker, a picked link, a label's key line).
+  Closing goes through `closeTab`, which settles both panes; a new door ends there.
+  A door about a file that STAYS (Close other tabs, a save's question) goes to it
+  with `goToTab`, never `switchToTab`: that shows the file beside twice.
   Verbs: ≡ View "Split editor right" / "Focus other view" / "Close split" (no
   leader), always live, a refusal says why. Right-click has the first row with
   one view, the other two with two; on a TAB they are about the file clicked
@@ -472,6 +475,10 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   with the original intact. `WriteFileAtomic` is exported for other
   writers — don't copy it; text for a file with no buffer goes through
   `EncodeLikeTab` / `EncodeLikeFile` (N-121d).
+- **A save that is part of a larger gesture** calls `saveTab(tab, again)` with
+  the WHOLE gesture as `again`: it runs when the user lets a stopped save go
+  through ("Keep mine", "Save as UTF-8?"), perhaps much later, so it holds the
+  tab, never an index or "the active one" (`saveThenClose`).
 - **Encoding (editor/encoding.go, app/encoding.go)**: bytes that aren't
   valid UTF-8 are decoded as WINDOWS-1252 (`Tab.Encoding = "cp1252"`)
   and re-encoded on save — a one-to-one table, so ANY byte string

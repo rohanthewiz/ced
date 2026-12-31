@@ -1,8 +1,9 @@
 # Two editor views in one ced: the plan (N-182)
 
-Written 2026-12-29. Steps 1 to 6 were built on 2026-12-30: two views can be
-opened, gone between and closed from the menus, the pointer works in both, and
-they are there again after a restart. What is left of step 7 is next.
+Written 2026-12-29. All seven steps were built on 2026-12-30: two views can be
+opened, gone between and closed from the menus, the pointer works in both, they
+are there again after a restart, and every way of closing files leaves the right
+thing on the screen. It has been checked in tmux and on the Mac, not in cats.
 The questions at the end are answered (2026-12-30): as planned.
 
 ## What is wanted
@@ -108,10 +109,10 @@ pane is resized.
    (Built: `session.Split`, and `sessionSplit` / `restoreSplit` in
    `internal/app/panes.go`.)
 7. **`Close tab`** closes a file in both views; a file open in two views asks
-   about unsaved text once. (Came with step 3, as the panes needed an answer:
-   the focused pane goes on with the next tab, never with the file beside it, and
-   the split ends when there is no other or when the file beside is the one that
-   was closed. Left to look at: every other door that closes tabs.)
+   about unsaved text once. (Built. It came with step 3, as the panes needed an
+   answer: the focused pane goes on with the next tab, never with the file beside
+   it, and the split ends when there is no other or when the file beside is the one
+   that was closed. The other doors that close tabs were gone through last.)
 
 ## As step 3 was built
 
@@ -184,6 +185,23 @@ pane is resized.
 - The place on a page was the line of the paragraph above when a blank row stood at
   the top, which is up to a whole paragraph back. It is the text below now
   (`Tab.MDTopLine`), for a book's saved place as well.
+
+## As step 7 was built
+
+- Eleven doors close tabs, and nine were right already, since they all end in
+  `closeTab`: the ×, *Close tab*, *Save & close*, a group, the three deletes, the
+  Trash and cats' "Move to split".
+- *Close other tabs* on the file beside showed that file in both views as soon as one
+  of the others had unsaved text. It goes to the file's own view first now, and the
+  unsaved one stays in the other.
+- *Close book* closed the page's source too when that stood beside it. Both stay
+  open now, as the reader set them up.
+- A save that finds the file changed on disk asks in the view the file is in.
+- Found on the way, with or without a split: "Keep mine" could save another file than
+  the one it was about, when tabs had moved since the question came up. Save in the
+  dialog of the × saved after that answer, but left the tab open. And *Save & close*
+  wrote with a shorter save of its own, without Go's formatter, a theme's or a word
+  list's reload, or plugin hooks.
 
 ## Left out of the first version
 

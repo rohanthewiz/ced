@@ -456,7 +456,9 @@ has the cursor, and its tab is in bold. The scroll wheel turns whichever view it
 is over. Drag the line between them to divide the room differently.
 
 *Close split* goes back to one view, the one you are in; both files stay open.
-Closing a file closes it in both views.
+Closing a file closes it in both views, and asks about its unsaved text once. The
+view you were in goes on with the next tab, never with the file beside it. When
+the file beside is the one that closes, you are back to one view.
 
 Each view needs 24 columns. When the window gets too narrow for two, only the
 one you are in is shown, and the other is back when there is room again.
@@ -1002,7 +1004,7 @@ still clickable and says why (install a binary, export `$EDITOR`).
 | `Convert file to UTF-8…` | | After asking, write a file that was read as Windows-1252 as UTF-8 from its next save. See [Files that aren't UTF-8](#files-that-arent-utf-8). |
 | `Revert file` | | Put the buffer back to how it was when you opened it (Undo recovers it). |
 | `Disable auto-save` / `Enable auto-save` | | Save dirty tabs after an idle pause (`"autosave"`, `"autosavedelay"`). |
-| `Save & close tab` | | Save, then close. |
+| `Save & close tab` | | Save, then close. The save is the usual one, so a Go file is formatted. |
 | `Close tab` | `esc w` | Close the active tab (asks about unsaved edits). |
 | `Close other tabs` | | Close every other tab; tabs with unsaved edits are kept. |
 | `Add tab to group…` | | Put the active tab into a tab group (new or existing). |
@@ -1114,7 +1116,7 @@ See [Reading a folder as a book](#reading-a-folder-as-a-book).
 | `Next chapter` | `→` | Turn the page. The key works while you are reading. |
 | `Previous chapter` | `←` | Turn back. |
 | `Show book contents` / `Hide book contents` | | The contents panel. With no book open it picks up the last one you read here. |
-| `Close book` | | Put the book away and keep your place in it. |
+| `Close book` | | Put the book away and keep your place in it. Its page closes too, unless the other of two views shows it or its source. |
 
 #### Find
 

@@ -388,6 +388,86 @@ func TestConflictKeepMine_CompletesTheBlockedSave(t *testing.T) {
 	}
 }
 
+// TestConflictKeepMine_SavesTheFileAskedAbout: "Compare" leaves the question open, and
+// by the time it is answered the tab can stand elsewhere on the strip. The answer
+// writes the file it is about, not the one that has its old place, and doesn't touch
+// that one's unsaved text.
+func TestConflictKeepMine_SavesTheFileAskedAbout(t *testing.T) {
+	a, files := paneApp(t, 3)
+	a.autoSaveEnabled = false
+	for _, f := range files {
+		a.openFile(f)
+	}
+	mine, next := a.tabs[1], a.tabs[2]
+	mine.InsertRune('x')
+	next.InsertRune('y')
+	externalWrite(t, files[1], "theirs\n", 60)
+	a.saveTabAt(1)
+	conflictOf(a).activate(a) // [ Compare ]
+	a.closeTab(0)
+	a.raiseConflictForTab(a.tabIndexOf(mine))
+	m := conflictOf(a)
+	m.hover = 1 // [ Keep mine ]
+	m.activate(a)
+
+	if disk, _ := os.ReadFile(files[1]); string(disk) != mine.Buffer.String() || mine.Dirty {
+		t.Errorf("the file asked about begins with %.12q", disk)
+	}
+	if disk, _ := os.ReadFile(files[2]); strings.HasPrefix(string(disk), "y") || !next.Dirty {
+		t.Error("another file was saved")
+	}
+}
+
+// TestSaveThenClose_FinishesAfterTheQuestion: Save in the dialog of a tab's × and ≡ File
+// "Save & close tab" both save and close when "Keep mine" lets them, and close the
+// tab they were asked for, also when another file has come to the front meanwhile.
+func TestSaveThenClose_FinishesAfterTheQuestion(t *testing.T) {
+	for name, ask := range map[string]func(a *App, i int){
+		"the dialog's Save": func(a *App, i int) { a.requestCloseTab(i); dirtyOf(a).save(a) },
+		"≡ Save & close":    func(a *App, i int) { a.switchToTab(i); a.menuSaveAndClose() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, files := paneApp(t, 2)
+			a.openFile(files[1])
+			mine := a.tabs[0]
+			mine.InsertRune('x')
+			externalWrite(t, files[0], "theirs\n", 60)
+			ask(a, 0)
+			m := conflictOf(a)
+			if m == nil {
+				t.Fatal("no question")
+			}
+			a.openFile(files[1]) // handed over by another ced
+			m.hover = 1          // [ Keep mine ]
+			m.activate(a)
+			if disk, _ := os.ReadFile(files[0]); string(disk) != mine.Buffer.String() {
+				t.Errorf("the file begins with %.12q", disk)
+			}
+			if len(a.tabs) != 1 || a.tabs[0].Path != files[1] {
+				t.Errorf("%d tabs are left, first %s", len(a.tabs), a.tabs[0].DisplayName())
+			}
+		})
+	}
+}
+
+// TestSaveThenClose_TabGoneMeanwhile: a tab that closed under the dialog has nothing
+// left to save. Its text isn't written, and no other tab closes in its place.
+func TestSaveThenClose_TabGoneMeanwhile(t *testing.T) {
+	a, files := paneApp(t, 2)
+	a.openFile(files[1])
+	a.tabs[0].InsertRune('x')
+	a.requestCloseTab(0)
+	m := dirtyOf(a)
+	a.closeTab(0)
+	m.save(a)
+	if disk, _ := os.ReadFile(files[0]); strings.HasPrefix(string(disk), "x") {
+		t.Error("the closed tab's text was written")
+	}
+	if len(a.tabs) != 1 || a.tabs[0].Path != files[1] {
+		t.Errorf("%d tabs are left", len(a.tabs))
+	}
+}
+
 // TestConflictKeepMine_UndoAfterwardStaysDirty (N-113): "Keep mine"
 // from a background tick (no blocked save to resume) adopts the disk's
 // mtime while the disk holds the OTHER writer's text. Undoing back to the

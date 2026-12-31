@@ -271,11 +271,18 @@ func (a *App) menuRevealActiveFile() {
 // closeOtherTabs closes every tab but keep, leaving unsaved tabs open
 // (see the header) and saying how many were kept. keep ends up active.
 //
+// When keep is in the pane beside, the user goes there before anything closes.
+// Afterwards the pane being worked in would have moved on to another file, and
+// making keep the active one would show it twice.
+//
 // Walks right to left so each close leaves the indices still to visit
 // untouched.
 func (a *App) closeOtherTabs(keep *editor.Tab) {
 	if a.tabIndexOf(keep) < 0 {
 		return
+	}
+	if keep == a.split.view {
+		a.focusOtherPane()
 	}
 	dirty := 0
 	for i := len(a.tabs) - 1; i >= 0; i-- {

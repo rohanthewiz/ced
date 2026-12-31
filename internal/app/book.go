@@ -31,7 +31,8 @@
 //     so turning the page closes the page the book opened before it and
 //     puts the new one in its place on the strip. Only that one: a tab the
 //     user opened, edited, or flipped to its source is theirs and stays
-//     (bookMayClose).
+//     (bookMayClose). So does one that the pane beside shows, as the page
+//     or as its source.
 //
 //   - THE BOOK IS WHAT IS OPEN, not a mode the editor is in. Its keys and
 //     its footer apply exactly while the tab in front is a page of it in
@@ -313,8 +314,10 @@ func (a *App) bookPutAwayTab(next *editor.Tab) {
 	old := a.book.tab
 	a.book.tab = nil
 	idx := a.tabIndexOf(old)
-	// A page that is up in the pane beside is being read there.
-	if old == nil || old == next || idx < 0 || old == a.split.view || !bookMayClose(old) {
+	// A page in the pane beside is being read there. So is one whose source is:
+	// the user split the editor on it, and closing a file closes it in both.
+	beside := a.split.view != nil && old != nil && a.split.view.Doc == old.Doc
+	if old == nil || old == next || idx < 0 || beside || !bookMayClose(old) {
 		return
 	}
 	// A page just opened is at the end of the strip; moved beside the old

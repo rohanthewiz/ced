@@ -345,14 +345,7 @@ func (a *App) raiseConflictForTab(idx int) bool {
 // background tab (a save-all during quit, say) has to move the user
 // there first — resolving a conflict you can't see is how the wrong
 // button gets pressed.
-func (a *App) focusConflictTab(c *diskConflict) {
-	for i, t := range a.tabs {
-		if t == c.tab {
-			a.switchToTab(i)
-			return
-		}
-	}
-}
+func (a *App) focusConflictTab(c *diskConflict) { a.goToTab(c.tab) }
 
 // -----------------------------------------------------------------------------
 // Resolutions

@@ -538,6 +538,17 @@ check "N-182 and the keyboard to the one it was in" has ' 1  Zpackage main .* 1 
 check "N-182 a page beside its source is a page again" has '│ Links  .* 1  # Links' \
   "2500@;300@{esc}p;500@links.md;700@{enter};900@{esc}v;900@{esc}k;500@Split editor;600@{enter};900@$AWAY${BACK}SNAP;$QUIT"
 
+# Closing files with two views up. A right-click on main.go's tab has "Close other
+# tabs" on row 25; user.go beside it has a Z that isn't saved, so it stays there.
+CONFIG='{"autosave": "off"}'
+check "N-182 Close other tabs on the file beside goes to it, and shows it once" has ' 1  Ypackage main .* 1  Zpackage main' \
+  "${VIEWS}Z;500@$(right 44 1);900@$(click 55 25);900@Y;700@SNAP;$QUIT"
+check "N-182 unsaved in both views is one question" has 'No file open' \
+  "$OPEN;{esc}k;500@Split editor;600@{enter};900@Z;400@{esc}k;500@Close tab;700@{enter};900@{enter};900@SNAP;$QUIT"
+CONFIG=
+check "N-182 closing the book leaves a page that has its source beside it" has '│ Alpha  .* 1  # Alpha' \
+  "$BOOK{right};700@{esc}k;500@Split editor;600@{enter};900@{esc}k;500@Focus other;600@{enter};900@{esc}k;500@Close book;700@{enter};900@SNAP;$QUIT"
+
 # N-141 · the refresh tick follows focus. focus.sh makes a file beside ced
 # and says how many seconds its tree took to show it.
 SNAPCMD='sh /harness/focus.sh away'

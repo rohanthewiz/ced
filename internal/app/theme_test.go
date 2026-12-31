@@ -324,28 +324,37 @@ func TestMenuThemeCustomize_OnAUserThemeJustOpensIt(t *testing.T) {
 // TestThemeAfterSave_RepaintsLive is the save-to-preview loop: edit a
 // hex in the active theme's file, save, and the editor repaints. This is
 // the feature that makes "no settings modal" a defensible position.
+// "Save & close" is a save like any other.
 func TestThemeAfterSave_RepaintsLive(t *testing.T) {
-	a := newTestApp(t, t.TempDir())
-	path := writeUserTheme(t, "test-red.json", testThemeBody)
-	a.loadThemes()
-	a.applyThemeName("test-red", false)
+	for name, save := range map[string]func(a *App){
+		"save":         func(a *App) { a.saveTabAt(0) },
+		"save & close": (*App).menuSaveAndClose,
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newTestApp(t, t.TempDir())
+			path := writeUserTheme(t, "test-red.json", testThemeBody)
+			a.loadThemes()
+			a.applyThemeName("test-red", false)
 
-	// Edit the file the way the user would — through a tab — then save.
-	a.openFile(path)
-	if len(a.tabs) != 1 {
-		t.Fatalf("expected the theme file to open, got %d tabs", len(a.tabs))
-	}
-	body := strings.Replace(testThemeBody, `"bg": "#ff0000"`, `"bg": "#0000ff"`, 1)
-	buf := a.tabs[0].Buffer
-	buf.DeleteRange(editor.Position{}, buf.EndPos())
-	buf.InsertString(editor.Position{}, body)
-	if !a.saveTabAt(0) {
-		t.Fatalf("save failed: %s", a.statusMsg)
-	}
+			// Edit the file the way the user would — through a tab — then save.
+			a.openFile(path)
+			if len(a.tabs) != 1 {
+				t.Fatalf("expected the theme file to open, got %d tabs", len(a.tabs))
+			}
+			tab := a.tabs[0]
+			body := strings.Replace(testThemeBody, `"bg": "#ff0000"`, `"bg": "#0000ff"`, 1)
+			tab.Buffer.DeleteRange(editor.Position{}, tab.Buffer.EndPos())
+			tab.Buffer.InsertString(editor.Position{}, body)
+			save(a)
+			if disk, _ := os.ReadFile(path); string(disk) != tab.Buffer.String() {
+				t.Fatalf("save failed: %s", a.statusMsg)
+			}
 
-	r, g, b := a.theme.BG.RGB()
-	if r != 0 || g != 0 || b != 0xff {
-		t.Errorf("BG = (%d,%d,%d), want the saved pure blue — saving a theme file must repaint", r, g, b)
+			r, g, b := a.theme.BG.RGB()
+			if r != 0 || g != 0 || b != 0xff {
+				t.Errorf("BG = (%d,%d,%d), want the saved pure blue — saving a theme file must repaint", r, g, b)
+			}
+		})
 	}
 }
 

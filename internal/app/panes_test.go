@@ -527,7 +527,7 @@ func TestPanes_BigFileBesideGetsItsColours(t *testing.T) {
 }
 
 // paneSeeds is how many random sessions TestPanes_RandomSessions plays. After
-// touching panes.go run it with 1000 (about a minute on four cores, a quarter each).
+// touching panes.go run it with 1000 (two to three minutes).
 const paneSeeds = 40
 
 // TestPanes_RandomSessions does whatever can be done to tabs and panes in random
@@ -617,7 +617,7 @@ func TestPanes_RandomSessions(t *testing.T) {
 				beside = shows(v)
 			}
 			stays := true
-			switch op := rnd.Intn(14); op {
+			switch op := rnd.Intn(16); op {
 			case 0, 1:
 				f := files[rnd.Intn(len(files))]
 				log = append(log, "open "+filepath.Base(f))
@@ -718,6 +718,13 @@ func TestPanes_RandomSessions(t *testing.T) {
 					t.Fatalf("seed %d: past the list to right=%v, in right=%v with %T up\n%s", seed, right, a.split.right, a.modal, strings.Join(log, "\n"))
 				}
 				stays = a.split.right == before.right
+			case 14, 15:
+				what, wrong := closeSomehow(t, a, rnd)
+				log = append(log, what)
+				if wrong != "" {
+					t.Fatalf("seed %d: %s\n%s", seed, wrong, strings.Join(log, "\n"))
+				}
+				stays = false // looked at in there
 			}
 			a.draw() // as after every event
 			checkPanes(t, a)
@@ -756,6 +763,119 @@ func TestPanes_RandomSessions(t *testing.T) {
 	if answers < paneSeeds {
 		t.Errorf("the pointer got %d answers in %d sessions", answers, paneSeeds)
 	}
+}
+
+// closeSomehow closes some files at once, through a door picked at random. what is the
+// step for the log, and wrong says how the screen is not what it should be, "" when
+// it is:
+//
+//	the file here is still open     it is still here, at its place
+//	it went, another is left        any file but the one beside is here
+//	the file beside is still open   it is still there, at its place
+//	it went, or it is all there is  one pane
+//
+// Closing all others but the file beside comes down to the same once the user has
+// gone over there, which is what that verb has to do.
+func closeSomehow(t *testing.T, a *App, rnd *rand.Rand) (what, wrong string) {
+	if len(a.tabs) == 0 {
+		return "close nothing", ""
+	}
+	var some []*editor.Tab
+	for _, tab := range a.tabs {
+		if rnd.Intn(2) == 0 {
+			some = append(some, tab)
+		}
+	}
+	at := func(v *editor.Tab) string {
+		return fmt.Sprint(v.Path, v.IsMarkdownView(), v.MDScroll, v.Cursor.Line, v.ScrollY)
+	}
+	here, beside := a.activeTabPtr(), a.split.view
+	clean := func(tab *editor.Tab) bool { return !tab.Dirty }
+	all := func(*editor.Tab) bool { return true }
+	var goes func(*editor.Tab) bool // of the files in some
+	var shut func()
+	var paths []string
+	for _, tab := range some {
+		paths = append(paths, tab.Path)
+	}
+	switch rnd.Intn(4) {
+	case 0:
+		keep := a.tabs[rnd.Intn(len(a.tabs))]
+		what = "close all but " + keep.DisplayName()
+		some, goes = nil, clean
+		for _, tab := range a.tabs {
+			if tab != keep {
+				some = append(some, tab)
+			}
+		}
+		shut = func() { a.closeOtherTabs(keep) }
+		if keep == beside {
+			here, beside = beside, here
+		} else if keep != here {
+			here = keep // and at its own place, which nothing has touched
+		}
+	case 1:
+		what, goes = "close a group of", clean
+		shut = func() {
+			g := a.newTabGroup("g", "")
+			for _, tab := range some {
+				a.addTabToGroup(tab, g)
+			}
+			a.closeTabGroupTabs(g)
+			if a.tabGroupLive(g) {
+				a.ungroupTabGroup(g)
+			}
+		}
+	case 2:
+		what, goes = "trash", clean
+		shut = func() { a.handleTrashDone(&trashDoneEvent{moved: paths}) }
+	case 3:
+		what, goes = "delete", all
+		shut = func() {
+			var was [][]byte
+			for _, p := range paths {
+				text, _ := os.ReadFile(p)
+				was = append(was, text)
+			}
+			a.doDeletePaths(paths)
+			for i, p := range paths { // for the next step to open again
+				if err := os.WriteFile(p, was[i], 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	gone := map[*editor.Doc]bool{}
+	for _, tab := range some {
+		what += " " + tab.DisplayName()
+		if goes(tab) {
+			gone[tab.Doc] = true
+		}
+	}
+	left := len(a.tabs) - len(gone)
+	wasHere, hereDoc := at(here), here.Doc
+	wasBeside, besideDoc := "", (*editor.Doc)(nil)
+	if beside != nil {
+		wasBeside, besideDoc = at(beside), beside.Doc
+	}
+	shut()
+
+	cur, v := a.activeTabPtr(), a.split.view
+	switch {
+	case len(a.tabs) != left:
+		return what, fmt.Sprintf("%d files are open, want %d", len(a.tabs), left)
+	case left == 0:
+		return what, ""
+	case !gone[hereDoc] && at(cur) != wasHere:
+		return what, fmt.Sprintf("worked in %s, now %s", wasHere, at(cur))
+	case beside != nil && !gone[besideDoc] && (left > 1 || besideDoc == hereDoc):
+		if v == nil || at(v) != wasBeside {
+			return what, "beside was " + wasBeside + ", which it isn't now"
+		}
+	case v != nil:
+		return what, "there are two panes for no reason, " + at(v) + " beside"
+	}
+	return what, ""
 }
 
 // reopen quits a and starts ced on its folder again: through state.json, and with a
@@ -1748,5 +1868,302 @@ func TestBeside_ClickPastThePrompt(t *testing.T) {
 			t.Errorf("same file %v: the pane left is on line %d, scrolled to %d, looking for %q", same, v.Cursor.Line, v.ScrollY, v.FindQuery)
 		}
 		checkPanes(t, a)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// Every door that closes tabs
+// -----------------------------------------------------------------------------
+
+// panesShow names what is shown, "f2 | f0": the file worked in, then the one
+// beside. A markdown page is marked with a *.
+func panesShow(a *App) string {
+	name := func(v *editor.Tab) string {
+		s := strings.TrimSuffix(v.DisplayName(), ".txt")
+		if v.IsMarkdownView() {
+			s += "*"
+		}
+		return s
+	}
+	if a.activeTabPtr() == nil {
+		return ""
+	}
+	s := name(a.activeTabPtr())
+	if a.split.view != nil {
+		s += " | " + name(a.split.view)
+	}
+	return s
+}
+
+// paneDoors are the ways to close the one file t, all but the strip's own index
+// (closeTab), which they end in.
+var paneDoors = map[string]func(a *App, t *editor.Tab){
+	"its ×": func(a *App, t *editor.Tab) {
+		a.draw()
+		for _, r := range a.lastTabRects {
+			if r.Index == a.tabIndexOf(t) {
+				pressAt(a, r.CloseX, 0)
+				a.handleEvent(tcell.NewEventMouse(r.CloseX, 0, tcell.ButtonNone, tcell.ModNone))
+			}
+		}
+	},
+	"saved and closed": func(a *App, t *editor.Tab) { a.saveThenClose(t) },
+	"its group closed": func(a *App, t *editor.Tab) {
+		g := a.newTabGroup("g", "")
+		a.addTabToGroup(t, g)
+		a.closeTabGroupTabs(g)
+	},
+	"deleted":              func(a *App, t *editor.Tab) { a.doDeletePath(t.Path) },
+	"deleted with others":  func(a *App, t *editor.Tab) { a.doDeletePaths([]string{t.Path}) },
+	"deleted in git panel": func(a *App, t *editor.Tab) { a.gitPanelDoDelete([]string{t.Path}, "it") },
+	"in the Trash":         func(a *App, t *editor.Tab) { a.handleTrashDone(&trashDoneEvent{moved: []string{t.Path}}) },
+	"moved to a cats split": func(a *App, t *editor.Tab) {
+		a.catsSplitMoved(&catsEvent{kind: catsKindSplitMoved, clipTab: t})
+	},
+}
+
+// TestPanes_EveryDoorClosesAlike: whichever way a file goes, it goes from both panes,
+// and what is left on the screen is what TestPanes_ClosingFiles says of closeTab.
+func TestPanes_EveryDoorClosesAlike(t *testing.T) {
+	for door, shut := range paneDoors {
+		for name, tc := range map[string]struct {
+			beside, here, close int
+			want                string
+		}{
+			"the file here":     {0, 1, 1, "f2 | f0"},
+			"the file beside":   {0, 1, 0, "f1"},
+			"in both panes":     {1, 1, 1, "f2"},
+			"one out of sight":  {0, 1, 2, "f1 | f0"},
+			"the next is there": {1, 0, 0, "f2 | f1"},
+		} {
+			t.Run(door+"/"+name, func(t *testing.T) {
+				a, files := paneApp(t, 3)
+				for _, f := range files {
+					a.openFile(f)
+				}
+				a.switchToTab(tc.beside)
+				a.splitEditor()
+				a.switchToTab(tc.here)
+				gone := a.tabs[tc.close]
+				shut(a, gone)
+				a.draw()
+				checkPanes(t, a)
+				if a.tabIndexOf(gone) >= 0 || len(a.tabs) != 2 {
+					t.Fatalf("still open: %d tabs", len(a.tabs))
+				}
+				if got := panesShow(a); got != tc.want {
+					t.Errorf("shown: %q, want %q", got, tc.want)
+				}
+			})
+		}
+	}
+}
+
+// TestPanes_CloseAsksOnce: a file with unsaved text in both panes is one question,
+// from the × and from quitting. The answer is about the file, so Cancel leaves
+// both views and the other two close both.
+func TestPanes_CloseAsksOnce(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer func(m *dirtyModal, a *App)
+		text   string // the file's first line afterwards
+		want   string
+	}{
+		"save":    {(*dirtyModal).save, "xf0 line 0", "f1"},
+		"discard": {(*dirtyModal).discard, "f0 line 0", "f1"},
+		"cancel": {func(m *dirtyModal, a *App) {
+			a.handleEvent(tcell.NewEventKey(tcell.KeyEsc, 0, tcell.ModNone))
+		}, "f0 line 0", "f0 | f0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, files := paneApp(t, 2)
+			a.openFile(files[1])
+			a.openFile(files[0])
+			a.splitEditor()
+			typeKeys(a, "x")
+			if n := a.dirtyTabCount(); n != 1 {
+				t.Errorf("quitting would ask about %d files", n)
+			}
+			paneDoors["its ×"](a, a.activeTabPtr())
+			m := dirtyOf(a)
+			if m == nil {
+				t.Fatal("no question")
+			}
+			tc.answer(m, a)
+			if a.modal != nil {
+				t.Fatalf("a second question: %T", a.modal)
+			}
+			a.draw()
+			checkPanes(t, a)
+			if got := panesShow(a); got != tc.want {
+				t.Errorf("shown: %q, want %q", got, tc.want)
+			}
+			disk, _ := os.ReadFile(files[0])
+			if first, _, _ := strings.Cut(string(disk), "\n"); first != tc.text {
+				t.Errorf("the file begins with %q, want %q", first, tc.text)
+			}
+		})
+	}
+}
+
+// TestPanes_CloseOtherTabs: the file that is kept is the one worked in afterwards and
+// is there once. When it was beside, the user is taken to it, and what stood in the
+// other pane stays there if it has unsaved text.
+func TestPanes_CloseOtherTabs(t *testing.T) {
+	for name, tc := range map[string]struct {
+		beside, here, keep int
+		dirty              []int
+		want               string
+	}{
+		"the one here":                    {1, 0, 0, nil, "f0"},
+		"the one beside":                  {1, 0, 1, nil, "f1"},
+		"one out of sight":                {1, 0, 2, nil, "f2"},
+		"in both panes":                   {0, 0, 0, nil, "f0 | f0"},
+		"here, unsaved beside":            {1, 0, 0, []int{1}, "f0 | f1"},
+		"beside, unsaved here":            {1, 0, 1, []int{0}, "f1 | f0"},
+		"beside, unsaved out of sight":    {1, 0, 1, []int{2}, "f1"},
+		"beside, after the unsaved":       {2, 1, 2, []int{0}, "f2"},
+		"out of sight, unsaved beside":    {1, 0, 2, []int{1}, "f2 | f1"},
+		"out of sight, unsaved both here": {1, 0, 2, []int{0, 1}, "f2 | f1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, files := paneApp(t, 3)
+			a.autoSaveEnabled = false // a switch would save the one left behind
+			for _, f := range files {
+				a.openFile(f)
+			}
+			a.switchToTab(tc.beside)
+			a.splitEditor()
+			a.switchToTab(tc.here)
+			for _, i := range tc.dirty {
+				a.tabs[i].InsertRune('x')
+			}
+			// The kept view stays where it was scrolled to.
+			keep := a.tabs[tc.keep]
+			keep.MoveCursorTo(editor.Position{Line: 40}, false)
+			a.closeOtherTabs(keep)
+			a.draw()
+			checkPanes(t, a)
+			if got := panesShow(a); got != tc.want {
+				t.Errorf("shown: %q, want %q", got, tc.want)
+			}
+			if a.activeTabPtr() != keep || keep.Cursor.Line != 40 {
+				t.Errorf("worked in: %s at line %d", a.activeTabPtr().DisplayName(), a.activeTabPtr().Cursor.Line)
+			}
+			if len(a.tabs) != 1+len(tc.dirty) {
+				t.Errorf("%d tabs are left", len(a.tabs))
+			}
+		})
+	}
+}
+
+// TestPanes_CloseGroup: a group that holds the file here, or both, goes as if its
+// tabs were closed one by one; the pane goes on with a file that isn't in it.
+func TestPanes_CloseGroup(t *testing.T) {
+	for name, tc := range map[string]struct {
+		beside, here int
+		group        []int
+		want         string
+	}{
+		"here and the next":  {0, 1, []int{1, 2}, "f3 | f0"},
+		"both":               {0, 1, []int{0, 1}, "f2"},
+		"all but the beside": {0, 1, []int{1, 2, 3}, "f0"},
+		"beside and another": {3, 0, []int{2, 3}, "f0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, files := paneApp(t, 4)
+			for _, f := range files {
+				a.openFile(f)
+			}
+			a.switchToTab(tc.beside)
+			a.splitEditor()
+			a.switchToTab(tc.here)
+			g := a.newTabGroup("g", "")
+			var in []*editor.Tab
+			for _, i := range tc.group {
+				in = append(in, a.tabs[i])
+			}
+			for _, tab := range in {
+				a.addTabToGroup(tab, g)
+			}
+			a.closeTabGroupTabs(g)
+			a.draw()
+			checkPanes(t, a)
+			if got := panesShow(a); got != tc.want {
+				t.Errorf("shown: %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestPanes_CloseBook: the page the book opened goes with the book, except when the
+// pane beside shows it or its source. The user set that up, and it is not what they
+// are in and closing.
+func TestPanes_CloseBook(t *testing.T) {
+	for name, tc := range map[string]struct {
+		setup func(a *App, dir string)
+		want  string
+	}{
+		"alone": {func(a *App, dir string) {}, ""},
+		"beside its source": {func(a *App, dir string) {
+			a.splitEditor()
+			a.focusOtherPane()
+		}, "1-one.md* | 1-one.md"},
+		"its source worked in": {func(a *App, dir string) { a.splitEditor() }, "1-one.md | 1-one.md*"},
+		"with another file beside it": {func(a *App, dir string) {
+			a.splitEditor()
+			a.openFile(filepath.Join(dir, "2-two.md"))
+			a.focusOtherPane()
+		}, "2-two.md"},
+		"beside another file": {func(a *App, dir string) {
+			a.splitEditor()
+			a.openFile(filepath.Join(dir, "2-two.md"))
+			a.focusOtherPane()
+			a.activeTabPtr().SetMarkdownView(true)
+			a.focusOtherPane()
+		}, "2-two.md | 1-one.md*"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, dir := bookApp(t)
+			paneResize(a, 160)
+			a.bookJump(1)
+			tc.setup(a, dir)
+			a.menuCloseBook()
+			a.draw()
+			checkPanes(t, a)
+			if got := panesShow(a); got != tc.want {
+				t.Errorf("shown: %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestPanes_QuestionGoesToItsFile: a save that is stopped because the file changed on
+// disk puts the file in front of the user. When it is beside already that is the pane
+// it is in, and the file being worked on stays in the other. Saving it was part of
+// closing it, so "Keep mine" does both.
+func TestPanes_QuestionGoesToItsFile(t *testing.T) {
+	a, files := paneApp(t, 2)
+	a.openFile(files[1])
+	a.splitEditor()
+	a.openFile(files[0])
+	beside := a.split.view
+	beside.InsertRune('x')
+	externalWrite(t, files[1], "theirs\n", 60)
+
+	paneDoors["its ×"](a, beside)
+	dirtyOf(a).save(a)
+	a.draw()
+	checkPanes(t, a)
+	m := conflictOf(a)
+	if got := panesShow(a); m == nil || got != "f1 | f0" {
+		t.Fatalf("shown: %q under %T", got, a.modal)
+	}
+	m.hover = 1 // [ Keep mine ]
+	m.activate(a)
+	a.draw()
+	checkPanes(t, a)
+	disk, _ := os.ReadFile(files[1])
+	if got := panesShow(a); got != "f0" || !strings.HasPrefix(string(disk), "xf1 line 0\n") {
+		t.Errorf("shown: %q, and the file begins with %.12q", got, disk)
 	}
 }

@@ -70,7 +70,13 @@
 // The one being worked in; that is all a single strip can mean. Closing a file
 // closes it in both. The pane being worked in goes on with the next tab, and the
 // split ends when there is none but the one beside, or when the file beside is
-// the one that was closed.
+// the one that was closed. That is closeTab's doing, so it is the same for every
+// door that ends there: the ×, delete, the Trash, a group, "Move to split".
+//
+// Two doors are about a file that is to STAY, and it may be the one beside: "Close
+// other tabs", and the question a save has to ask first. Both take the user to the
+// pane it is in. Showing it in the pane being worked in, as a click on its tab
+// does, would have it on the screen twice and put away what was there (goToTab).
 //
 // The left pane's width is kept as a share of the area, so the window, the tree or
 // a docked panel can change size without one pane paying for it alone. When there
@@ -441,6 +447,18 @@ func (a *App) focusOtherPane() {
 	was := from.Path
 	a.swapPanes()
 	a.enterPane(was)
+}
+
+// goToTab takes the user to t: into the pane that shows it, or else by showing it in
+// the one being worked in. For a question about a file, which has to be in sight
+// while it is asked. switchToTab, a click on a tab, always takes the second way: in
+// a split that would show the file twice and put away the one being worked on.
+func (a *App) goToTab(t *editor.Tab) {
+	if t != nil && t == a.split.view {
+		a.focusOtherPane()
+		return
+	}
+	a.switchToTab(a.tabIndexOf(t))
 }
 
 // leavePane takes away what belongs to the caret of the pane being left: a

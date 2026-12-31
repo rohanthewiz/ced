@@ -1802,8 +1802,10 @@ show images, say so in `~/.config/ced/config.json`:
 ```
 
 In tmux, `"on"` also needs `set -g allow-passthrough on` in `~/.tmux.conf`.
-Over ssh a photo is sent with fewer pixels, to keep typing quick on a slow
-line.
+Over ssh a photo is sent with fewer pixels, and no faster than the line takes
+it, so on a slow line you can go on typing while it loads. Through tmux ced
+can't tell how fast that is, and there a photo on a slow line holds up what you
+type until it has arrived.
 
 ### Finding in a preview
 

@@ -41,10 +41,11 @@
 //     While a border is dragged each frame wants another size; what is on its
 //     way arrives in an old one and is resized, which takes no pixels.
 //
-//   - FRAMES GO IN BETWEEN. An upload is many short writes, and tcell writes a
-//     frame in one, so typing isn't held up by more than the line is. Other
-//     picture commands can't go in between (the protocol's rule), hence the lock
-//     in pictureOut and the "try" in everything the main loop sends.
+//   - FRAMES GO IN BETWEEN. An upload is many short writes, no faster than they
+//     arrive (pictureflow.go), and tcell writes a frame in one, so typing goes on
+//     while a photo is on its way. Other picture commands can't go in between (the
+//     protocol's rule), hence the lock in pictureOut and the "try" in everything
+//     the main loop sends.
 //
 //   - TMUX is asked nothing: it passes pictures on when allow-passthrough is
 //     set, but not the answers. "images": "on" is how to say that it is.
@@ -80,8 +81,8 @@ const (
 	pictureKeepCount = 100
 
 	// pictureBudget is the most one picture may weigh as it is sent, and
-	// pictureBudgetSSH the same over ssh, where a keystroke's echo has to wait
-	// for what is ahead of it on the line. Only photos come near either.
+	// pictureBudgetSSH the same over ssh, where it is what the reader waits for
+	// before a photo is sharp. Only photos come near either.
 	pictureBudget    = 6 << 20
 	pictureBudgetSSH = 3 << 19 // 1.5 MB
 
@@ -242,6 +243,7 @@ func (a *App) initPictures(scr *frameScreen) {
 			e.onReply(func(r kittyimg.Reply) {
 				postResult(scr, &pictureReplyEvent{when: time.Now(), reply: r})
 			})
+			e.onAnswer(func() { p.out.flow.answered(time.Now()) })
 		}
 	}
 	// Close comes by closePictures; a crash comes only by Fini.
@@ -731,6 +733,7 @@ type pictureOut struct {
 	wrap bool // tmux is in between
 
 	closed atomic.Bool
+	flow   pictureFlow
 	// mu is held for as long as an upload takes. live is what may have reached
 	// the terminal and is to be cleared away at the end.
 	mu   sync.Mutex
@@ -755,7 +758,8 @@ func (o *pictureOut) try(seq string) bool {
 	return o.write(seq) == nil
 }
 
-// upload sends a picture, and returns when it is all written.
+// upload sends a picture, and returns when it is all written. A piece waits for
+// those before it to arrive, but for a last few (pictureflow.go).
 func (o *pictureOut) upload(id kittyimg.ID, cols, rows int, data []byte, quiet bool) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -763,19 +767,27 @@ func (o *pictureOut) upload(id kittyimg.ID, cols, rows int, data []byte, quiet b
 		o.live = map[kittyimg.ID]bool{}
 	}
 	o.live[id] = true
+	o.flow.begin()
 	for seq := range id.Upload(cols, rows, data, quiet) {
-		if o.closed.Load() {
+		if o.closed.Load() || !o.wrap && !o.flow.room(&o.closed) {
 			return errPicturesClosed
 		}
+		ask := !o.wrap && o.flow.ask(len(seq), time.Now())
 		if err := o.write(seq); err != nil {
 			return err
+		}
+		if ask {
+			if _, err := io.WriteString(o.w, flowQuestion); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-// pictureCloseWait is how long the exit waits for an upload to notice it. One
-// that is stuck in a write is talking to a terminal that no longer listens.
+// pictureCloseWait is how long the exit waits for an upload to notice it, and for
+// the terminal's answers to what it had been asked. An upload that is stuck in a
+// write is talking to a terminal that no longer listens.
 const pictureCloseWait = 500 * time.Millisecond
 
 // close ends an upload that is under way and clears ced's pictures out of the
@@ -786,7 +798,10 @@ func (o *pictureOut) close() {
 	if o.closed.Swap(true) {
 		return
 	}
-	for end := time.Now().Add(pictureCloseWait); !o.mu.TryLock(); time.Sleep(time.Millisecond) {
+	o.flow.poke()
+	end := time.Now().Add(pictureCloseWait)
+	defer o.flow.quiet(end)
+	for ; !o.mu.TryLock(); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			return
 		}

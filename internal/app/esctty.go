@@ -54,12 +54,14 @@
 // ANSWERS ABOUT PICTURES (N-183) come the same way as the keys, and tcell has no
 // event for them: it reads past them. They are taken out here for whoever asked
 // (onReply), before the above, so that an Esc typed just before one isn't lost
-// to it either.
+// to it either. While one is being sent there is a second kind, many times a
+// second: that a piece of it has arrived (onAnswer, pictureflow.go).
 
 package app
 
 import (
 	"bytes"
+	"strings"
 	"sync/atomic"
 
 	"github.com/gdamore/tcell/v2"
@@ -97,6 +99,10 @@ type escTty struct {
 	// set on the main loop and read in tcell's input loop.
 	reply atomic.Pointer[func(kittyimg.Reply)]
 	cut   []byte // the start of an answer whose end is still to come
+	// answer is told of every flowAnswer. begun is how much of one the last
+	// read ended with.
+	answer atomic.Pointer[func()]
+	begun  int
 }
 
 // maxReply is the most of an answer that is waited for. They are a line long.
@@ -112,7 +118,7 @@ func (t *escTty) Read(p []byte) (int, error) {
 		if n == 0 || err != nil {
 			return copy(p, t.raw[:n]), err
 		}
-		if in := t.takeReplies(t.raw[:n]); len(in) > 0 {
+		if in := t.takeReplies(t.takeAnswers(t.raw[:n])); len(in) > 0 {
 			t.rest = t.spell(in, n == escTtyRead)
 		}
 	}
@@ -125,6 +131,50 @@ func (t *escTty) Read(p []byte) (int, error) {
 // tcell's input loop.
 func (t *escTty) onReply(fn func(kittyimg.Reply)) {
 	t.reply.Store(&fn)
+}
+
+// onAnswer has fn called for every flowAnswer from now on, in tcell's input
+// loop.
+func (t *escTty) onAnswer(fn func()) {
+	t.answer.Store(&fn)
+}
+
+// takeAnswers takes every whole flowAnswer out of a read. One that is cut in
+// two is counted and left in: tcell has its first half, and reads past the rest.
+// Holding the half back instead would hold back an Esc, which looks the same.
+func (t *escTty) takeAnswers(in []byte) []byte {
+	fn := t.answer.Load()
+	if fn == nil {
+		return in
+	}
+	var out []byte
+	if t.begun > 0 {
+		rest := flowAnswer[t.begun:]
+		if len(in) < len(rest) && strings.HasPrefix(rest, string(in)) {
+			t.begun += len(in)
+			return in
+		}
+		t.begun = 0
+		if bytes.HasPrefix(in, []byte(rest)) {
+			(*fn)()
+			out, in = append(out, rest...), in[len(rest):]
+		}
+	}
+	for {
+		before, after, ok := bytes.Cut(in, []byte(flowAnswer))
+		out = append(out, before...)
+		if !ok {
+			break
+		}
+		(*fn)()
+		in = after
+	}
+	for n := len(flowAnswer) - 1; n > 0 && t.begun == 0; n-- {
+		if bytes.HasSuffix(in, []byte(flowAnswer[:n])) {
+			t.begun = n
+		}
+	}
+	return out
 }
 
 // takeReplies is what a read leaves for tcell once the answers in it are out.

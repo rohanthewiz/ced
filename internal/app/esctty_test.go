@@ -128,6 +128,78 @@ func TestEscTty_Replies(t *testing.T) {
 	}
 }
 
+// TestEscTty_Answers pins what becomes of the answers that come while a picture is
+// sent, many times a second: each counts once and tcell sees none that is whole.
+func TestEscTty_Answers(t *testing.T) {
+	const yes = flowAnswer
+	for name, tc := range map[string]struct {
+		writes []string
+		want   string // for tcell
+		n      int
+	}{
+		"alone":                 {[]string{yes, "q"}, "q", 1},
+		"two between keys":      {[]string{"a" + yes + yes + "b"}, "ab", 2},
+		"after an esc":          {[]string{"\x1b" + yes}, "\x1b", 1},
+		"after an esc, apart":   {[]string{"\x1b", yes}, "\x1b", 1},
+		"cut after the esc":     {[]string{"\x1b", "[0n", "q"}, yes + "q", 1},
+		"cut later, and again":  {[]string{"a\x1b[", "0", "n" + yes + "b"}, "a" + yes + "b", 2},
+		"cut before the end":    {[]string{"\x1b[0", "n"}, yes, 1},
+		"another's start":       {[]string{"\x1b[", "B" + yes}, "\x1b[B", 1},
+		"with a picture's":      {[]string{"\x1b_Gi=3;OK\x1b\\" + yes + "c"}, "c", 1},
+		"in front of the mouse": {[]string{"\x1b" + yes + "\x1b[<35;6;4M"}, "\x1b\x1b[27;17u\x1b[<35;6;4M", 1},
+	} {
+		tty := &escTty{Tty: &scriptTty{writes: tc.writes}}
+		n := 0
+		tty.onReply(func(kittyimg.Reply) {})
+		tty.onAnswer(func() { n++ })
+		if got := readAll(t, tty, 128); got != tc.want || n != tc.n {
+			t.Errorf("%s: tcell gets %q and there were %d answers, want %q and %d", name, got, n, tc.want, tc.n)
+		}
+	}
+	if got := readAll(t, &escTty{Tty: &scriptTty{writes: []string{yes}}}, 128); got != yes {
+		t.Errorf("read %q with nobody asking, want it untouched", got)
+	}
+}
+
+// TestEscTty_TcellReadsPastACutAnswer: the one that does reach tcell makes no key.
+func TestEscTty_TcellReadsPastACutAnswer(t *testing.T) {
+	events := make(chan tcell.Event, 8)
+	in := tcell.NewInputProcessor(events)
+	in.ScanUTF8([]byte("\x1b[0"))
+	in.ScanUTF8([]byte("nq"))
+	select {
+	case ev := <-events:
+		if k, ok := ev.(*tcell.EventKey); !ok || k.Rune() != 'q' {
+			t.Errorf("got %#v, want the q behind it", ev)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no event")
+	}
+}
+
+// FuzzEscTty_Answers: wherever the reads cut, each answer counts once and nothing
+// else is touched.
+func FuzzEscTty_Answers(f *testing.F) {
+	f.Add("abc", "def", uint8(3))
+	f.Add("[0", "n", uint8(1))
+	f.Fuzz(func(t *testing.T, before, after string, step uint8) {
+		if strings.Contains(before+after, "\x1b") || step == 0 {
+			t.Skip()
+		}
+		var writes []string
+		for s := before + flowAnswer + flowAnswer + after; s != ""; {
+			n := min(int(step), len(s))
+			writes, s = append(writes, s[:n]), s[n:]
+		}
+		tty, n := &escTty{Tty: &scriptTty{writes: writes}}, 0
+		tty.onAnswer(func() { n++ })
+		got := readAll(t, tty, 128)
+		if n != 2 || strings.ReplaceAll(got, flowAnswer, "") != before+after {
+			t.Errorf("tcell gets %q and there were %d answers, want %q and 2", got, n, before+after)
+		}
+	})
+}
+
 // FuzzEscTty_Replies: with an answer put anywhere among other input, in reads cut
 // anywhere, the answer arrives once and tcell gets all the rest in order.
 func FuzzEscTty_Replies(f *testing.F) {

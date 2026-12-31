@@ -54,6 +54,10 @@ func (f *fakeTerminal) Write(b []byte) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	s := string(b)
+	if s == flowQuestion { // any terminal answers this one
+		f.a.pics.out.flow.answered(time.Now())
+		return len(b), nil
+	}
 	if !strings.HasPrefix(s, kittyimg.ReplyStart) || !strings.HasSuffix(s, kittyimg.ReplyEnd) {
 		f.t.Errorf("not one whole command: %.60q", s)
 		return len(b), nil

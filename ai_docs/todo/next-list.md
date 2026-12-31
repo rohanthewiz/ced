@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-209**
+**Next ID: N-211**
 
 ## Open
 
@@ -55,6 +55,15 @@ plus the LSP work done in the seeding session itself
   (over 400), `<h1>` … `<h6>` around the project's name, `<code>` / `<em>` / `<b>`, and
   `<picture>` with a `<source>` for dark mode. Each has a markdown twin, as `<img>` had:
   a line break, a heading, a span's style, and for `<picture>` the `<img>` in it.
+
+- **N-210** · raised `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` · value low
+  **Through tmux on a slow ssh, typing still waits for a photo.** N-209 has ced send a
+  picture only as fast as the terminal says it arrives. tmux answers that question
+  itself, at once, so in tmux the picture goes out as fast as ssh takes it and a key's
+  echo waits behind it: up to 18 s at 1 Mbit/s, 1.8 s at 10 Mbit/s. It only happens with
+  `"images": "on"`, since ced shows no pictures in tmux otherwise. A smaller budget there
+  would shorten the wait and cost sharpness on every line, fast ones too. Do it when
+  someone runs into it.
 
 ## Validate
 
@@ -279,8 +288,11 @@ and `raised`.
   in a container with `"images": "on"`. To do:
   - Cats.app: the one installed (2026-12-27) is from before its N-109, so it takes a
     rebuilt app and a restarted cathost. Until then ced shows half-blocks there;
-  - Ghostty (installed here) and kitty, never tried with ced itself;
-  - over a real ssh line, whether typing stays quick while a photo loads.
+  - Ghostty (installed here) and kitty, never tried with ced itself.
+
+  2026-12-31 (`2026-1231-1220-n207-n183-centring-tags-photo-over-ssh`): over a real ssh, by script, typing did not
+  stay quick while a photo loads, which was N-209. With that fixed no key waits more
+  than 0.45 s at 1 Mbit/s.
 
 - **N-194** · raised `2026-1230-1505-files-between-ceds-and-finder` · value medium
   **Copy and Paste of files with Finder itself.** Built (`internal/fileclip`,
@@ -377,6 +389,16 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` —
+  **N-209** · raised `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` · value medium —
+  **Over a slow ssh, typing waited for a photo to load.** All of the picture was written
+  at once and queued in ssh, with the echo of every key behind it. ced sends it as fast as
+  it arrives now (`pictureflow.go`): a question every terminal answers goes behind each
+  piece. Measured over a real ssh, the longest wait for a key: 15.1 s before and 0.45 s
+  now at 1 Mbit/s, 1.2 s and 0.3 s at 10 Mbit/s. The photo takes 16 s instead of 15 at 1
+  Mbit/s, and 4.6 s instead of 3 on a line of 5 Mbit/s with 300 ms there and back.
+  Quitting halfway leaves nothing for the shell. In tmux it is as it was (N-210).
 
 - closed 2026-12-31, `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` —
   **N-207** · raised `2026-1231-1207-n206-img-tags` · value low —

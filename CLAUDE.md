@@ -150,6 +150,7 @@ internal/app/
   booksearch.go               ≡ View ▸ Book "Find in book…": every page's text as drawn, listed by chapter
   mdselect.go                 Markdown preview drag-select: display-row space, copy on release
   pictures.go                 Sharp images (image tab, preview pages): ask the terminal, upload, paint
+  pictureflow.go              An upload sent as fast as the terminal gets it, so typing isn't held up
   mdlinks.go                  Markdown preview links: click, or Tab + Enter, follows (file / anchor / folder / browser)
   lsp*.go hovermodal.go diagtip.go diagnote.go diagmerge.go
   lspwatch.go                 workspace/didChangeWatchedFiles: stat-polls watched files, tells gopls
@@ -930,6 +931,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
 - Every picture command goes through `pictureOut`: an upload holds its lock and
   runs off the loop, the main loop only ever `try`s. Never write one another
   way: nothing may come between the pieces of an upload but tcell's frames.
+- An upload goes no faster than it arrives (pictureflow.go, N-209): written at
+  once it all queues in ssh, and a key's echo waits behind it (15 s at 1 Mbit/s).
+  Behind each piece goes `CSI 5n`; the `CSI 0n`s are taken out in esctty.go and
+  set the window. The exit waits for the open ones, or the shell gets them. Not
+  asked through tmux, which answers for itself.
 - One upload at a time, for what the last frame wanted (`want`). A new size of
   a picture that is there is a `Place`, no pixels, unless `sharpIn` says no.
 - `frameScreen.Fini` clears the terminal (`beforeFini`), so a crash does too.

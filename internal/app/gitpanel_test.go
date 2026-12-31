@@ -175,7 +175,7 @@ func TestLoadGitPanelDiff_ModifiedAndUntracked(t *testing.T) {
 	repo, file := panelRepo(t)
 	writeFileT(t, file, "one\nCHANGED\n")
 
-	lines, side := loadGitPanelDiff(repo, gitPanelFile{Path: file, Rel: "f.txt", Code: " M"}, false)
+	lines, side := loadGitPanelDiff(t.Context(), repo, gitPanelFile{Path: file, Rel: "f.txt", Code: " M"}, false)
 	joined := strings.Join(lines, "\n")
 	if !strings.Contains(joined, "-two") || !strings.Contains(joined, "+CHANGED") {
 		t.Fatalf("diff missing change lines:\n%s", joined)
@@ -191,7 +191,7 @@ func TestLoadGitPanelDiff_ModifiedAndUntracked(t *testing.T) {
 
 	newFile := filepath.Join(repo, "fresh.txt")
 	writeFileT(t, newFile, "alpha\nbeta\n")
-	lines, side = loadGitPanelDiff(repo, gitPanelFile{Path: newFile, Rel: "fresh.txt", Code: "??"}, false)
+	lines, side = loadGitPanelDiff(t.Context(), repo, gitPanelFile{Path: newFile, Rel: "fresh.txt", Code: "??"}, false)
 	joined = strings.Join(lines, "\n")
 	if side != sideNone {
 		t.Fatalf("untracked side = %v, want sideNone (nothing to apply against)", side)
@@ -1158,11 +1158,11 @@ func TestLoadGitPanelDiff_IgnoreWhitespace(t *testing.T) {
 	repo, file := panelRepo(t)
 	writeFileT(t, file, "one\n  two\n")
 	f := gitPanelFile{Path: file, Rel: "f.txt", Code: " M"}
-	plain, _ := loadGitPanelDiff(repo, f, false)
+	plain, _ := loadGitPanelDiff(t.Context(), repo, f, false)
 	if !strings.Contains(strings.Join(plain, "\n"), "+  two") {
 		t.Fatalf("plain diff should show the re-indent:\n%s", strings.Join(plain, "\n"))
 	}
-	blind, _ := loadGitPanelDiff(repo, f, true)
+	blind, _ := loadGitPanelDiff(t.Context(), repo, f, true)
 	for _, ln := range blind {
 		if strings.HasPrefix(ln, "@@") {
 			t.Fatalf("ws diff still has a hunk:\n%s", strings.Join(blind, "\n"))

@@ -339,7 +339,8 @@ func gitToplevel(rootDir string) string {
 // -----------------------------------------------------------------------------
 
 // requestGitLogDetail fetches c's `git show` on a goroutine and posts
-// the result — the log twin of requestGitPanelDiff.
+// the result. Unlike the git panel's requestGitPanelDiff it starts a read for
+// every commit the highlight passes.
 func (a *App) requestGitLogDetail(c gitLogCommit) {
 	if a.screen == nil || a.rootDir == "" {
 		return

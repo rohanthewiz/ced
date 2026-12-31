@@ -2762,7 +2762,7 @@ func (a *App) handleEvent(ev tcell.Event) {
 	case *gitStatusReportEvent:
 		a.handleGitStatusReport(e)
 	case *gitPanelDiffEvent:
-		a.handleGitPanelDiff(e)
+		a.landGitPanelDiff(e)
 	case *diffEditHeadEvent:
 		a.handleDiffEditHead(e)
 	case *gitLogShowEvent:

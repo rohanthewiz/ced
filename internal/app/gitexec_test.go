@@ -8,6 +8,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -132,5 +133,23 @@ func TestRunGitCmd_CredentialPromptFailsIntoTheModal(t *testing.T) {
 	}
 	if !strings.Contains(string(got.output), "terminal prompts disabled") {
 		t.Errorf("output does not name the refused prompt:\n%s", got.output)
+	}
+}
+
+// TestGitReadOutputCtx_CancelEndsARunningRead: cancelling ends a git that is
+// already running, which is what stepping off a slow file relies on.
+func TestGitReadOutputCtx_CancelEndsARunningRead(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git not on PATH")
+	}
+	ctx, cancel := context.WithCancel(gitReadLife())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	start := time.Now()
+	// The alias makes git itself the thing that takes long.
+	if _, err := gitReadOutputCtx(ctx, "-c", "alias.slow=!sleep 60", "slow"); err == nil {
+		t.Fatal("a cancelled read reported success")
+	}
+	if took := time.Since(start); took > testWait {
+		t.Fatalf("the read went on for %v after the cancel", took)
 	}
 }

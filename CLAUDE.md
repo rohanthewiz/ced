@@ -156,6 +156,7 @@ internal/app/
   gitcommitall.go             Commit all changes (Esc G): save tabs, add -A, commit the folder
   gitsnapshot.go              Async git status snapshot (coalesced, seq-checked)
   gitpaneltick.go             Tick-time git log / Conflicts reloads off the loop
+  gitpaneldiff.go             The git panel's diff reads: one in flight, one left behind is cancelled
   gitexec.go                  Git child deadlines + lifetimes (reads end at Close, writes finish)
   postresult.go               Reliable delivery for completion events (retry while the queue is full)
   diffview.go comparerevert.go  Shared diff layer (split/ws/steppers); compare hunk revert
@@ -1497,6 +1498,12 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   (`walk`) is a separate owner: starting it clears `focused`, ending it gives
   the EDITOR the keyboard. "Does the panel have the keys?" = `gitPanelHasKeys`.
   A paste aimed at it is dropped with a flash, never replayed as keys.
+- **Panel diff reads (gitpaneldiff.go, N-203)**: ask through
+  `requestGitPanelDiff` only. ONE read in flight; moving off its file (or the
+  ignore-ws switch) CANCELS it and drops its answer (`left`), a refresh of the
+  same file lets it finish, and the next read is for the highlight as it is when
+  the last one lands. A read that can stop being wanted goes through
+  `gitReadOutputCtx`, its context descending from `gitReadLife`.
 - **Restore (gitrestore.go)**: one verb `restoreFile` behind three
   doors — tree "Git restore…" (repo files only), tab menu, ≡ Git
   "Restore file (discard changes)…". `checkout HEAD --` (same as the

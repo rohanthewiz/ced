@@ -25,11 +25,13 @@
 //   - Best-effort git: list/diff failures render an empty panel, never
 //     an error. The panel refreshes with git status on the 10s tick.
 //   - Custom tcell events: diffs are fetched on a goroutine and posted
-//     back as gitPanelDiffEvent; only the main loop mutates state.
+//     back as gitPanelDiffEvent; only the main loop mutates state. When a
+//     diff is asked for is gitpaneldiff.go's business.
 
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +39,6 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/rohanthewiz/ced/internal/cells"
-	"github.com/rohanthewiz/ced/internal/crash"
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/theme"
 )
@@ -194,6 +195,9 @@ type gitPanelState struct {
 	// between flipping it and the new diff arriving can't stage a hunk
 	// of the wrong kind.
 	diffWS bool
+	// read is the diff read in flight, nil when there is none
+	// (gitpaneldiff.go).
+	read *gitPanelRead
 	// pane is diffview.go's layout cache and change cursor.
 	pane diffPane
 	// revealLine, when non-zero, is 1 + the buffer line the next diff to
@@ -216,6 +220,8 @@ type gitPanelDiffEvent struct {
 	side  diffSide
 	// ws says the diff was asked for whitespace-blind (git diff -w).
 	ws bool
+	// read is the read this answers (gitpaneldiff.go).
+	read *gitPanelRead
 }
 
 // When satisfies the tcell.Event interface.
@@ -446,28 +452,15 @@ func gitPanelFilesFrom(entries []porcelainEntry, toplevel, rootDir string) []git
 // Diff fetching — goroutine side
 // -----------------------------------------------------------------------------
 
-// requestGitPanelDiff fetches f's diff against HEAD on a goroutine and
-// posts the result. Untracked files (and anything HEAD can't diff,
-// like a staged add on an unborn branch) fall back to `diff --cached`,
-// then to the file's own content rendered as pure additions — IntelliJ
-// does the same so a brand-new file is still reviewable.
-func (a *App) requestGitPanelDiff(f gitPanelFile) {
-	if a.screen == nil || a.rootDir == "" {
-		return
-	}
-	scr := a.screen
-	root := a.rootDir
-	ws := a.diffIgnoreWS
-	go func() {
-		defer crash.Recover()
-		lines, side := loadGitPanelDiff(root, f, ws)
-		postResult(scr, &gitPanelDiffEvent{when: time.Now(), path: f.Path, lines: lines, side: side, ws: ws})
-	}()
-}
-
 // loadGitPanelDiff produces the text lines shown in the diff pane, and
-// says which of git's diffs they came from. Split from
-// requestGitPanelDiff so tests can call it synchronously.
+// says which of git's diffs they came from. Runs on a goroutine
+// (gitpaneldiff.go decides when), so it touches no App state. Once ctx is
+// cancelled nobody wants the answer, and what it returns means nothing.
+//
+// Untracked files (and anything HEAD can't diff, like a staged add on an
+// unborn branch) fall back to the file's own content rendered as pure
+// additions — IntelliJ does the same so a brand-new file is still
+// reviewable.
 //
 // It asks git's two questions separately — `git diff` (work tree vs
 // index) and `git diff --cached` (index vs HEAD) — rather than the one
@@ -496,7 +489,7 @@ func (a *App) requestGitPanelDiff(f gitPanelFile) {
 // ws asks every one of git's questions with -w (diffview.go's ignore
 // whitespace switch). The untracked synthesis has no whitespace to
 // ignore and is unchanged.
-func loadGitPanelDiff(rootDir string, f gitPanelFile, ws bool) ([]string, diffSide) {
+func loadGitPanelDiff(ctx context.Context, rootDir string, f gitPanelFile, ws bool) ([]string, diffSide) {
 	gitDiff := func(args ...string) []string {
 		full := []string{"-C", rootDir, "diff", "--no-color"}
 		if ws {
@@ -504,7 +497,7 @@ func loadGitPanelDiff(rootDir string, f gitPanelFile, ws bool) ([]string, diffSi
 		}
 		full = append(full, args...)
 		full = append(full, "--", f.Path)
-		out, err := gitReadOutput(full...)
+		out, err := gitReadOutputCtx(ctx, full...)
 		if err != nil {
 			return nil
 		}
@@ -536,10 +529,14 @@ func loadGitPanelDiff(rootDir string, f gitPanelFile, ws bool) ([]string, diffSi
 	if ws {
 		head = append(head, "-w")
 	}
-	if out, err := gitReadOutput(append(head, "--", f.Path)...); err == nil {
+	if out, err := gitReadOutputCtx(ctx, append(head, "--", f.Path)...); err == nil {
 		if lines := splitDiffLines(out); len(lines) > 0 {
 			return lines, sideNone
 		}
+	}
+	// Cancelled: don't read a file, perhaps a big one, for nobody.
+	if ctx.Err() != nil {
+		return nil, sideNone
 	}
 	// Empty diff + untracked file: synthesize an all-added view from
 	// disk, capped implicitly by the panel's scroll (no need to limit
@@ -571,7 +568,8 @@ func splitDiffLines(out []byte) []string {
 
 // handleGitPanelDiff stores a completed diff fetch. Runs on the main
 // loop only. Results for a file the user has already clicked away
-// from are dropped — same staleness rule as LSP hover.
+// from are dropped — same staleness rule as LSP hover. Reached through
+// landGitPanelDiff (gitpaneldiff.go), which keeps count of the reads.
 func (a *App) handleGitPanelDiff(e *gitPanelDiffEvent) {
 	if !a.gitPanel.open {
 		return

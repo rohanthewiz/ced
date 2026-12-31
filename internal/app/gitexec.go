@@ -100,7 +100,15 @@ func gitWriteCtx() (context.Context, context.CancelFunc) {
 // gitReadOutput runs a READ-ONLY git command and returns its stdout: the
 // constructor's spelling of `exec.Command("git", args...).Output()`.
 func gitReadOutput(args ...string) ([]byte, error) {
-	ctx, cancel := gitReadCtx()
+	return gitReadOutputCtx(gitReadLife(), args...)
+}
+
+// gitReadOutputCtx is gitReadOutput for a read that can stop being wanted
+// before it is done: cancelling life ends it early. life must descend from
+// gitReadLife, or App.Close no longer ends the read. The deadline is per
+// command, as everywhere.
+func gitReadOutputCtx(life context.Context, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(life, gitReadTimeout)
 	defer cancel()
 	return child.Git(ctx, nil, true, args...).Output()
 }

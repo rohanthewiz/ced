@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-202**
+**Next ID: N-204**
 
 ## Open
 
@@ -61,6 +61,15 @@ plus the LSP work done in the seeding session itself
   would need cats N-109, not built. **For the user:** is it worth building
   before cats can show it, that is, do you run ced in one of those three?
   Step 5 of the UI plan.
+
+- **N-203** · raised `2026-1231-0001-git-panel-keyboard-focus` · value low
+  **An arrow held down in the git panel asks git about every file it passes.**
+  Each row selected starts its own `git diff` pair (`requestGitPanelDiff`), and
+  an answer for a row already left is dropped only when it arrives. Not measured.
+  On a small repository it can't be felt; in a large one with many changed files
+  it may be a pile of git processes for one keypress held. One read in flight,
+  then the row the highlight is on by then, would do. The survey's `n` and the
+  wheel share the path. Do it when someone notices.
 
 ## Validate
 
@@ -138,7 +147,8 @@ and `raised`.
 
 - **N-088** · raised `2026-1025-2017-cmd-up-down-l-g-chords` · value medium
   ⌘↑ / ⌘↓ (top / end of file, ⌘⇧ selecting; the markdown preview's top /
-  bottom), ⌘L (Go to line, moved from ⌘G) and ⌘G (git panel toggle) ran
+  bottom), ⌘L (Go to line, moved from ⌘G) and ⌘G (git panel: opens it, takes
+  the keyboard back to an open one, closes one that has it; N-202) ran
   only under the simulation screen. cats `9409f6c` added ArrowUp,
   ArrowDown and KeyL to `CMD_TO_PANE`; the user first saw ⌘↑ do nothing
   in cats before that change. Hand check after `make macapp` and a
@@ -366,6 +376,15 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-0001-git-panel-keyboard-focus` —
+  **N-202** · raised `2026-1231-0001-git-panel-keyboard-focus` · value high —
+  **The git panel opened without the keyboard**, so the arrows moved the caret in the
+  file behind it. Opening it, or a click in it, gives it the keyboard now
+  (`gitpanelkeys.go`): ↑ ↓ Home End walk the changed files, PgUp / PgDn page the diff,
+  Enter opens the file at the change. Esc-g on a panel that is open without the
+  keyboard focuses it, and closes it after that. Seen in the real binary, a
+  deleted file included.
 
 - closed 2026-12-30, `2026-1230-2250-n201-commit-tests-wait-for-git` —
   **N-201** · raised `2026-1230-2250-n201-commit-tests-wait-for-git` · value medium —

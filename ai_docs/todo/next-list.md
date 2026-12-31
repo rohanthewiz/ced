@@ -62,14 +62,6 @@ plus the LSP work done in the seeding session itself
   before cats can show it, that is, do you run ced in one of those three?
   Step 5 of the UI plan.
 
-- **N-205** · raised `2026-1231-0832-n204-git-log-one-read-in-flight` · value low
-  **An arrow held down in the cherry-pick dialog reads every commit it passes.** With
-  the diff preview showing (alt+d), each commit highlighted starts its own `git show`
-  (`ensureDiff`, `cherrypickdiff.go`). The git panel and the git log had this and read
-  one at a time now (`paneread.go`). Here the answers are kept, so a commit passed is
-  not read for nothing, and cancelling it would throw that away: decide which of the two
-  is worth more. Seen in the code, not measured. Do it when someone notices.
-
 ## Validate
 
 Items whose remaining work is purely testing: hand checks in a real terminal
@@ -375,6 +367,15 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-0839-n205-cherry-pick-preview-one-load-in-flight` —
+  **N-205** · raised `2026-1231-0832-n204-git-log-one-read-in-flight` · value low —
+  **An arrow held down in the cherry-pick dialog read every commit it passed.** The
+  preview loads one diff at a time now (`paneread.go`). It keeps what it loads, so one
+  left behind has 100ms from its start before it is cancelled; cancelling at once lost
+  nearly every commit of 1,500 files just before it was done. Measured over 120 key
+  repeats with git slowed by 150ms a command: six loads at once became one, 120 loads
+  became 42, and the last diff comes about 70ms later. Seen in the real binary.
 
 - closed 2026-12-31, `2026-1231-0832-n204-git-log-one-read-in-flight` —
   **N-204** · raised `2026-1231-0825-n203-git-panel-one-read-in-flight` · value low —

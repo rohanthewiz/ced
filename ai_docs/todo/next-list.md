@@ -49,14 +49,14 @@ plus the LSP work done in the seeding session itself
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
 
-- **N-208** · raised `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` · value low
+- **N-208** · raised `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` · value low
   **Other tags beside a README's logo are shown as written.** What is left on such a
   page after N-207, by how often it is in the READMEs of the Go module cache: `<br>`
   (over 400), `<h1>` … `<h6>` around the project's name, `<code>` / `<em>` / `<b>`, and
   `<picture>` with a `<source>` for dark mode. Each has a markdown twin, as `<img>` had:
   a line break, a heading, a span's style, and for `<picture>` the `<img>` in it.
 
-- **N-210** · raised `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` · value low
+- **N-210** · raised `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` · value low
   **Through tmux on a slow ssh, typing still waits for a photo.** N-209 has ced send a
   picture only as fast as the terminal says it arrives. tmux answers that question
   itself, at once, so in tmux the picture goes out as fast as ssh takes it and a key's
@@ -290,7 +290,7 @@ and `raised`.
     rebuilt app and a restarted cathost. Until then ced shows half-blocks there;
   - Ghostty (installed here) and kitty, never tried with ced itself.
 
-  2026-12-31 (`2026-1231-1220-n207-n183-centring-tags-photo-over-ssh`): over a real ssh, by script, typing did not
+  2026-12-31 (`2026-1231-1238-n207-n183-centring-tags-photo-over-ssh`): over a real ssh, by script, typing did not
   stay quick while a photo loads, which was N-209. With that fixed no key waits more
   than 0.45 s at 1 Mbit/s.
 
@@ -390,8 +390,8 @@ Wanted, but not next. Parked, not declined.
 
 Newest first. Closures before 2026-09-21 live in the session docs.
 
-- closed 2026-12-31, `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` —
-  **N-209** · raised `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` · value medium —
+- closed 2026-12-31, `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` —
+  **N-209** · raised `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` · value medium —
   **Over a slow ssh, typing waited for a photo to load.** All of the picture was written
   at once and queued in ssh, with the echo of every key behind it. ced sends it as fast as
   it arrives now (`pictureflow.go`): a question every terminal answers goes behind each
@@ -400,7 +400,7 @@ Newest first. Closures before 2026-09-21 live in the session docs.
   Mbit/s, and 4.6 s instead of 3 on a line of 5 Mbit/s with 300 ms there and back.
   Quitting halfway leaves nothing for the shell. In tmux it is as it was (N-210).
 
-- closed 2026-12-31, `2026-1231-1220-n207-n183-centring-tags-photo-over-ssh` —
+- closed 2026-12-31, `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` —
   **N-207** · raised `2026-1231-1207-n206-img-tags` · value low —
   **The tag that centres an image was shown as written.** A pair of `<p align>`,
   `<div align>` or `<center>` is left out now, whatever markdown is between them

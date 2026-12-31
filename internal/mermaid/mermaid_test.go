@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rohanthewiz/ced/internal/cells"
 )
 
 // drawn parses and draws a diagram that is known to fit.
@@ -99,7 +101,17 @@ func checkCells(t *testing.T, d *Diagram, rows [][]Cell, width int) {
 			if c.Label == 0 {
 				continue
 			}
-			if want := d.Labels()[c.Label-1].Runes[c.Off]; want != c.R {
+			want := d.Labels()[c.Label-1].Runes[c.Off]
+			if c.R == cells.Filler {
+				// More of a wide character, whose first cell must be just before.
+				first := c
+				first.R = want
+				if !slices.Contains(row[max(0, x-cells.RuneWidth(want)+1):x], first) {
+					t.Errorf("%d,%d is the rest of %q, which isn't there", x, y, want)
+				}
+				continue
+			}
+			if want != c.R {
 				t.Errorf("%d,%d shows %q for %q", x, y, c.R, want)
 			}
 			shown[[2]int{c.Label, c.Off}] = true
@@ -124,6 +136,8 @@ func FuzzDraw(f *testing.F) {
 		"stateDiagram-v2\n[*] --> A\nstate B {\n[*] --> C : x\nC --> [*]\n}\nA --> B\nnote left of A : hm\nstate D <<fork>>\nB --> D",
 		"sequenceDiagram\nautonumber\nparticipant A as x y\nA->>+B: hi\nloop z\nB-->>-A: ho\nend\nNote over A,B: n\nB->>B: self",
 		"sequenceDiagram\nalt a\nA-xB: 1\nelse b\nB-)A: 2\nrect red\nNote left of A: 3\nend\nend\nactivate A\nA->>C: 4",
+		"sequenceDiagram\nparticipant A as 日本語\nA->>轆: 長い 文 &lt;b&#x3e;\nNote over A: 語",
+		"graph LR\nA[日本語&nbsp;x] -->|語| B[a#quot;b&#8203;]",
 	} {
 		f.Add(src, 60)
 	}

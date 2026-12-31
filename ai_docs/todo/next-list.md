@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-207**
+**Next ID: N-208**
 
 ## Open
 
@@ -49,11 +49,12 @@ plus the LSP work done in the seeding session itself
   at spaces or hard at the edge, not between any two characters as those
   scripts allow. Do it when someone writes such text in ced.
 
-- **N-206** · raised `2026-1231-1154-n183-sharp-images` · value low
-  **An `<img>` tag on a markdown page is shown as written.** READMEs use it to give
-  an image a width or to centre it. `![alt](file)` is a label and, where the terminal
-  can, the picture (`editor/markdownpicture.go`); the tag could be read as the same
-  thing, its `width` left aside, as `<a href>` already is (`parseHTMLTag`).
+- **N-207** · raised `2026-1231-1207-n206-img-tags` · value low
+  **The tag that centres an image is shown as written.** READMEs put their logo in
+  `<p align="center">` or `<div align="center">`, and the page reads
+  `<p align="center"> ▣ Logo </p>`. The image itself is drawn (N-206). A pair of such
+  tags with nothing else to say could be left out; other HTML stays as written, so that
+  nothing the author wrote is lost.
 
 ## Validate
 
@@ -376,6 +377,13 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-1207-n206-img-tags` —
+  **N-206** · raised `2026-1231-1154-n183-sharp-images` · value low —
+  **An `<img>` tag on a markdown page was shown as written.** It is the image
+  `![alt](src)` is now: `parseHTMLTag` reads its `src` and `alt`, and `mdImageSpans`
+  makes the label for both spellings. Its width and height are ignored; one without a
+  `src` stays as written. Seen in the real binary.
 
 - closed 2026-12-31, `2026-1231-0839-n205-cherry-pick-preview-one-load-in-flight` —
   **N-205** · raised `2026-1231-0832-n204-git-log-one-read-in-flight` · value low —

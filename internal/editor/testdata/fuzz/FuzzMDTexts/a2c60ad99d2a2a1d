@@ -1,0 +1,2 @@
+go test fuzz v1
+string("<p agn=center>\n    a\n</p>\n> \x00\x00\x00\xffter a\n</p  b</center>\n?\nL note?   \x1c<d\xc3v id=c align=left>\n        d</div>\n    e")

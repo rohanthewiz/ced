@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-211**
+**Next ID: N-212**
 
 ## Open
 
@@ -389,6 +389,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-1330-n208-html-tags-with-a-markdown-twin` —
+  **N-211** · raised `2026-1231-1330-n208-html-tags-with-a-markdown-twin` · value medium —
+  **Some broken HTML crashed the markdown preview.** Since N-207, a line ending in
+  `</p  b</center>`, or a centring tag inside the attribute of another, was read as two
+  tags that share text, and cutting them out panicked. A closing tag needs its own `>`
+  now, and nothing in a tag is a tag (`markdowncenter.go`). Found by `FuzzMDTexts`; both
+  shapes crash the version before and are in the tests.
 
 - closed 2026-12-31, `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` —
   **N-209** · raised `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` · value medium —

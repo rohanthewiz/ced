@@ -167,19 +167,26 @@ func mdAlignTags(ln string) []mdAlignTag {
 	}
 	var out []mdAlignTag
 	start := 0          // all before it is tags that may go
+	done := 0           // the end of the last tag: two of them never share text
 	ticks, seen := 0, 0 // the backticks in ln[:seen], counted once: a line can be long
 	for _, m := range mdAlignTagRe.FindAllStringSubmatchIndex(ln, -1) {
+		if m[0] < done {
+			continue // in a value of the tag before
+		}
 		tag := mdAlignTag{name: strings.ToLower(ln[m[4]:m[5]]), at: m[0], closes: m[3] > m[2]}
 		ticks, seen = ticks+strings.Count(ln[seen:tag.at], "`"), tag.at
 		if ticks%2 == 1 {
 			continue
 		}
 		if tag.closes {
-			n := strings.IndexByte(ln[tag.at:], '>')
-			if n < 0 {
+			// Its own '>', not the next one on the line, which may be the end
+			// of another tag: "</p  b</center>".
+			n := strings.IndexByte(ln[m[5]:], '>')
+			if n < 0 || strings.TrimSpace(ln[m[5]:m[5]+n]) != "" {
 				continue
 			}
-			tag.end = tag.at + n + 1
+			tag.end = m[5] + n + 1
+			done = tag.end
 			out = append(out, tag)
 			continue
 		}
@@ -190,6 +197,7 @@ func mdAlignTags(ln string) []mdAlignTag {
 				continue // <p/>, meant as a break
 			}
 			tag.end = tag.at + len(t[0])
+			done = tag.end
 			var id string
 			if id, tag.may = mdOnlyAligns(tag.name, t[2]); id != "" {
 				tag.put = `<a name="` + html.EscapeString(id) + `"></a>`

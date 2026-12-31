@@ -58,6 +58,8 @@ func TestCenter_PairsAreLeftOut(t *testing.T) {
 		"doesn't align":          {"<div>a</div>", []string{"<div>a</div>"}},
 		"in a sentence":          {`see <p align="center">a</p>`, []string{`see <p align="center">a</p>`}},
 		"text after it":          {`<p align="center">a</p> b`, []string{`<p align="center">a</p> b`}},
+		"a broken end":           {"<center>a\n</p  b</center>", []string{"a </p  b"}},
+		"a tag in a tag":         {"<p align=\"center\" id=\"<div align=center>\">a</p>", []string{"a"}},
 		"another tag's end": {"<div align=\"center\">\n<div class=\"x\">a</div>",
 			[]string{`<div align="center"> <div class="x">a</div>`}},
 		"in a code span": {"`<p align=\"center\">a</p>`", []string{`<p align="center">a</p>`}},

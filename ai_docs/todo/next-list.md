@@ -58,7 +58,7 @@ plus the LSP work done in the seeding session itself
   would shorten the wait and cost sharpness on every line, fast ones too. Do it when
   someone runs into it.
 
-- **N-212** · raised `2026-1231-1330-n208-html-tags-with-a-markdown-twin` · value low
+- **N-212** · raised `2026-1231-1303-n208-html-tags-with-a-markdown-twin` · value low
   **`&nbsp;`, `&lt;` and the like are shown as written on a markdown page.** Markdown
   has them mean the character, everywhere but in code. They are in 19 of the 1,479
   READMEs of the Go module cache, `&nbsp;` most, between the links under a logo. Only
@@ -391,7 +391,7 @@ Wanted, but not next. Parked, not declined.
 
 Newest first. Closures before 2026-09-21 live in the session docs.
 
-- closed 2026-12-31, `2026-1231-1330-n208-html-tags-with-a-markdown-twin` —
+- closed 2026-12-31, `2026-1231-1303-n208-html-tags-with-a-markdown-twin` —
   **N-208** · raised `2026-1231-1238-n207-n183-centring-tags-photo-over-ssh` · value low —
   **Other tags beside a README's logo were shown as written.** `<h1>` … `<h6>`, `<br>`,
   `<hr>`, the tags for bold, italic, struck and code, and `<picture>` are drawn as their
@@ -401,8 +401,8 @@ Newest first. Closures before 2026-09-21 live in the session docs.
   the Go module cache no such tag shows outside code any more, and all 914,249 other
   words are still there. Seen in the real binary.
 
-- closed 2026-12-31, `2026-1231-1330-n208-html-tags-with-a-markdown-twin` —
-  **N-211** · raised `2026-1231-1330-n208-html-tags-with-a-markdown-twin` · value medium —
+- closed 2026-12-31, `2026-1231-1303-n208-html-tags-with-a-markdown-twin` —
+  **N-211** · raised `2026-1231-1303-n208-html-tags-with-a-markdown-twin` · value medium —
   **Some broken HTML crashed the markdown preview.** Since N-207, a line ending in
   `</p  b</center>`, or a centring tag inside the attribute of another, was read as two
   tags that share text, and cutting them out panicked. A closing tag needs its own `>`

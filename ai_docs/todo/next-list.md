@@ -37,7 +37,7 @@ plus the LSP work done in the seeding session itself
   `merged into N-xxx`. Moving among Open, Validate and Roadmap is fine.
 - Open, Validate and Roadmap stay in **ID order**. Never renumber, never delete.
 
-**Next ID: N-205**
+**Next ID: N-206**
 
 ## Open
 
@@ -62,14 +62,13 @@ plus the LSP work done in the seeding session itself
   before cats can show it, that is, do you run ced in one of those three?
   Step 5 of the UI plan.
 
-- **N-204** · raised `2026-1231-0825-n203-git-panel-one-read-in-flight` · value low
-  **An arrow held down in the git log asks git about every commit it passes.**
-  Up and Down in the filter box move the highlight, and each commit selected starts
-  its own `git show` (`requestGitLogDetail`); an answer for a commit already left is
-  dropped only when it arrives. The git panel had the same fault: with a git taking
-  150ms a command, ten ran at once, and with a fast one nothing piled up. Its cure
-  (`gitpaneldiff.go`: one read in flight, one left behind is cancelled) would do here.
-  Not measured for the log. Do it when someone notices.
+- **N-205** · raised `2026-1231-0832-n204-git-log-one-read-in-flight` · value low
+  **An arrow held down in the cherry-pick dialog reads every commit it passes.** With
+  the diff preview showing (alt+d), each commit highlighted starts its own `git show`
+  (`ensureDiff`, `cherrypickdiff.go`). The git panel and the git log had this and read
+  one at a time now (`paneread.go`). Here the answers are kept, so a commit passed is
+  not read for nothing, and cancelling it would throw that away: decide which of the two
+  is worth more. Seen in the code, not measured. Do it when someone notices.
 
 ## Validate
 
@@ -376,6 +375,14 @@ Wanted, but not next. Parked, not declined.
 ## Closed
 
 Newest first. Closures before 2026-09-21 live in the session docs.
+
+- closed 2026-12-31, `2026-1231-0832-n204-git-log-one-read-in-flight` —
+  **N-204** · raised `2026-1231-0825-n203-git-panel-one-read-in-flight` · value low —
+  **An arrow held down in the git log asked git about every commit it passed.** The log
+  reads one commit at a time now, by the rules the git panel has, which both take from
+  `paneread.go`. Measured over 120 key repeats: three `git show` at once became one where
+  each commit changes 1,500 files, and six became one with git slowed by 150ms a command.
+  ced's own history never had more than one. Seen in the real binary, the git panel too.
 
 - closed 2026-12-31, `2026-1231-0825-n203-git-panel-one-read-in-flight` —
   **N-203** · raised `2026-1231-0001-git-panel-keyboard-focus` · value low —

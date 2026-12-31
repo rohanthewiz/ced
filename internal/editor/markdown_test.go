@@ -388,7 +388,7 @@ func TestMDScrollToLine_WaitsForTheDraw(t *testing.T) {
 	}
 	tab.MDScrollToLine(10)
 	tab.MDScrollTo(3)
-	if tab.MDTopLine(rows) != MDLineForRow(rows, 3) {
-		t.Error("a scroll should drop the pending place")
+	if got := tab.MDTopLine(rows); got != 4 { // row 3 is the blank above line 4
+		t.Errorf("a scroll should drop the pending place, the top line is %d", got)
 	}
 }

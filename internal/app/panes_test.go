@@ -12,6 +12,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -19,6 +20,7 @@ import (
 
 	"github.com/rohanthewiz/ced/internal/editor"
 	"github.com/rohanthewiz/ced/internal/lsp"
+	"github.com/rohanthewiz/ced/internal/session"
 )
 
 // paneApp is an app of 140x30 on a project of n files, f0.txt on, each of 60
@@ -537,6 +539,8 @@ const paneSeeds = 40
 // The pointer rests in either pane too. Every line has a problem or a change, so
 // something opens on nearly every row, and what it is about has to be the line whose
 // number stands on that row of the screen. That moves nothing in either pane.
+//
+// Every session ends in a restart, which brings it all back.
 func TestPanes_RandomSessions(t *testing.T) {
 	a, files := paneApp(t, 4)
 	md := filepath.Join(filepath.Dir(files[0]), "page.md")
@@ -544,6 +548,10 @@ func TestPanes_RandomSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	files = append(files, md)
+	texts := make([][]byte, len(files))
+	for i, f := range files {
+		texts[i], _ = os.ReadFile(f)
+	}
 	a.lsp.diags, a.fileDiffs = map[string][]lsp.Diagnostic{}, map[string][]diffHunk{}
 	for _, f := range files {
 		for l := 0; l < 60; l += 2 {
@@ -730,9 +738,329 @@ func TestPanes_RandomSessions(t *testing.T) {
 				}
 			}
 		}
+		// Quit, saving, and start again: every tab and both views where they were.
+		if !a.saveAllDirty() {
+			t.Fatal("not saved")
+		}
+		b := reopen(t, a)
+		if was, is := a.sessionEntry(), b.sessionEntry(); !reflect.DeepEqual(was, is) {
+			t.Fatalf("seed %d: quit with\n%+v beside %+v\nand came back with\n%+v beside %+v\n%s",
+				seed, was.Tabs, was.Split, is.Tabs, is.Split, strings.Join(log, "\n"))
+		}
+		for i, f := range files { // the next one starts on the files as they were
+			if err := os.WriteFile(f, texts[i], 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	if answers < paneSeeds {
 		t.Errorf("the pointer got %d answers in %d sessions", answers, paneSeeds)
+	}
+}
+
+// reopen quits a and starts ced on its folder again: through state.json, and with a
+// window that has no size until the session is back, as in New.
+func reopen(t *testing.T, a *App) *App {
+	t.Helper()
+	if a.sessionStore == nil {
+		seedSessionStore(a)
+	}
+	a.draw() // Run draws after every event; a caret is scrolled to there
+	a.recordSession()
+	a.writeHistory()
+	b := newTestAppSharing(t, a)
+	b.width, b.height = 0, 0
+	b.loadSessionStore()
+	b.restoreSession()
+	paneResize(b, a.width)
+	b.draw()
+	checkPanes(t, b)
+	return b
+}
+
+// samePanes fails unless b's screen says what a's does, in both panes, and the same
+// one is worked in.
+func samePanes(t *testing.T, a, b *App) {
+	t.Helper()
+	if !b.splitShown() || a.split.right != b.split.right {
+		t.Fatalf("two panes: %v, worked in the right one: %v, was %v", b.splitShown(), b.split.right, a.split.right)
+	}
+	for _, right := range []bool{false, true} {
+		if was, is := paneText(a, right), paneText(b, right); was != is {
+			t.Errorf("right=%v showed\n%s\nand now\n%s", right, was, is)
+		}
+	}
+	ax, ay, _ := a.screen.(tcell.SimulationScreen).GetCursor()
+	if bx, by, _ := b.screen.(tcell.SimulationScreen).GetCursor(); ax != bx || ay != by {
+		t.Errorf("the cursor was at %d,%d and is at %d,%d", ax, ay, bx, by)
+	}
+}
+
+// TestSplitSession_TwoPlacesInOneFile: the second place in the active file comes
+// back, as a view like any other: it follows an edit in the first, has the gutter's
+// marks, and wraps by itself.
+func TestSplitSession_TwoPlacesInOneFile(t *testing.T) {
+	a, files := paneApp(t, 2)
+	a.openFile(files[1])
+	a.activeTabPtr().SetSoftWrap(true)
+	a.splitEditor()
+	a.activeTabPtr().SetSoftWrap(false)
+	a.activeTabPtr().MoveCursorTo(editor.Position{Line: 50, Col: 3}, false)
+	a.draw()
+	a.dragSplitOffset = 0
+	a.dragPaneSeamTo(a.paneSeamX() + 11)
+
+	b := reopen(t, a)
+	samePanes(t, a, b)
+	v := b.split.view
+	if len(b.tabs) != 2 || !b.isSecondView(v) || !v.IsSoftWrap() || b.activeTabPtr().IsSoftWrap() {
+		t.Fatalf("%d tabs, second view %v, wrapped %v beside %v", len(b.tabs), b.isSecondView(v), v.IsSoftWrap(), b.activeTabPtr().IsSoftWrap())
+	}
+	if len(v.DecoSources) != len(b.activeTabPtr().DecoSources) {
+		t.Error("the view beside was not wired")
+	}
+	b.activeTabPtr().MoveCursorTo(editor.Position{}, false)
+	typeKeys(b, "new")
+	if left := paneText(b, false); !strings.Contains(left, "newf1 line 0") {
+		t.Errorf("typed at the right, and at the left:\n%s", left)
+	}
+
+	// The other way round: worked in the left one.
+	a.focusOtherPane()
+	samePanes(t, a, reopen(t, a))
+}
+
+// TestSplitSession_TwoFiles: each file is in its pane, and one named on the command
+// line opens in the pane that was worked in.
+func TestSplitSession_TwoFiles(t *testing.T) {
+	a, files := paneApp(t, 3)
+	a.splitEditor()
+	a.openFile(files[1])
+	a.activeTabPtr().MoveCursorTo(editor.Position{Line: 33}, false)
+	a.draw()
+	a.focusOtherPane()
+	a.activeTabPtr().MoveCursorTo(editor.Position{Line: 44, Col: 2}, false)
+
+	b := reopen(t, a)
+	samePanes(t, a, b)
+	if b.isSecondView(b.split.view) || b.split.view.ViewCount() != 1 {
+		t.Error("another file beside needs no view of its own")
+	}
+	b.OpenFile(files[2])
+	if left, right := paneText(b, false), paneText(b, true); !strings.Contains(left, "f2 line 0") || !strings.Contains(right, "f1 line 33") {
+		t.Errorf("after ced f2.txt:\n%s\n%s", left, right)
+	}
+
+	// No room now, and there is again later.
+	paneResize(a, 70)
+	c := reopen(t, a)
+	if c.splitShown() {
+		t.Fatal("setup: 70 columns should be too few")
+	}
+	paneResize(a, 140)
+	paneResize(c, 140)
+	samePanes(t, a, c)
+}
+
+// TestSplitSession_Page: a page beside its source comes back as that, whichever is
+// worked in, and in a book too, where the page is the reading tab. A page alone
+// comes back as text.
+func TestSplitSession_Page(t *testing.T) {
+	for _, inBook := range []bool{false, true} {
+		a, dir := bookApp(t)
+		if !inBook {
+			a.menuCloseBook()
+			a.openFile(filepath.Join(dir, "1-one.md"))
+			a.activeTabPtr().SetMarkdownView(true)
+			if b := reopen(t, a); b.activeTabPtr().IsMarkdownView() || b.split.view != nil {
+				t.Error("a page alone came back as one")
+			}
+		} else {
+			a.bookJump(1)
+		}
+		paneResize(a, 160)
+		a.draw()
+		// To a row with text: a blank one at the top is gone afterwards.
+		a.markdownScroll(a.activeTabPtr(), 13)
+		a.draw()
+		a.bookAfterEvent()
+		a.splitEditor()
+		a.activeTabPtr().MoveCursorTo(editor.Position{Line: 4}, false)
+		a.draw()
+		for range 2 {
+			b := reopen(t, a)
+			samePanes(t, a, b)
+			if inBook && b.book.tab != b.activeTabPtr() {
+				t.Error("the book has another reading tab")
+			}
+			if left := strings.Contains(paneText(b, false), "of 4"); left != inBook {
+				t.Errorf("in a book: %v, a footer under the page: %v", inBook, left)
+			}
+			a.focusOtherPane()
+		}
+
+		// Both are pages, of one file, at two places.
+		if a.split.right {
+			a.focusOtherPane()
+		}
+		a.focusOtherPane()
+		a.activeTabPtr().SetMarkdownView(true)
+		a.draw()
+		a.markdownScroll(a.activeTabPtr(), -10)
+		a.draw()
+		samePanes(t, a, reopen(t, a))
+	}
+}
+
+// TestSplitSession_PageOfAnotherChapter: the pages of a book have its text width at
+// the first frame, the one beside too, though the reader's place is on another.
+func TestSplitSession_PageOfAnotherChapter(t *testing.T) {
+	a, _ := bookApp(t)
+	paneResize(a, 240)
+	a.bookJump(1)
+	a.splitEditor()
+	a.activeTabPtr().SetMarkdownView(true)
+	a.bookJump(2)
+	a.bookAfterEvent()
+	if a.split.view.Path == a.activeTabPtr().Path {
+		t.Fatal("setup: want two chapters")
+	}
+	a.draw()
+	b := reopen(t, a)
+	samePanes(t, a, b)
+	if b.split.view.MDMeasure != bookMeasure {
+		t.Errorf("the page beside is %d wide", b.split.view.MDMeasure)
+	}
+
+	// The same without a place that names either of them.
+	a.book.place.Page = filepath.Join(a.rootDir, "none.md")
+	a.repoHistory().SetBookPlace(a.book.book.Dir, a.book.place)
+	b = reopen(t, a)
+	if b.split.view.MDMeasure != bookMeasure || b.activeTabPtr().MDMeasure != bookMeasure {
+		t.Errorf("the pages are %d and %d wide", b.split.view.MDMeasure, b.activeTabPtr().MDMeasure)
+	}
+}
+
+// TestSplitSession_BookPageAsText: the page of a book that the reader has turned to
+// its text stays that in either pane, though a book's page alone comes back as one.
+// So does it behind a split of two other files, as it would with one pane.
+func TestSplitSession_BookPageAsText(t *testing.T) {
+	a, dir := bookApp(t)
+	paneResize(a, 160)
+	a.bookJump(1)
+	a.draw()
+	a.bookAfterEvent() // the place is on this page
+	one := a.activeTabPtr()
+	one.SetMarkdownView(false)
+	a.splitEditor()
+	a.openFile(filepath.Join(dir, "2-two.md"))
+	for _, side := range []string{"beside", "worked in"} {
+		b := reopen(t, a)
+		if p := b.tabForPath(one.Path); p == nil || p.IsMarkdownView() || b.split.view == nil {
+			t.Errorf("%s: the text is a page again", side)
+		}
+		a.focusOtherPane()
+	}
+	a.openFile(filepath.Join(dir, "3-three.md"))
+	if a.tabOnScreen(a.tabIndexOf(one)) {
+		a.focusOtherPane()
+		a.openFile(filepath.Join(dir, "3-three.md"))
+	}
+	if b := reopen(t, a); b.split.view == nil || !b.tabForPath(one.Path).IsMarkdownView() {
+		t.Error("behind the split it should be a page")
+	}
+}
+
+// TestSplitSession_FileGone: with the file of either pane deleted there is one pane,
+// on the other's file. So there is when a pane shows a buffer that has no file.
+func TestSplitSession_FileGone(t *testing.T) {
+	for _, tc := range []struct{ gone, want int }{{0, 1}, {1, 0}} {
+		a, files := paneApp(t, 2)
+		a.splitEditor()
+		a.openFile(files[1]) // at the right; f0 is beside
+		if err := os.Remove(files[tc.gone]); err != nil {
+			t.Fatal(err)
+		}
+		b := reopen(t, a)
+		if b.split.view != nil || len(b.tabs) != 1 || b.activeTabPtr().Path != files[tc.want] {
+			t.Errorf("without f%d: %d tabs, second pane %v", tc.gone, len(b.tabs), b.split.view != nil)
+		}
+	}
+
+	a, files := paneApp(t, 2)
+	seedSessionStore(a)
+	a.splitEditor()
+	a.openFile(files[1])
+	for _, tab := range []*editor.Tab{a.activeTabPtr(), a.split.view} {
+		was := tab.Path
+		tab.Path = ""
+		if e := a.sessionEntry(); e.Split != nil {
+			t.Errorf("a split with a buffer without a file: %+v", e.Split)
+		}
+		tab.Path = was
+	}
+}
+
+// TestSplitSession_WrittenAsItHappens: opening, closing and dividing the split are
+// in state.json at once, so that a kill doesn't lose them; a drag is written when it
+// ends. Going from one pane to the other is no reason to write.
+func TestSplitSession_WrittenAsItHappens(t *testing.T) {
+	a, files := paneApp(t, 2)
+	seedSessionStore(a)
+	a.splitEditor()
+	a.openFile(files[1])
+	a.closeSplit()
+	a.armSessionTabs()
+	path := sessionStatePathFn()
+	// step does something and says what the file says of the split since: "" when
+	// nothing was written.
+	step := func(do func()) (e session.Entry, written bool) {
+		t.Helper()
+		_ = os.Remove(path)
+		do()
+		a.sessionAfterEvent()
+		if _, err := os.Stat(path); err != nil {
+			return e, false
+		}
+		st, err := session.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, _ = st.Find(a.rootDir)
+		return e, true
+	}
+
+	if _, w := step(func() {}); w {
+		t.Error("written for nothing")
+	}
+	if e, w := step(func() { a.splitEditor() }); !w || e.Split == nil || !e.Split.Right || e.Split.Beside.Path != files[1] {
+		t.Errorf("after a split: %v %+v", w, e.Split)
+	}
+	a.draw()
+	for name, do := range map[string]func(){
+		"the other pane": a.focusOtherPane,
+		"a move":         func() { a.activeTabPtr().MoveCursorTo(editor.Position{Line: 9}, false) },
+		"a switch":       func() { a.switchToTab(0); a.draw() },
+	} {
+		if e, w := step(do); w {
+			t.Errorf("%s was written: %+v", name, e.Split)
+		}
+	}
+
+	x := a.paneSeamX()
+	mouse := func(x int, b tcell.ButtonMask) func() {
+		return func() { a.handleEvent(tcell.NewEventMouse(x, 9, b, tcell.ModNone)) }
+	}
+	for _, at := range []int{x, x - 5, x - 9} {
+		if _, w := step(mouse(at, tcell.Button1)); w {
+			t.Errorf("written with the rule still held, at %d", at)
+		}
+	}
+	if e, w := step(mouse(x-9, tcell.ButtonNone)); !w || e.Split == nil || e.Split.Share != a.split.share || e.Split.Share == 0 {
+		t.Errorf("after a drag: %v %+v, the share is %v", w, e.Split, a.split.share)
+	}
+	if e, w := step(a.closeSplit); !w || e.Split != nil {
+		t.Errorf("after closing it: %v %+v", w, e.Split)
 	}
 }
 

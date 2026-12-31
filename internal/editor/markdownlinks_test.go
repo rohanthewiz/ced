@@ -409,3 +409,32 @@ func TestMDLinkStops_WrappedFoldLabel(t *testing.T) {
 		t.Errorf("stops = %+v, want one of two runs", stops)
 	}
 }
+
+// TestMDTopLine_BlankRow: a page with a blank row at its top is at the text below,
+// not at the start of the long paragraph that has just left the pane. So a place
+// that is saved and gone back to moves by that blank row at most.
+func TestMDTopLine_BlankRow(t *testing.T) {
+	long := strings.Repeat("many words ", 60) // ten rows and more
+	tab := &Tab{Doc: &Doc{Path: "/x/a.md", Buffer: &Buffer{Lines: []string{long, "", long, "", "end", ""}}}, mdView: true}
+	rows := tab.MarkdownRows(theme.Default(), 60)
+	second := MDRowForLine(rows, 2)
+	if second < 10 {
+		t.Fatalf("setup: the second paragraph starts on row %d", second)
+	}
+	for row, want := range map[int]int{0: 0, 3: 0, second - 1: 2, second: 2, second + 3: 2} {
+		tab.MDScrollTo(row)
+		if got := tab.MDTopLine(rows); got != want {
+			t.Errorf("row %d is line %d, want %d", row, got, want)
+		}
+	}
+	// A page that hasn't been scrolled is at its first line, text or not.
+	rule := &Tab{Doc: &Doc{Path: "/x/b.md", Buffer: &Buffer{Lines: []string{"***", "", "text"}}}, mdView: true}
+	if got := rule.MDTopLine(rule.MarkdownRows(theme.Default(), 60)); got != 0 {
+		t.Errorf("a page that starts with a rule is at line %d", got)
+	}
+	// Nothing but blanks from here on: the text above, as there is no other.
+	tab.MDScrollTo(len(rows))
+	if got := tab.MDTopLine(append(rows, MDRow{Src: -1})); got != 4 {
+		t.Errorf("the end is line %d, want 4", got)
+	}
+}

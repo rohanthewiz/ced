@@ -35,6 +35,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 const (
@@ -77,6 +78,12 @@ type TabState struct {
 	// see app/softwrap.go. omitempty keeps an unwrapped tab's entry the
 	// shape it always had.
 	Wrap bool `json:"wrap,omitempty"`
+	// Page says the view showed a markdown file as a page, with source line
+	// PageLine at the top. Written for the two views of a Split only: there it
+	// is half of what the user set up, a page beside its source, say. On its
+	// own a preview is a glance, and the file comes back as text.
+	Page     bool `json:"page,omitempty"`
+	PageLine int  `json:"pageline,omitempty"`
 }
 
 // Entry is one folder's remembered workspace. Root is always an
@@ -115,10 +122,27 @@ type Entry struct {
 	// of THIS tree ("api", "docs"), and is meaningless in any other.
 	Groups []TabGroup `json:"groups,omitempty"`
 
+	// Split is the second editor pane, nil when there was one
+	// (app/panes.go). Tabs[Active] is what the pane being worked in shows.
+	Split *Split `json:"split,omitempty"`
+
 	// Book is the folder being read as a book (app/book.go), "" for none.
 	// Only THAT it was open: the place in it is a fact about the checkout
 	// and lives in the repository's history.
 	Book string `json:"book,omitempty"`
+}
+
+// Split is two editor panes side by side as they go to disk.
+type Split struct {
+	// Beside is the view in the pane that was NOT being worked in. Its path is
+	// one of the entry's Tabs. When that is the active one, this is a second
+	// place in the same file, which has no entry of its own anywhere else.
+	Beside TabState `json:"beside"`
+	// Right says the pane being worked in was the right one.
+	Right bool `json:"right,omitempty"`
+	// Share is the left pane's part of the width; 0 is half. A share and not a
+	// column, since the window may be another one next time.
+	Share float64 `json:"share,omitempty"`
 }
 
 // TabGroup is one tab group as it goes to disk. Membership is stored by
@@ -212,6 +236,7 @@ func Load(path string) (*Store, error) {
 			continue
 		}
 		e.Tabs = trimTabs(e.Tabs)
+		e.Split = trimSplit(e.Split, e.Tabs, e.Active)
 		e.Active = clampActive(e.Active, len(e.Tabs))
 		e.Recent = trimRecent(e.Recent)
 		e.Groups = trimGroups(e.Groups)
@@ -369,6 +394,7 @@ func (s *Store) Record(e Entry) {
 		return
 	}
 	e.Tabs = trimTabs(e.Tabs)
+	e.Split = trimSplit(e.Split, e.Tabs, e.Active)
 	e.Active = clampActive(e.Active, len(e.Tabs))
 	e.Recent = trimRecent(e.Recent)
 	e.Groups = trimGroups(e.Groups)
@@ -496,6 +522,21 @@ func trimGroups(groups []TabGroup) []TabGroup {
 		return nil
 	}
 	return out
+}
+
+// trimSplit drops a split when the file of either pane is not among tabs, the list
+// as trimmed: a pane has to show an open file. active is the index as it came, not
+// clamped yet. A share that isn't one becomes half.
+func trimSplit(sp *Split, tabs []TabState, active int) *Split {
+	if sp == nil || active < 0 || active >= len(tabs) ||
+		!slices.ContainsFunc(tabs, func(t TabState) bool { return t.Path == sp.Beside.Path }) {
+		return nil
+	}
+	out := *sp
+	if out.Share <= 0 || out.Share >= 1 {
+		out.Share = 0
+	}
+	return &out
 }
 
 // TouchRecent returns list with path moved to the front — the whole of

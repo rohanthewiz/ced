@@ -397,6 +397,11 @@ author: Spicer Matthews.` New files get a plain maintainer header.
   leader), always live, a refusal says why. Right-click has the first row with
   one view, the other two with two; on a TAB they are about the file clicked
   ("Show in other view"). Close split keeps the view being worked in.
+  Session (`session.Split`, `sessionSplit` / `restoreSplit`): the view beside is
+  one of the recorded tabs, else there is one pane. Restored before the window has a
+  size, so nothing there may ask for a rect. A page is remembered as a page only in
+  a split; `restoreBookPage` leaves both views of one alone. `splitMark` is what is
+  written as it happens (open / closed / share).
 - **`cursorMoved` (tab.go)**: every cursor mutator sets it; Render
   consumes it. Never call `EnsureVisible` unconditionally. Restores
   (`RestoreView`, `CenterOnCursor`) must CLEAR it.

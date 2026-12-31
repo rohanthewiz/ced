@@ -1,8 +1,8 @@
 # Two editor views in one ced: the plan (N-182)
 
-Written 2026-12-29. Steps 1 to 5 were built on 2026-12-30: two views can be
-opened, gone between and closed from the menus, and the pointer works in both.
-Next is step 6.
+Written 2026-12-29. Steps 1 to 6 were built on 2026-12-30: two views can be
+opened, gone between and closed from the menus, the pointer works in both, and
+they are there again after a restart. What is left of step 7 is next.
 The questions at the end are answered (2026-12-30): as planned.
 
 ## What is wanted
@@ -105,6 +105,8 @@ pane is resized.
    So does a click on code beside an open Find-all list, and git blame is asked
    for both files.
 6. **The session** remembers the split, its width and the second view's place.
+   (Built: `session.Split`, and `sessionSplit` / `restoreSplit` in
+   `internal/app/panes.go`.)
 7. **`Close tab`** closes a file in both views; a file open in two views asks
    about unsaved text once. (Came with step 3, as the panes needed an answer:
    the focused pane goes on with the next tab, never with the file beside it, and
@@ -162,6 +164,26 @@ pane is resized.
   JSON and CSV check and the spelling word list were too, so a file changed from
   outside while it stood beside lost its marks. All four ask for the files on the
   screen now.
+
+## As step 6 was built
+
+- `session.Entry` has a `Split`: what the pane beside shows and where in it, which
+  side was worked in, and the left pane's share. The other view is the active tab,
+  as before. The view beside is a file of the tab list or, when it is the active
+  one, a second place in it.
+- A markdown page in either view comes back as a page, at the line that was at the
+  top. A page that is alone still comes back as text: previews were left out of the
+  session because they are a glance, but a page beside its source is something the
+  user set up.
+- Opening, closing and dividing the split are written at once, like a tab opened or
+  closed, and a drag when it ends. Going from one view to the other isn't, like a
+  tab switch; quitting writes that.
+- When the file of either view is gone, there is one view.
+- A file named on the command line opens in the view that was worked in, beside the
+  other. That goes for the ced that "Open in split" starts in cats too.
+- The place on a page was the line of the paragraph above when a blank row stood at
+  the top, which is up to a whole paragraph back. It is the text below now
+  (`Tab.MDTopLine`), for a book's saved place as well.
 
 ## Left out of the first version
 

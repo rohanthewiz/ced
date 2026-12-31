@@ -466,7 +466,9 @@ change bar, a link or a `▾` answers the same in both. A click goes to the view
 is in and does its work at once, on a merge conflict's button as much as on a
 link. A click on `▴` or `▾` only scrolls, and leaves the cursor where it is.
 
-The split isn't remembered when you quit.
+The split comes back with the folder's tabs: both views where you left them, the
+line between them, and the one you were in. A markdown page comes back as a page
+here. When the file of either view is gone, the other has the editor to itself.
 
 ### Focus mode
 
@@ -3612,7 +3614,7 @@ ced doesn't know is kept untouched when a ≡ row rewrites the file.
 | `"chatwrite"` | `on` / `off` | Whether the chat agent may change files (each change still asks). |
 | `"plugins"` | `on` / `off` | The kill switch for every [plugin](#plugins). |
 | `"remote"` | `on` / `off` | Listen for `ced --remote` / `--wait` from other panes. |
-| `"session"` | `on` / `off` | Reopen a folder's tabs, and where you were in them, when you open it again. |
+| `"session"` | `on` / `off` | Reopen a folder's tabs, two views side by side included, and where you were in them, when you open it again. |
 | `"theme"` | `tokyo-night` / any theme name | The colour theme. ≡ View → *Theme: …*. See [Themes](#themes). |
 | `"terminal"` | `auto` / `ced` / `cats` / `tmux` / a command line | What *Open in terminal* opens; a command line runs from the folder with `{{DIR}}` replaced. Hand-edited. |
 | `"underlinecolor"` | `auto` / `on` / `off` | Whether underlines may have a colour and a shape: tab groups, and the wave under a problem (needs a terminal that parses it). Hand-edited. |

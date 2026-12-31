@@ -315,11 +315,21 @@ func (t *Tab) MDScrollToLine(line int) {
 
 // MDTopLine is the source line at the top of the preview, or the one the
 // next draw will put there: MDScrollToLine's other half.
+//
+// With a blank row at the top it is the line of the text below. The blank belongs
+// to the paragraph above, which has left the pane, and coming back to the start of
+// that one would be a jump of as many rows as it has.
 func (t *Tab) MDTopLine(rows []MDRow) int {
 	if t.mdPendingTop > 0 {
 		return t.mdPendingTop - 1
 	}
-	return MDLineForRow(rows, t.MDScroll)
+	top := t.MDScroll
+	if top > 0 {
+		if at, row := mdFirstAt(rows, top); at.text != 0 {
+			top = row
+		}
+	}
+	return MDLineForRow(rows, top)
 }
 
 // ---------------------------------------------------------------------

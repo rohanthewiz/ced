@@ -512,6 +512,95 @@ func TestLayoutOmittedWhenAbsent(t *testing.T) {
 	}
 }
 
+// TestSplitRoundTrip: a second pane survives the state file, and a folder without
+// one says nothing about it.
+func TestSplitRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	root := t.TempDir()
+	tabs := []TabState{{Path: "/p/a.md", Page: true, PageLine: 7}}
+	want := Split{Beside: TabState{Path: "/p/a.md", Line: 40, Col: 2, ScrollY: 30, Wrap: true}, Right: true, Share: 0.62}
+	s := &Store{}
+	s.Record(Entry{Root: root, Tabs: tabs, Split: &want})
+	if err := s.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := back.Find(root)
+	if e.Split == nil || *e.Split != want || e.Tabs[0] != tabs[0] {
+		t.Errorf("came back as %+v beside %+v", e.Tabs, e.Split)
+	}
+
+	s.Record(Entry{Root: root, Tabs: []TabState{{Path: "/p/a.md"}}})
+	if err := s.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), "split") || strings.Contains(string(data), "page") {
+		t.Errorf("one pane, and state.json says:\n%s", data)
+	}
+}
+
+// TestTrimSplit: each pane has to show one of the tabs that are kept, and a share
+// outside 0 to 1 (a hand edit) is half. The caller's Split is left alone.
+func TestTrimSplit(t *testing.T) {
+	var many []TabState
+	for i := range MaxTabs + 5 {
+		many = append(many, TabState{Path: fmt.Sprintf("/p/%d", i)})
+	}
+	s := &Store{}
+	root := t.TempDir()
+	for _, tc := range []struct {
+		path   string
+		active int
+		share  float64
+		kept   bool
+		want   float64
+	}{
+		{"/p/1", 0, 0.3, true, 0.3},
+		{"/p/1", 1, 0.3, true, 0.3}, // a second place in one file
+		{"/p/1", 0, 0, true, 0},
+		{"/p/1", 0, -2, true, 0},
+		{"/p/1", 0, 1, true, 0},
+		{"/p/1", 0, 1e300, true, 0},
+		{fmt.Sprintf("/p/%d", MaxTabs+1), 0, 0.3, false, 0}, // cut off with its tab
+		{"/p/1", MaxTabs + 1, 0.3, false, 0},                // and so is the other pane's
+		{"/p/1", -1, 0.3, false, 0},
+		{"/p/none", 0, 0.3, false, 0},
+		{"", 0, 0.3, false, 0},
+	} {
+		in := Split{Beside: TabState{Path: tc.path}, Share: tc.share}
+		s.Record(Entry{Root: root, Tabs: many, Active: tc.active, Split: &in})
+		e, _ := s.Find(root)
+		if (e.Split != nil) != tc.kept || tc.kept && e.Split.Share != tc.want {
+			t.Errorf("%q beside tab %d, at %v, came to %+v", tc.path, tc.active, tc.share, e.Split)
+		}
+		if in.Share != tc.share {
+			t.Errorf("the caller's share is %v now, it was %v", in.Share, tc.share)
+		}
+	}
+
+	// The same for a file that was edited by hand.
+	path := filepath.Join(t.TempDir(), "state.json")
+	data := `{"folders": [
+		{"root": "/p", "tabs": [{"path": "/p/1"}], "split": {"beside": {"path": "/p/1"}, "share": 7}},
+		{"root": "/q", "tabs": [{"path": "/q/1"}], "split": {"beside": {"path": "/q/2"}}}]}`
+	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := back.Find("/p"); p.Split == nil || p.Split.Share != 0 {
+		t.Errorf("a share of 7 came to %+v", p.Split)
+	}
+	if q, _ := back.Find("/q"); q.Split != nil {
+		t.Errorf("a file that isn't open came to %+v", q.Split)
+	}
+}
+
 // Tab groups survive the state file in order, with each kind's own
 // fields, and the two shapes that cannot be restored — a nameless group
 // and an ad-hoc group with no members — are dropped on the way.

@@ -537,16 +537,20 @@ func (a *App) restoreBook(dir string) {
 }
 
 // restoreBookPage puts the reader's page back to being one, once the tabs
-// are up; a restored tab comes back as source.
+// are up; a restored tab comes back as source. Not in a split: both of its
+// views are as they were left already (restoreSplit), and the page's file may
+// well be the source beside it.
 func (a *App) restoreBookPage() {
+	defer a.bookStampTabs()
 	t := a.tabForPath(a.book.place.Page)
 	if a.book.book == nil || t == nil || a.book.book.PageIndex(t.Path) < 0 {
 		return
 	}
-	t.SetMarkdownView(true)
-	t.MDScrollToLine(a.book.place.Line)
 	a.book.tab = t
-	a.bookStampTabs()
+	if !a.inSplit(t) {
+		t.SetMarkdownView(true)
+		t.MDScrollToLine(a.book.place.Line)
+	}
 }
 
 // -----------------------------------------------------------------------------

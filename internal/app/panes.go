@@ -77,6 +77,19 @@
 // is no room for two (paneMinCols each), only the one being worked in is shown,
 // and the other is back when there is.
 //
+// # The session
+//
+// The split is part of what a folder reopens with: which file, or which second
+// place in the active one, is in the pane beside, where its caret and scroll are,
+// which side is worked in, and the left pane's share. State.json has it with the
+// tabs, written when it is opened, closed or divided differently (folder.go).
+//
+// A markdown page comes back as a page here, though a file alone comes back as
+// text. A preview is a glance as a rule, but a page beside its source is something
+// the user set up.
+//
+// One pane comes back when the file of either one is gone.
+//
 // # The verbs
 //
 //	≡ View                 tab, right-click        text or page, right-click
@@ -99,6 +112,7 @@ import (
 	"math"
 
 	"github.com/rohanthewiz/ced/internal/editor"
+	"github.com/rohanthewiz/ced/internal/session"
 )
 
 const (
@@ -487,6 +501,70 @@ func (a *App) focusPaneAt(x, y int) {
 	if !a.paneSeamHit(x, y) && a.otherPaneContains(x, y) {
 		a.focusOtherPane()
 	}
+}
+
+// -----------------------------------------------------------------------------
+// The session
+// -----------------------------------------------------------------------------
+
+// sessionSplit is the second pane as the session keeps it, nil without one. A
+// view of a buffer that has no file can't be opened again, in either pane.
+func (a *App) sessionSplit() *session.Split {
+	cur, v := a.activeTabPtr(), a.split.view
+	if cur == nil || v == nil || cur.Path == "" || v.Path == "" {
+		return nil
+	}
+	s := &session.Split{Right: a.split.right, Share: a.split.share}
+	a.withOtherPane(func() { s.Beside = a.paneState() })
+	return s
+}
+
+// paneState is what the session keeps of the view in the pane being worked in: the
+// place in the text, and on a page the line at the top.
+func (a *App) paneState() session.TabState {
+	t := a.activeTabPtr()
+	st := tabState(t)
+	if t.IsMarkdownView() {
+		st.Page, st.PageLine = true, max(t.MDTopLine(a.markdownRows(t)), 0)
+	}
+	return st
+}
+
+// restoreSplit opens the second pane again, beside the active tab. That has to be
+// the one the split was recorded with, and in its place already.
+//
+// The window has no size yet, so nothing here may ask for one. Whether there is
+// room for two is asked at every draw anyway.
+func (a *App) restoreSplit(s *session.Split) {
+	cur := a.activeTabPtr()
+	if s == nil || cur == nil {
+		return
+	}
+	v := a.tabForPath(s.Beside.Path)
+	if v == nil {
+		return
+	}
+	if v == cur {
+		v = cur.NewView()
+		a.wireView(v)
+	}
+	applyTabState(v, s.Beside)
+	a.split = editorSplit{view: v, right: s.Right, share: s.Share}
+}
+
+// splitMark is what sessionAfterEvent compares of the split: the left pane's
+// share, -1 with one pane.
+func (a *App) splitMark() float64 {
+	if a.split.view == nil {
+		return -1
+	}
+	return a.split.share
+}
+
+// inSplit reports whether t's file is in either of two panes.
+func (a *App) inSplit(t *editor.Tab) bool {
+	v := a.split.view
+	return v != nil && (t == a.activeTabPtr() || v.Doc == t.Doc)
 }
 
 // -----------------------------------------------------------------------------

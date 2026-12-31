@@ -141,27 +141,25 @@ func (a *App) recordSession() {
 }
 
 // sessionEntry builds this folder's entry from live state: the named
-// tabs with their cursors and scroll, the tool-window layout and the tab
-// groups. Shared by recordSession and the after-event record so the two
-// writes can never disagree about what a session is.
+// tabs with their cursors and scroll, the second editor pane, the
+// tool-window layout and the tab groups. Shared by recordSession and the
+// after-event record so the two writes can never disagree about what a
+// session is.
 func (a *App) sessionEntry() session.Entry {
-	e := session.Entry{Root: a.rootDir}
+	e := session.Entry{Root: a.rootDir, Split: a.sessionSplit()}
 	active := 0
 	for i, t := range a.tabs {
 		if t == nil || t.Path == "" {
 			continue
 		}
+		st := tabState(t)
 		if i == a.activeTab {
 			active = len(e.Tabs)
+			if e.Split != nil {
+				st = a.paneState()
+			}
 		}
-		e.Tabs = append(e.Tabs, session.TabState{
-			Path:    t.Path,
-			Line:    t.Cursor.Line,
-			Col:     t.Cursor.Col,
-			ScrollY: t.ScrollY,
-			ScrollX: t.ScrollX,
-			Wrap:    t.IsSoftWrap(),
-		})
+		e.Tabs = append(e.Tabs, st)
 	}
 	e.Active = active
 	// The recent-file ring is NOT written here any more: it lives in the
@@ -185,9 +183,40 @@ func (a *App) sessionEntry() session.Entry {
 	return e
 }
 
+// tabState is what the session keeps of any tab: the file, and where in its text
+// the user was.
+func tabState(t *editor.Tab) session.TabState {
+	return session.TabState{
+		Path:    t.Path,
+		Line:    t.Cursor.Line,
+		Col:     t.Cursor.Col,
+		ScrollY: t.ScrollY,
+		ScrollX: t.ScrollX,
+		Wrap:    t.IsSoftWrap(),
+	}
+}
+
+// applyTabState puts a view back to where st says it was.
+func applyTabState(t *editor.Tab, st session.TabState) {
+	// Wrap goes on BEFORE RestoreView: SetSoftWrap arms a caret reveal
+	// and zeroes ScrollX, and the restore is what clears the one and
+	// puts back the stored scroll over the other.
+	t.SetSoftWrap(st.Wrap)
+	// RestoreView, not MoveCursorTo: the stored SCROLL is part of
+	// what's being put back, and every other cursor write sets
+	// cursorMoved so the next Render scrolls the cursor into view
+	// instead. Same argument the Find-all popup's Esc path makes.
+	pos := editor.Position{Line: st.Line, Col: st.Col}
+	t.RestoreView(pos, pos, st.ScrollY, st.ScrollX)
+	if st.Page {
+		t.SetMarkdownView(true)
+		t.MDScrollToLine(st.PageLine)
+	}
+}
+
 // sessionTabsState is what sessionAfterEvent compares against: the
-// paths of the named tabs, in order, as last written — and whether the
-// check is armed at all.
+// paths of the named tabs, in order, and the second pane, as last
+// written — and whether the check is armed at all.
 type sessionTabsState struct {
 	// armed turns the after-event record on. New arms it once
 	// restoreSession is done; a directly built App (tests) stays
@@ -195,6 +224,8 @@ type sessionTabsState struct {
 	armed bool
 	// seen is the tab list the last write recorded.
 	seen []string
+	// split is the second pane as the last write recorded it (splitMark).
+	split float64
 }
 
 // armSessionTabs snapshots the current tab list and turns the
@@ -204,30 +235,35 @@ type sessionTabsState struct {
 func (a *App) armSessionTabs() {
 	a.sessionTabs.armed = true
 	a.sessionTabs.seen = sessionTabPaths(a.tabs, a.sessionTabs.seen[:0])
+	a.sessionTabs.split = a.splitMark()
 }
 
 // sessionAfterEvent records the session when the tab list changed —
 // a tab opened, closed, renamed or reordered — since the last write
-// (N-118). Before this the list was written only at Close, so any exit
-// that skipped Close reopened the folder with the tabs of the session
-// BEFORE.
+// (N-118), or when the editor was split, unsplit or divided differently.
+// Before this the list was written only at Close, so any exit that skipped
+// Close reopened the folder with the tabs of the session BEFORE.
 //
 // Detected by comparison rather than hooked into each open/close path
 // (the autoSaveSig trick): tabs change through openFile, closeTab, close
 // others, remote opens, Save as, group arrangement… and one compare here
 // can't miss a door the way N hooks can. Cursor moves and tab switches
 // don't count — writing state.json on every switch would be churn for a
-// detail Close still records.
+// detail Close still records. Nor does going from one pane to the other,
+// or what the second one shows. A drag of the rule between them counts when
+// it ends, like a dock's.
 //
 // Quiet on failure (writeSessionStore): the startup write already
 // flashed whatever is wrong with the state file.
 func (a *App) sessionAfterEvent() {
-	if !a.sessionTabs.armed || a.sessionStore == nil {
+	if !a.sessionTabs.armed || a.sessionStore == nil || a.dragMode == paneSeamDragMode {
 		return
 	}
-	if sessionTabsMatch(a.tabs, a.sessionTabs.seen) {
+	split := a.splitMark()
+	if split == a.sessionTabs.split && sessionTabsMatch(a.tabs, a.sessionTabs.seen) {
 		return
 	}
+	a.sessionTabs.split = split
 	a.sessionTabs.seen = sessionTabPaths(a.tabs, a.sessionTabs.seen[:0])
 	e := a.sessionEntry()
 	_, _ = a.writeSessionStore(func(s *session.Store) { s.Record(e) })
@@ -315,16 +351,7 @@ func (a *App) restoreSession() {
 			continue
 		}
 		a.wireTab(t)
-		// RestoreView, not MoveCursorTo: the stored SCROLL is part of
-		// what's being put back, and every other cursor write sets
-		// cursorMoved so the next Render scrolls the cursor into view
-		// instead. Same argument the Find-all popup's Esc path makes.
-		pos := editor.Position{Line: ts.Line, Col: ts.Col}
-		// Wrap goes on BEFORE RestoreView: SetSoftWrap arms a caret reveal
-		// and zeroes ScrollX, and the restore is what clears the one and
-		// puts back the stored scroll over the other.
-		t.SetSoftWrap(ts.Wrap)
-		t.RestoreView(pos, pos, ts.ScrollY, ts.ScrollX)
+		applyTabState(t, ts)
 		a.tabs = append(a.tabs, t)
 		restored++
 		// The active index is captured AFTER the append, against the tab
@@ -340,11 +367,14 @@ func (a *App) restoreSession() {
 	}
 	// The recorded active tab may itself be one of the files that didn't
 	// come back; the last one that did is the closest thing to where the
-	// user was.
+	// user was. The second pane then stays away: what it stood beside is
+	// gone, and the file taken instead may be the one it showed.
+	split := e.Split
 	if active < 0 {
-		active = len(a.tabs) - 1
+		active, split = len(a.tabs)-1, nil
 	}
 	a.activeTab = active
+	a.restoreSplit(split)
 	// Only the tab the restore LANDS on touches the ring. The others were
 	// put back in their stored order, which the seeded ring already
 	// carries — touching them here would reorder it by tab index, i.e. by

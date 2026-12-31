@@ -526,6 +526,18 @@ check "N-182 blame fills both views" has ' h  *row 1 .* h  package main' \
 check "N-182 past an open list a click in the other view goes there" has 'row Z7 ' \
   "$DIFF;$BESIDE{esc}F;600@User;600@{enter};900@$(click 42 23);900@Z;700@SNAP;$QUIT"
 
+# Another folder and back is two restarts of ced, over state.json (the prompt holds
+# the folder that is open). The rule is dragged first, so that usrNmae is in view.
+AWAY="{esc}k;700@Open folder;600@{enter};700@/dst;500@{enter};2500@"
+BACK="{esc}k;700@Open folder;600@{enter};700@{bs x4};500@{enter};2500@"
+check "N-182 setup: the other folder has none of it" lacks 'package main' "$VIEWS${AWAY}SNAP;$QUIT"
+check "N-182 a restart brings both views back, divided as they were" has ' 5  func main() .*usrNmae' \
+  "$VIEWS$(drag 66 9 56 9);900@$AWAY${BACK}SNAP;$QUIT"
+check "N-182 and the keyboard to the one it was in" has ' 1  Zpackage main .* 1  package main' \
+  "$VIEWS$(click 37 2);900@$AWAY${BACK}Z;900@SNAP;$QUIT"
+check "N-182 a page beside its source is a page again" has '│ Links  .* 1  # Links' \
+  "2500@;300@{esc}p;500@links.md;700@{enter};900@{esc}v;900@{esc}k;500@Split editor;600@{enter};900@$AWAY${BACK}SNAP;$QUIT"
+
 # N-141 · the refresh tick follows focus. focus.sh makes a file beside ced
 # and says how many seconds its tree took to show it.
 SNAPCMD='sh /harness/focus.sh away'
